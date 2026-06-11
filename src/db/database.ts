@@ -1,5 +1,13 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import type { Category, FoodNote, LocalImage, LocationAlbum, VisitStatus } from '@/types';
+import type {
+  Category,
+  FoodNote,
+  LocalImage,
+  LocationAlbum,
+  SyncedStoreName,
+  Tombstone,
+  VisitStatus,
+} from '@/types';
 import {
   DB_NAME,
   DB_VERSION,
@@ -13,21 +21,26 @@ let dbPromise: Promise<IDBPDatabase<FoodNotebookDB>> | null = null;
 function open(): Promise<IDBPDatabase<FoodNotebookDB>> {
   if (!dbPromise) {
     dbPromise = openDB<FoodNotebookDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const notes = db.createObjectStore('notes', { keyPath: 'id' });
-        notes.createIndex('by-status', 'status');
-        notes.createIndex('by-categoryId', 'categoryId');
-        notes.createIndex('by-locationAlbumId', 'locationAlbumId');
-        notes.createIndex('by-createdAt', 'createdAt');
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          const notes = db.createObjectStore('notes', { keyPath: 'id' });
+          notes.createIndex('by-status', 'status');
+          notes.createIndex('by-categoryId', 'categoryId');
+          notes.createIndex('by-locationAlbumId', 'locationAlbumId');
+          notes.createIndex('by-createdAt', 'createdAt');
 
-        const categories = db.createObjectStore('categories', { keyPath: 'id' });
-        categories.createIndex('by-name', 'name');
+          const categories = db.createObjectStore('categories', { keyPath: 'id' });
+          categories.createIndex('by-name', 'name');
 
-        const locations = db.createObjectStore('location_albums', { keyPath: 'id' });
-        locations.createIndex('by-name', 'name');
+          const locations = db.createObjectStore('location_albums', { keyPath: 'id' });
+          locations.createIndex('by-name', 'name');
 
-        const localImages = db.createObjectStore('local_images', { keyPath: 'id' });
-        localImages.createIndex('by-noteId', 'noteId');
+          const localImages = db.createObjectStore('local_images', { keyPath: 'id' });
+          localImages.createIndex('by-noteId', 'noteId');
+        }
+        if (oldVersion < 2) {
+          db.createObjectStore('tombstones', { keyPath: 'key' });
+        }
       },
     });
   }
@@ -83,8 +96,9 @@ export async function updateNote(id: string, updates: Partial<FoodNote>): Promis
 
 export async function deleteNote(id: string): Promise<void> {
   const db = await open();
-  const tx = db.transaction(['notes', 'local_images'], 'readwrite');
+  const tx = db.transaction(['notes', 'local_images', 'tombstones'], 'readwrite');
   await tx.objectStore('notes').delete(id);
+  await tx.objectStore('tombstones').put(makeTombstone('notes', id));
   const localImages = tx.objectStore('local_images');
   let cursor = await localImages.index('by-noteId').openCursor(id);
   while (cursor) {
@@ -115,6 +129,7 @@ export async function deleteCategory(
     return { ok: false, reason: 'in_use' };
   }
   await db.delete('categories', id);
+  await db.put('tombstones', makeTombstone('categories', id));
   return { ok: true };
 }
 
@@ -139,6 +154,7 @@ export async function deleteLocationAlbum(
     return { ok: false, reason: 'in_use' };
   }
   await db.delete('location_albums', id);
+  await db.put('tombstones', makeTombstone('location_albums', id));
   return { ok: true };
 }
 
@@ -164,15 +180,37 @@ export async function deleteLocalImage(id: string): Promise<void> {
   await db.delete('local_images', id);
 }
 
+// ---- Tombstones (cloud sync) ----
+
+export function makeTombstone(store: SyncedStoreName, id: string): Tombstone {
+  return { key: `${store}:${id}`, store, id, deletedAt: Date.now() };
+}
+
+export async function getAllTombstones(): Promise<Tombstone[]> {
+  const db = await open();
+  return db.getAll('tombstones');
+}
+
+export async function deleteTombstone(store: SyncedStoreName, id: string): Promise<void> {
+  const db = await open();
+  await db.delete('tombstones', `${store}:${id}`);
+}
+
 // ---- Maintenance ----
 
 export async function clearAllLocalData(): Promise<void> {
   const db = await open();
-  const tx = db.transaction(['notes', 'categories', 'location_albums', 'local_images'], 'readwrite');
+  const tx = db.transaction(
+    ['notes', 'categories', 'location_albums', 'local_images', 'tombstones'],
+    'readwrite'
+  );
   await tx.objectStore('notes').clear();
   await tx.objectStore('categories').clear();
   await tx.objectStore('location_albums').clear();
   await tx.objectStore('local_images').clear();
+  // Clearing local data is local-only: no tombstones, cloud data is untouched
+  // and will resurrect on the next sync.
+  await tx.objectStore('tombstones').clear();
   await tx.done;
   // Restore seeded defaults so the app stays usable.
   await init();

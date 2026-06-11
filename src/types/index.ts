@@ -74,3 +74,15 @@ export function isNoteFailed(note: FoodNote): boolean {
 }
 
 export const REVISIT_SCORES: RevisitScore[] = [0, 30, 50, 70, 100];
+
+/** Stores that participate in cloud sync. */
+export type SyncedStoreName = 'notes' | 'categories' | 'location_albums';
+
+/** Local record of a deletion so it can propagate to the cloud. */
+export interface Tombstone {
+  /** `${store}:${id}` */
+  key: string;
+  store: SyncedStoreName;
+  id: string;
+  deletedAt: number;
+}

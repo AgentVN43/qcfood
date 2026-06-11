@@ -1,8 +1,15 @@
 import type { DBSchema } from 'idb';
-import type { Category, FoodNote, LocalImage, LocationAlbum, VisitStatus } from '@/types';
+import type {
+  Category,
+  FoodNote,
+  LocalImage,
+  LocationAlbum,
+  Tombstone,
+  VisitStatus,
+} from '@/types';
 
 export const DB_NAME = 'food-notebook-db';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export interface FoodNotebookDB extends DBSchema {
   notes: {
@@ -29,6 +36,10 @@ export interface FoodNotebookDB extends DBSchema {
     key: string;
     value: LocalImage;
     indexes: { 'by-noteId': string };
+  };
+  tombstones: {
+    key: string;
+    value: Tombstone;
   };
 }
 

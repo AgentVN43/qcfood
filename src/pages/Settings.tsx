@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Cloud, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/Toast';
 import * as db from '@/db/database';
+import { getCloudSyncConfigStatus, getCloudSyncUserId, syncWithSupabase } from '@/services/cloudSyncClient';
 import type { Category, LocationAlbum } from '@/types';
 
 interface NamedItem {
@@ -166,6 +167,75 @@ function ImageKitDiagnostics() {
   );
 }
 
+function CloudSyncPanel({ onSynced }: { onSynced: () => Promise<void> }) {
+  const { toast } = useToast();
+  const [syncing, setSyncing] = useState(false);
+  const [lastResult, setLastResult] = useState<string | null>(null);
+  const status = getCloudSyncConfigStatus();
+  const syncUserId = getCloudSyncUserId();
+
+  const runSync = async () => {
+    if (!status.configured) {
+      toast(`Cloud Sync thiếu cấu hình: ${status.missing.join(', ')}`, 'error');
+      return;
+    }
+
+    setSyncing(true);
+    try {
+      const result = await syncWithSupabase();
+      await onSynced();
+      const summary = [
+        `${result.pushed} đẩy lên`,
+        `${result.pulled} kéo về`,
+        `${result.deletedLocal} xoá local`,
+        `${result.deletedRemote} xoá cloud`,
+      ].join(', ');
+      setLastResult(summary);
+      toast(`Đồng bộ xong: ${summary}.`, 'success');
+    } catch (error) {
+      toast(
+        `Đồng bộ thất bại: ${error instanceof Error ? error.message : 'lỗi không xác định'}`,
+        'error'
+      );
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Cloud className="h-4 w-4 text-primary" />
+        <h2 className="font-semibold">Cloud Sync</h2>
+      </div>
+      <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+        {status.configured ? (
+          <p className="text-green-700">
+            Đã cấu hình Supabase cho namespace <code>{syncUserId}</code>.
+          </p>
+        ) : (
+          <p className="text-destructive">
+            Thiếu cấu hình: <code>{status.missing.join(', ')}</code>.
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Chỉ đồng bộ ghi chú, phân loại và khu vực. Ảnh chưa upload lên ImageKit vẫn chỉ nằm trên
+          thiết bị hiện tại.
+        </p>
+        {lastResult && <p className="text-xs text-muted-foreground">Lần cuối: {lastResult}</p>}
+        <Button
+          variant="outline"
+          disabled={syncing || !status.configured}
+          onClick={() => void runSync()}
+        >
+          <RefreshCw className={syncing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
+          {syncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { toast } = useToast();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -224,6 +294,8 @@ export function SettingsPage() {
       />
 
       <ImageKitDiagnostics />
+
+      <CloudSyncPanel onSynced={reload} />
 
       <section className="space-y-2">
         <h2 className="font-semibold text-destructive">Vùng nguy hiểm</h2>
