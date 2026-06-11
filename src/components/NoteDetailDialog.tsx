@@ -41,6 +41,9 @@ function GalleryImage({
       {image.syncStatus === 'uploading' && <Badge variant="warning">Đang upload…</Badge>}
       {image.syncStatus === 'local_pending' && <Badge variant="warning">Chờ upload</Badge>}
       {image.syncStatus === 'failed' && <Badge variant="destructive">Lỗi upload</Badge>}
+      {image.syncStatus === 'failed' && image.lastError && (
+        <p className="text-xs text-destructive">{image.lastError}</p>
+      )}
       {retryable && (
         <Button size="sm" variant="outline" disabled={!online} onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" /> Thử lại

@@ -101,6 +101,71 @@ function ManagedList({
   );
 }
 
+/**
+ * Shows whether the ImageKit env vars were baked into this bundle and lets
+ * the user ping the auth Worker — the two things that silently break
+ * uploads on a misconfigured deploy.
+ */
+function ImageKitDiagnostics() {
+  const { toast } = useToast();
+  const [checking, setChecking] = useState(false);
+
+  const vars: Array<{ name: string; value: string | undefined }> = [
+    { name: 'VITE_IMAGEKIT_PUBLIC_KEY', value: import.meta.env.VITE_IMAGEKIT_PUBLIC_KEY },
+    { name: 'VITE_IMAGEKIT_URL_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_URL_ENDPOINT },
+    { name: 'VITE_IMAGEKIT_AUTH_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT },
+  ];
+
+  const mask = (value: string) =>
+    value.length > 24 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
+
+  const testAuth = async () => {
+    const endpoint = import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT;
+    if (!endpoint) {
+      toast('Thiếu VITE_IMAGEKIT_AUTH_ENDPOINT trong bundle này.', 'error');
+      return;
+    }
+    setChecking(true);
+    try {
+      const response = await fetch(endpoint);
+      const body = (await response.json()) as { token?: string; signature?: string };
+      if (response.ok && body.token && body.signature) {
+        toast('Worker auth OK — đã nhận được chữ ký upload.', 'success');
+      } else {
+        toast(`Worker trả về HTTP ${response.status} hoặc thiếu token/signature.`, 'error');
+      }
+    } catch (error) {
+      toast(
+        `Không gọi được Worker: ${error instanceof Error ? error.message : 'lỗi mạng'}`,
+        'error'
+      );
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <section className="space-y-2">
+      <h2 className="font-semibold">Chẩn đoán ImageKit</h2>
+      <ul className="space-y-1 rounded-lg border border-border p-3 text-xs" data-testid="imagekit-diagnostics">
+        {vars.map(({ name, value }) => (
+          <li key={name} className="flex items-center justify-between gap-2">
+            <code>{name}</code>
+            {value ? (
+              <span className="text-green-700">✓ {mask(value)}</span>
+            ) : (
+              <span className="font-medium text-destructive">✗ thiếu trong bundle</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Button variant="outline" disabled={checking} onClick={() => void testAuth()}>
+        {checking ? 'Đang kiểm tra…' : 'Kiểm tra kết nối Worker'}
+      </Button>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { toast } = useToast();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -157,6 +222,8 @@ export function SettingsPage() {
         onDelete={db.deleteLocationAlbum}
         onChanged={reload}
       />
+
+      <ImageKitDiagnostics />
 
       <section className="space-y-2">
         <h2 className="font-semibold text-destructive">Vùng nguy hiểm</h2>
