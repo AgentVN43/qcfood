@@ -1,0 +1,153 @@
+version: '1.0'
+name: '[Project Name]'
+description: '[Brief description]'
+created_at: '2026-04-07'
+last_updated: '2026-04-07'
+features:
+  - id: F001
+    name: '[Feature Name]'
+    description: '[Feature description]'
+    priority: high
+    user_story: '[As a ... I want ... so that ...]'
+    acceptance_criteria:
+      - '[Criterion 1]'
+      - '[Criterion 2]'
+data_models:
+  - id: DM001
+    name: '[Model Name]'
+    description: '[Model description]'
+    fields:
+      - name: id
+        type: ObjectId
+        required: true
+        description: Unique identifier
+      - name: '[_field _name]'
+        type: '[Data Type]'
+        required: true
+        description: '[Field description]'
+    indexes:
+      - fields:
+          - id
+        unique: true
+      - fields:
+          - '[field1]'
+          - '[field2]'
+        unique: false
+    relationships:
+      - model: '[Related Model Name]'
+        type: one-to-many
+        foreign_key: '[field_name]'
+api_contracts:
+  - id: API001
+    method: GET
+    path: /api/v1/[resource]
+    description: '[API description]'
+    request:
+      params: {}
+      query: {}
+      body: null
+    response:
+      status: 200
+      schema:
+        type: object
+        properties:
+          success:
+            type: boolean
+          data:
+            type: object
+          message:
+            type: string
+    error_handling:
+      '400':
+        code: VALIDATION_ERROR
+        message: Bad Request - Invalid input
+      '401':
+        code: UNAUTHORIZED
+        message: Unauthorized - Login required
+      '403':
+        code: FORBIDDEN
+        message: Forbidden - Permission denied
+      '404':
+        code: NOT_FOUND
+        message: Not Found - Resource does not exist
+      '409':
+        code: CONFLICT
+        message: Conflict - Data already exists
+      '422':
+        code: UNPROCESSABLE_ENTITY
+        message: Unprocessable Entity - Validation failed
+      '500':
+        code: SERVER_ERROR
+        message: Internal Server Error
+business_rules:
+  - id: BR001
+    name: '[Rule Name]'
+    description: '[Rule description]'
+    condition: '[When this condition is true]'
+    action: '[Then execute this action]'
+    priority: high
+ui_components:
+  - id: UI001
+    name: '[Component Name]'
+    type: page
+    description: '[Component description]'
+    route: /[route]
+    props:
+      - name: '[Prop Name]'
+        type: '[Type]'
+        required: true
+        description: '[Prop description]'
+    features:
+      - '[Feature this component implements]'
+    dependent_components:
+      - '[Child Component Name]'
+technical_constraints:
+  backend:
+    framework: Express.js
+    database: MongoDB
+    nodejs_version: 18+
+    conventions:
+      - Named Exports for all modules
+      - MongoDB _id mapping (id → _id)
+      - toJSON() serialization method
+  frontend:
+    framework: React 19
+    build_tool: Vite
+    typescript: true
+    conventions:
+      - Named Exports for components
+      - TypeScript strict mode
+      - Tailwind CSS for styling
+  quality:
+    linter: ESLint
+    formatter: Prettier
+    testing: Jest/Vitest
+    coverage_threshold: 80
+deployment:
+  environments:
+    - name: development
+      url: http://localhost:3000
+      database: mongodb://localhost:27017/dev
+    - name: staging
+      url: https://staging.example.com
+      database: '[production replica]'
+    - name: production
+      url: https://example.com
+      database: '[production database]'
+  ci_cd: GitHub Actions / GitLab CI / Jenkins
+  container: Docker / Docker Compose
+validation_status:
+  is_valid: false
+  errors:
+    - must match pattern "^[A-Z][a-zA-Z0-9]*$"
+    - must match pattern "^[a-zA-Z_][a-zA-Z0-9_]*$"
+    - must be equal to one of the allowed values
+    - must match pattern "^[A-Z][a-zA-Z0-9]*$"
+    - '"DM DM001 field \"[_field _name]\": Should use snake_case (e.g., created_at, user_id)"'
+    - '"DM DM001: Model name \"[Model Name]\" should be PascalCase (e.g., User, TaskItem)"'
+    - '"UI UI001: Component name \"[Component Name]\" should be PascalCase (e.g., UserProfile, TaskList)"'
+    - '"API API001: Path \"/api/v1/[resource]\" must follow /api/v{version}/{resource} pattern"'
+  warnings:
+    - 'Feature F001 ("[Feature Name]"): No API endpoint defined for this feature'
+  validated_at: '2026-05-25T09:39:09.732Z'
+  validated_by: ba-planner

@@ -1,0 +1,10 @@
+# Cloudflare Worker for ImageKit upload authentication.
+# Deploy:    npx wrangler deploy
+# Secrets:   npx wrangler secret put IMAGEKIT_PRIVATE_KEY
+# Vars:      ALLOWED_ORIGIN is a comma-separated list of exact origins.
+name = "food-notebook-auth"
+main = "worker.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "http://localhost:5173"

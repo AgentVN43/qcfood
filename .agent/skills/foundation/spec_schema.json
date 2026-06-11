@@ -1,0 +1,289 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Software Factory Specification Schema v1.0",
+  "description": "JSON Schema for validating Software Factory YAML specifications",
+  "type": "object",
+  "required": ["version", "name", "features", "data_models", "api_contracts", "business_rules", "ui_components"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "Specification version (e.g., 1.0)"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 100,
+      "description": "Project name"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 500,
+      "description": "Project description"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation timestamp"
+    },
+    "last_updated": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update timestamp"
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "description", "priority"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^F\\d{3}$",
+            "description": "Feature identifier"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 100,
+            "description": "Feature name"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Feature description"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["high", "medium", "low"],
+            "description": "Feature priority level"
+          },
+          "user_story": {
+            "type": "string",
+            "description": "User story format: As a... I want... so that..."
+          },
+          "acceptance_criteria": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Acceptance criteria"
+          }
+        }
+      },
+      "description": "Feature list"
+    },
+    "data_models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "description", "fields"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^DM\\d{3}$",
+            "description": "Model identifier"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "pattern": "^[A-Z][a-zA-Z0-9]*$",
+            "description": "Model name (PascalCase)"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Model description"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["name", "type", "required"],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                  "description": "Field name"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": ["String", "Number", "Date", "Boolean", "ObjectId", "Array", "Object"],
+                  "description": "Field data type"
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "Whether field is required"
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Field description"
+                }
+              }
+            }
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fields": { "type": "array", "items": { "type": "string" } },
+                "unique": { "type": "boolean" }
+              }
+            }
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model": { "type": "string" },
+                "type": {
+                  "enum": ["one-to-one", "one-to-many", "many-to-many"]
+                },
+                "foreign_key": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "description": "Data models/entities"
+    },
+    "api_contracts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "method", "path", "description"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^API\\d{3}$",
+            "description": "API identifier"
+          },
+          "method": {
+            "type": "string",
+            "enum": ["GET", "POST", "PUT", "DELETE", "PATCH"],
+            "description": "HTTP method"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "^/api/v\\d+/.*$",
+            "description": "API endpoint path"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Endpoint description"
+          },
+          "request": { "type": "object" },
+          "response": { "type": "object" },
+          "error_handling": { "type": "object" }
+        }
+      },
+      "description": "API contracts"
+    },
+    "business_rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "description", "condition", "action"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^BR\\d{3}$",
+            "description": "Business rule identifier"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 5,
+            "description": "Rule name"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Rule description"
+          },
+          "condition": {
+            "type": "string",
+            "description": "Rule condition"
+          },
+          "action": {
+            "type": "string",
+            "description": "Rule action"
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["high", "medium", "low"],
+            "default": "medium"
+          }
+        }
+      },
+      "description": "Business rules"
+    },
+    "ui_components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "type", "description"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^UI\\d{3}$",
+            "description": "Component identifier"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][a-zA-Z0-9]*$",
+            "description": "Component name (PascalCase)"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["page", "form", "card", "list", "modal", "table", "chart", "dialog"],
+            "description": "Component type"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 10,
+            "description": "Component description"
+          },
+          "route": { "type": "string" },
+          "props": { "type": "array" },
+          "features": { "type": "array", "items": { "type": "string" } },
+          "dependent_components": { "type": "array", "items": { "type": "string" } }
+        }
+      },
+      "description": "UI components"
+    },
+    "technical_constraints": {
+      "type": "object",
+      "properties": {
+        "backend": { "type": "object" },
+        "frontend": { "type": "object" },
+        "quality": { "type": "object" }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "properties": {
+        "environments": { "type": "array" },
+        "ci_cd": { "type": "string" },
+        "container": { "type": "string" }
+      }
+    },
+    "validation_status": {
+      "type": "object",
+      "properties": {
+        "is_valid": { "type": "boolean" },
+        "errors": { "type": "array", "items": { "type": "string" } },
+        "warnings": { "type": "array", "items": { "type": "string" } },
+        "validated_at": { "type": ["string", "null"] },
+        "validated_by": { "type": "string" }
+      }
+    }
+  }
+}
