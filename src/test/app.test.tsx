@@ -66,7 +66,6 @@ describe('add note flows', () => {
       revisitScore: null,
       images: [],
       categoryId: 'cat-quan-coc',
-      locationAlbumId: 'loc-chua-phan-loai',
     });
   });
 
@@ -75,7 +74,7 @@ describe('add note flows', () => {
     renderApp('/add');
 
     await user.type(await screen.findByLabelText(/Tên quán/), 'Quán A');
-    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
 
     expect(await screen.findByText(/chọn điểm quay lại/i)).toBeInTheDocument();
@@ -88,7 +87,7 @@ describe('add note flows', () => {
     renderApp('/add');
 
     await user.type(await screen.findByLabelText(/Tên quán/), 'Bún Bò Huế');
-    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: 'Không quay lại (0)' }));
     await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
     await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
@@ -108,7 +107,7 @@ describe('add note flows', () => {
     renderApp('/add');
 
     await user.type(await screen.findByLabelText(/Tên quán/), 'Cơm Tấm Đêm');
-    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: 'Có quay lại' }));
     await user.click(screen.getByRole('button', { name: '70' }));
     await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
@@ -130,7 +129,7 @@ describe('retry flow', () => {
     renderApp('/add');
 
     await user.type(await screen.findByLabelText(/Tên quán/), 'Quán Retry');
-    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: 'Có quay lại' }));
     await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
     await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
@@ -186,7 +185,7 @@ describe('edit flow', () => {
     renderApp(`/note/${note.id}/edit`);
 
     await screen.findByLabelText(/Tên quán/);
-    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: /Cập nhật/ }));
 
     await screen.findByText('Quán đổi ý');
@@ -209,8 +208,8 @@ describe('delete flow', () => {
     renderApp('/');
 
     await user.click(await screen.findByTestId('note-card'));
-    const detail = await screen.findByRole('dialog', { name: 'Quán xoá' });
-    await user.click(within(detail).getByRole('button', { name: /Xoá/ }));
+    // Navigates to the full-screen place detail.
+    await user.click(await screen.findByRole('button', { name: /Xoá/ }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Xoá quán?' });
     await user.click(within(confirm).getByRole('button', { name: 'Xoá' }));

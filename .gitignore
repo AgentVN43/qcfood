@@ -5,6 +5,9 @@ test-results/
 playwright-report/
 .env
 .env.local
+.env.development
+.env.production
 *.local
 *.md
 *.txt
+*.sql

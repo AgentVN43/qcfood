@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Home, PlusCircle, Settings, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -12,6 +13,14 @@ const navItems = [
 
 export function Layout() {
   const online = useOnlineStatus();
+  const { pathname } = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Start each screen at the top so navigation doesn't keep the old scroll.
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }, [pathname]);
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col">
@@ -22,8 +31,14 @@ export function Layout() {
           Đang offline — ghi chú vẫn được lưu trên máy
         </div>
       )}
-      <main className="flex-1 px-4 pb-24 pt-4">
-        <Outlet />
+      <main ref={mainRef} className="flex-1 px-4 pb-24 pt-4">
+        {/* Re-key by route so each screen plays a subtle enter animation. */}
+        <div
+          key={pathname}
+          className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none"
+        >
+          <Outlet />
+        </div>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background">
         <div className="mx-auto flex max-w-2xl items-stretch justify-around">
@@ -34,7 +49,7 @@ export function Layout() {
               end={to === '/'}
               className={({ isActive }) =>
                 cn(
-                  'flex flex-1 flex-col items-center gap-0.5 py-2 text-xs',
+                  'flex flex-1 flex-col items-center gap-0.5 py-2 text-xs transition-colors',
                   isActive ? 'text-primary' : 'text-muted-foreground'
                 )
               }

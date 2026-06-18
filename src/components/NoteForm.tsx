@@ -11,7 +11,9 @@ import { useToast } from '@/components/Toast';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import * as db from '@/db/database';
 import * as imageSync from '@/services/imageSync';
-import { DEFAULT_CATEGORY_ID, DEFAULT_LOCATION_ALBUM_ID } from '@/db/schema';
+import * as places from '@/services/placesService';
+import { isSupabaseConfigured } from '@/services/supabase';
+import { DEFAULT_CATEGORY_ID } from '@/db/schema';
 import type { Category, FoodNote, LocationAlbum, RevisitScore } from '@/types';
 
 export interface SharePrefill {
@@ -36,10 +38,10 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const [placeName, setPlaceName] = useState(existingNote?.placeName ?? prefill?.placeName ?? '');
   const [mapsUrl, setMapsUrl] = useState(existingNote?.mapsUrl ?? prefill?.mapsUrl ?? '');
   const [categoryId, setCategoryId] = useState(existingNote?.categoryId ?? DEFAULT_CATEGORY_ID);
-  const [locationAlbumId, setLocationAlbumId] = useState(
-    existingNote?.locationAlbumId ?? DEFAULT_LOCATION_ALBUM_ID
-  );
+  const [locationAlbumId, setLocationAlbumId] = useState(existingNote?.locationAlbumId ?? '');
+  const [provinceQuery, setProvinceQuery] = useState('');
   const [visited, setVisited] = useState(existingNote?.status === 'visited');
+  const [isPublic, setIsPublic] = useState(existingNote?.isPublic ?? false);
   const [personalNote, setPersonalNote] = useState(existingNote?.personalNote ?? '');
   const [revisitScore, setRevisitScore] = useState<RevisitScore | null>(
     existingNote?.revisitScore ?? null
@@ -49,9 +51,20 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    db.getAllCategories().then(setCategories);
-    db.getAllLocationAlbums().then(setLocations);
-  }, []);
+    places.getCategories().then(setCategories);
+    places.getLocationAlbums().then((list) => {
+      setLocations(list);
+      // Resolve the saved province id to its display name for the typeahead.
+      const current = list.find((l) => l.id === (existingNote?.locationAlbumId ?? ''));
+      if (current) setProvinceQuery(current.name);
+    });
+  }, [existingNote?.locationAlbumId]);
+
+  const handleProvinceInput = (value: string) => {
+    setProvinceQuery(value);
+    const match = locations.find((l) => l.name.toLowerCase() === value.trim().toLowerCase());
+    setLocationAlbumId(match?.id ?? '');
+  };
 
   const existingImages = visited ? (note?.images ?? []) : [];
 
@@ -59,6 +72,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
     if (!note) return;
     const updated = await imageSync.removeImage(note.id, imageId);
     setNote(updated);
+    await places.pushNote(updated);
   };
 
   const handleRetry = async (imageId: string) => {
@@ -69,6 +83,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
     }
     const updated = await imageSync.retryImage(note.id, imageId);
     setNote(updated);
+    await places.pushNote(updated);
   };
 
   const handleSave = async () => {
@@ -81,6 +96,11 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       toast('Hãy chọn điểm quay lại cho quán đã đến.', 'error');
       return;
     }
+    // In cloud mode, writes require connectivity (online-first).
+    if (isSupabaseConfigured() && !online) {
+      toast('Cần kết nối mạng để lưu khi đã bật đồng bộ đám mây.', 'error');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -88,6 +108,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       const id = note?.id ?? crypto.randomUUID();
       const base: FoodNote = {
         id,
+        ownerId: note?.ownerId,
         mapsUrl: mapsUrl.trim() ? mapsUrl.trim() : null,
         placeName: trimmedName,
         categoryId,
@@ -96,6 +117,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         personalNote: visited ? personalNote : '',
         revisitScore: visited ? revisitScore : null,
         images: visited ? (note?.images ?? []) : [],
+        isPublic,
         createdAt: note?.createdAt ?? now,
         updatedAt: now,
       };
@@ -110,7 +132,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         }
       }
 
-      // Save the note before any image upload starts.
+      // Save the note locally before any image upload starts.
       await db.saveNote(base);
 
       if (visited && newFiles.length > 0) {
@@ -119,6 +141,10 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
           toast('Đã lưu. Ảnh sẽ chờ upload khi có mạng.', 'info');
         }
       }
+
+      // Push the final note (with uploaded images) to the cloud when enabled.
+      const finalNote = (await db.getNote(id)) ?? base;
+      await places.pushNote(finalNote);
 
       toast(mode === 'add' ? 'Đã lưu quán mới.' : 'Đã cập nhật quán.', 'success');
       navigate('/');
@@ -170,20 +196,22 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         </div>
         <div className="space-y-1">
           <label htmlFor="location" className="text-sm font-medium">
-            Khu vực
+            Điểm đến
           </label>
-          <select
+          <Input
             id="location"
-            className="flex h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
-            value={locationAlbumId}
-            onChange={(event) => setLocationAlbumId(event.target.value)}
-          >
+            list="destination-options"
+            placeholder="Gõ để tìm điểm đến…"
+            value={provinceQuery}
+            onChange={(event) => handleProvinceInput(event.target.value)}
+            aria-label="Điểm đến"
+            autoComplete="off"
+          />
+          <datalist id="destination-options">
             {locations.map((location) => (
-              <option key={location.id} value={location.id}>
-                {location.name}
-              </option>
+              <option key={location.id} value={location.name} />
             ))}
-          </select>
+          </datalist>
         </div>
       </div>
 
@@ -192,9 +220,27 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         <input
           type="checkbox"
           role="switch"
+          aria-label="Đã đến"
           className="h-5 w-9 accent-primary"
           checked={visited}
           onChange={(event) => setVisited(event.target.checked)}
+        />
+      </label>
+
+      <label className="flex items-center justify-between rounded-lg border border-border p-3">
+        <span>
+          <span className="text-sm font-medium">Chia sẻ công khai</span>
+          <span className="block text-xs text-muted-foreground">
+            Người khác có thể xem và đánh giá quán này.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Chia sẻ công khai"
+          className="h-5 w-9 accent-primary"
+          checked={isPublic}
+          onChange={(event) => setIsPublic(event.target.checked)}
         />
       </label>
 

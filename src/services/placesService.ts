@@ -1,0 +1,274 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Category, FoodNote, LocationAlbum, NoteImage, VisitStatus } from '@/types';
+import * as db from '@/db/database';
+import { getSupabase } from './supabase';
+
+/**
+ * Data access for places/categories/locations with two modes:
+ * - Supabase mode (configured + signed in): cloud is the source of truth,
+ *   IndexedDB is mirrored as an offline READ cache.
+ * - Local mode (no Supabase / signed out): IndexedDB only, same as before.
+ */
+
+interface Ctx {
+  client: SupabaseClient;
+  userId: string;
+}
+
+async function activeCtx(): Promise<Ctx | null> {
+  const client = getSupabase();
+  if (!client) return null;
+  const { data } = await client.auth.getSession();
+  const userId = data.session?.user?.id;
+  return userId ? { client, userId } : null;
+}
+
+// ---- Row <-> domain mapping ----
+
+interface PlaceRow {
+  id: string;
+  owner_id: string;
+  maps_url: string | null;
+  place_name: string;
+  category_id: string;
+  destination_id: string;
+  status: VisitStatus;
+  personal_note: string;
+  revisit_score: number | null;
+  images: NoteImage[];
+  is_public: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+// Domain keeps the name `locationAlbumId`; it maps to the global `destination_id`.
+function rowToNote(row: PlaceRow): FoodNote {
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    mapsUrl: row.maps_url,
+    placeName: row.place_name,
+    categoryId: row.category_id,
+    locationAlbumId: row.destination_id,
+    status: row.status,
+    personalNote: row.personal_note,
+    revisitScore: (row.revisit_score as FoodNote['revisitScore']) ?? null,
+    images: Array.isArray(row.images) ? row.images : [],
+    isPublic: row.is_public,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function noteToRow(note: FoodNote, userId: string): PlaceRow {
+  return {
+    id: note.id,
+    owner_id: userId,
+    maps_url: note.mapsUrl,
+    place_name: note.placeName,
+    category_id: note.categoryId,
+    destination_id: note.locationAlbumId,
+    status: note.status,
+    personal_note: note.personalNote,
+    revisit_score: note.revisitScore,
+    // Only uploaded images belong in the cloud row.
+    images: note.images.filter((img) => img.syncStatus === 'uploaded'),
+    is_public: note.isPublic,
+    created_at: note.createdAt,
+    updated_at: note.updatedAt,
+  };
+}
+
+// ---- Categories (global, staff-managed) ----
+
+export async function getCategories(): Promise<Category[]> {
+  const ctx = await activeCtx();
+  if (!ctx) return db.getAllCategories();
+  const { data, error } = await ctx.client
+    .from('categories')
+    .select('id,name,created_at,updated_at,sort_order')
+    .order('sort_order', { ascending: true });
+  if (error) throw new Error(error.message);
+  const categories = (data ?? []).map((r) => ({
+    id: r.id as string,
+    name: r.name as string,
+    createdAt: (r.created_at as number) ?? 0,
+    updatedAt: (r.updated_at as number) ?? 0,
+  }));
+  for (const category of categories) await db.saveCategory(category);
+  return categories;
+}
+
+/** Staff-only (RLS-enforced). Writes the global categories table. */
+export async function saveCategory(category: Category): Promise<void> {
+  await db.saveCategory(category);
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const { error } = await ctx.client.from('categories').upsert({
+    id: category.id,
+    name: category.name,
+    created_at: category.createdAt,
+    updated_at: category.updatedAt,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteCategory(
+  id: string
+): Promise<{ ok: true } | { ok: false; reason: 'in_use' }> {
+  const result = await db.deleteCategory(id);
+  if (!result.ok) return result;
+  const ctx = await activeCtx();
+  if (ctx) {
+    const { error } = await ctx.client.from('categories').delete().match({ id });
+    if (error) throw new Error(error.message);
+  }
+  return result;
+}
+
+// ---- Destinations (global, staff-managed; domain name kept as LocationAlbum) ----
+
+interface DestinationRow {
+  id: string;
+  name: string;
+  image_url?: string | null;
+  is_active?: boolean;
+  sort_order?: number;
+}
+
+export async function getLocationAlbums(): Promise<LocationAlbum[]> {
+  const ctx = await activeCtx();
+  if (!ctx) return db.getAllLocationAlbums();
+  const { data, error } = await ctx.client
+    .from('destinations')
+    .select('id,name,image_url,is_active,sort_order')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true });
+  if (error) throw new Error(error.message);
+  const locations = ((data ?? []) as DestinationRow[]).map(
+    (row) =>
+      ({
+        id: row.id,
+        name: row.name,
+        ...(row.image_url ? { imageUrl: row.image_url } : {}),
+        createdAt: 0,
+        updatedAt: 0,
+      }) satisfies LocationAlbum
+  );
+  for (const location of locations) await db.saveLocationAlbum(location);
+  return locations;
+}
+
+/** Staff-only (RLS-enforced). Writes the global destinations table. */
+export async function saveLocationAlbum(location: LocationAlbum): Promise<void> {
+  await db.saveLocationAlbum(location);
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const { error } = await ctx.client.from('destinations').upsert({
+    id: location.id,
+    name: location.name,
+    image_url: location.imageUrl ?? null,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteLocationAlbum(
+  id: string
+): Promise<{ ok: true } | { ok: false; reason: 'in_use' }> {
+  const result = await db.deleteLocationAlbum(id);
+  if (!result.ok) return result;
+  const ctx = await activeCtx();
+  if (ctx) {
+    const { error } = await ctx.client.from('destinations').delete().match({ id });
+    if (error) throw new Error(error.message);
+  }
+  return result;
+}
+
+// ---- Places (notes) ----
+
+export async function getMyNotes(): Promise<FoodNote[]> {
+  const ctx = await activeCtx();
+  if (!ctx) return db.getAllNotes();
+  const { data, error } = await ctx.client
+    .from('places')
+    .select('*')
+    .eq('owner_id', ctx.userId)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  const notes = ((data ?? []) as PlaceRow[]).map(rowToNote);
+  for (const note of notes) await db.saveNote(note);
+  return notes;
+}
+
+/**
+ * All places visible to the user: public ones from everyone plus their own.
+ * RLS already enforces this, so no owner filter is needed. In local mode this
+ * falls back to the local notebook.
+ */
+export async function getVisiblePlaces(): Promise<FoodNote[]> {
+  const ctx = await activeCtx();
+  if (!ctx) return db.getAllNotes();
+  const { data, error } = await ctx.client
+    .from('places')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as PlaceRow[]).map(rowToNote);
+}
+
+export async function getNote(id: string): Promise<FoodNote | undefined> {
+  const ctx = await activeCtx();
+  if (!ctx) return db.getNote(id);
+  const { data, error } = await ctx.client.from('places').select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return db.getNote(id);
+  const note = rowToNote(data as PlaceRow);
+  await db.saveNote(note);
+  return note;
+}
+
+/** Persists a place locally (cache) and, in Supabase mode, to the cloud. */
+export async function pushNote(note: FoodNote): Promise<void> {
+  await db.saveNote(note);
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const { error } = await ctx.client.from('places').upsert(noteToRow(note, ctx.userId));
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  await db.deleteNote(id);
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const { error } = await ctx.client.from('places').delete().match({ owner_id: ctx.userId, id });
+  if (error) throw new Error(error.message);
+}
+
+// ---- One-time migration of existing local data ----
+
+function migrationKey(userId: string): string {
+  return `places-migrated:${userId}`;
+}
+
+/**
+ * On first login, pushes the device's existing local NOTES to Supabase.
+ * Categories and provinces are global reference data (not migrated).
+ * Idempotent per user via a localStorage flag.
+ */
+export async function migrateLocalDataOnce(): Promise<void> {
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const key = migrationKey(ctx.userId);
+  if (localStorage.getItem(key) === '1') return;
+
+  const notes = await db.getAllNotes();
+  if (notes.length > 0) {
+    const { error } = await ctx.client
+      .from('places')
+      .upsert(notes.map((n) => noteToRow({ ...n, ownerId: ctx.userId }, ctx.userId)));
+    if (error) throw new Error(error.message);
+  }
+
+  localStorage.setItem(key, '1');
+}

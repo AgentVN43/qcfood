@@ -27,6 +27,10 @@ export default defineConfig({
       VITE_IMAGEKIT_PUBLIC_KEY: 'public_e2e_test',
       VITE_IMAGEKIT_URL_ENDPOINT: 'https://ik.imagekit.io/e2etest',
       VITE_IMAGEKIT_AUTH_ENDPOINT: 'https://auth.e2e.test/auth',
+      // Build without Supabase so the auth gate is transparent — e2e covers
+      // the local-first UI flows. (Magic-link login can't be automated here.)
+      VITE_SUPABASE_URL: '',
+      VITE_SUPABASE_ANON_KEY: '',
     },
   },
 });

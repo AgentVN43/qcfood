@@ -24,54 +24,14 @@ beforeEach(async () => {
   await resetDb();
 });
 
-describe('settings categories/locations', () => {
-  it('adds a new category', async () => {
-    const user = userEvent.setup();
+describe('settings page', () => {
+  // In local mode (Supabase not configured in tests) there is no staff user,
+  // so the global category/province management is hidden.
+  it('hides staff management for non-staff users', async () => {
     renderSettings();
-
-    await user.type(await screen.findByLabelText('Tên phân loại mới'), 'Ăn vặt');
-    await user.click(screen.getByRole('button', { name: 'Thêm phân loại quán' }));
-
-    expect(await screen.findByText('Ăn vặt')).toBeInTheDocument();
-    expect((await db.getAllCategories()).some((c) => c.name === 'Ăn vặt')).toBe(true);
-  });
-
-  it('deletes an unused category after confirmation', async () => {
-    const user = userEvent.setup();
-    renderSettings();
-
-    await user.click(await screen.findByRole('button', { name: 'Xoá Buffet' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Xoá "Buffet"?' });
-    await user.click(within(confirm).getByRole('button', { name: 'Xoá' }));
-
-    await waitFor(async () => {
-      expect((await db.getAllCategories()).some((c) => c.name === 'Buffet')).toBe(false);
-    });
-  });
-
-  it('blocks deleting a category referenced by a note', async () => {
-    await db.saveNote(makeNote({ categoryId: 'cat-buffet' }));
-    const user = userEvent.setup();
-    renderSettings();
-
-    await user.click(await screen.findByRole('button', { name: 'Xoá Buffet' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Xoá "Buffet"?' });
-    await user.click(within(confirm).getByRole('button', { name: 'Xoá' }));
-
-    expect(await screen.findByText(/Không thể xoá: vẫn còn quán dùng phân loại/)).toBeInTheDocument();
-    expect((await db.getAllCategories()).some((c) => c.name === 'Buffet')).toBe(true);
-  });
-
-  it('blocks deleting a location referenced by a note', async () => {
-    await db.saveNote(makeNote({ locationAlbumId: 'loc-tphcm' }));
-    const user = userEvent.setup();
-    renderSettings();
-
-    await user.click(await screen.findByRole('button', { name: 'Xoá TP.HCM' }));
-    const confirm = await screen.findByRole('dialog', { name: 'Xoá "TP.HCM"?' });
-    await user.click(within(confirm).getByRole('button', { name: 'Xoá' }));
-
-    expect(await screen.findByText(/Không thể xoá: vẫn còn quán dùng khu vực/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cài đặt' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thêm phân loại quán' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thêm tỉnh / thành' })).not.toBeInTheDocument();
   });
 
   it('clears all local data after confirmation', async () => {

@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Cloud, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Cloud, Image as ImageIcon, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer';
 import { useToast } from '@/components/Toast';
 import * as db from '@/db/database';
-import { getCloudSyncConfigStatus, getCloudSyncUserId, syncWithSupabase } from '@/services/cloudSyncClient';
+import * as places from '@/services/placesService';
+import { useAuth } from '@/hooks/useAuth';
 import type { Category, LocationAlbum } from '@/types';
 
 interface NamedItem {
   id: string;
   name: string;
+  imageUrl?: string;
 }
 
 interface ManagedListProps {
@@ -18,7 +29,13 @@ interface ManagedListProps {
   items: NamedItem[];
   addPlaceholder: string;
   inUseMessage: string;
-  onAdd: (name: string) => Promise<void>;
+  /** When true, shows an extra input for an external featured image URL. */
+  withImageUrl?: boolean;
+  imageUrlPlaceholder?: string;
+  /** When true, shows a search box that filters the list (for long lists). */
+  searchable?: boolean;
+  onAdd: (name: string, imageUrl?: string) => Promise<void>;
+  onUpdate: (id: string, name: string, imageUrl?: string) => Promise<void>;
   onDelete: (id: string) => Promise<{ ok: true } | { ok: false; reason: 'in_use' }>;
   onChanged: () => Promise<void>;
 }
@@ -28,25 +45,82 @@ function ManagedList({
   items,
   addPlaceholder,
   inUseMessage,
+  withImageUrl = false,
+  imageUrlPlaceholder = 'Link ảnh đại diện (tuỳ chọn)',
+  searchable = false,
   onAdd,
+  onUpdate,
   onDelete,
   onChanged,
 }: ManagedListProps) {
   const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<NamedItem | null>(null);
   const [name, setName] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [query, setQuery] = useState('');
+  const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<NamedItem | null>(null);
 
-  const handleAdd = async () => {
+  const visibleItems = searchable && query.trim()
+    ? items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()))
+    : items;
+
+  const resetForm = () => {
+    setEditing(null);
+    setName('');
+    setImageUrl('');
+  };
+
+  const openAdd = () => {
+    resetForm();
+    setOpen(true);
+  };
+
+  const openEdit = (item: NamedItem) => {
+    setEditing(item);
+    setName(item.name);
+    setImageUrl(item.imageUrl ?? '');
+    setOpen(true);
+  };
+
+  const handleSave = async () => {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    if (items.some((item) => item.name.toLowerCase() === trimmed.toLowerCase())) {
+    if (!trimmed) {
+      toast('Hãy nhập tên.', 'error');
+      return;
+    }
+    // Duplicate check ignores the item currently being edited.
+    if (
+      items.some(
+        (item) =>
+          item.id !== editing?.id && item.name.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
       toast('Tên này đã tồn tại.', 'error');
       return;
     }
-    await onAdd(trimmed);
-    setName('');
-    await onChanged();
-    toast(`Đã thêm "${trimmed}".`, 'success');
+    const trimmedUrl = imageUrl.trim();
+    if (withImageUrl && trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
+      toast('Link ảnh phải bắt đầu bằng http:// hoặc https://', 'error');
+      return;
+    }
+    const url = withImageUrl && trimmedUrl ? trimmedUrl : undefined;
+    setSaving(true);
+    try {
+      if (editing) {
+        await onUpdate(editing.id, trimmed, url);
+      } else {
+        await onAdd(trimmed, url);
+      }
+      const wasEditing = editing !== null;
+      resetForm();
+      setOpen(false);
+      await onChanged();
+      toast(wasEditing ? `Đã cập nhật "${trimmed}".` : `Đã thêm "${trimmed}".`, 'success');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDelete = async (item: NamedItem) => {
@@ -62,11 +136,115 @@ function ManagedList({
 
   return (
     <section className="space-y-2">
-      <h2 className="font-semibold">{title}</h2>
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">{title}</h2>
+        <Drawer
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next);
+            if (!next) resetForm();
+          }}
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label={`Thêm ${title.toLowerCase()}`}
+            onClick={openAdd}
+          >
+            <Plus className="h-4 w-4" /> Thêm
+          </Button>
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>
+                {editing ? `Sửa ${title.toLowerCase()}` : `Thêm ${title.toLowerCase()}`}
+              </DrawerTitle>
+              <DrawerDescription>Nhập thông tin rồi bấm Lưu.</DrawerDescription>
+            </DrawerHeader>
+            <div className="space-y-3 px-4">
+              <div className="space-y-1">
+                <label htmlFor={`${title}-name`} className="text-sm font-medium">
+                  Tên <span className="text-destructive">*</span>
+                </label>
+                <Input
+                  id={`${title}-name`}
+                  placeholder={addPlaceholder}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !withImageUrl) void handleSave();
+                  }}
+                  aria-label={addPlaceholder}
+                  autoFocus
+                />
+              </div>
+              {withImageUrl && (
+                <div className="space-y-1">
+                  <label htmlFor={`${title}-image`} className="text-sm font-medium">
+                    Ảnh đại diện
+                  </label>
+                  <Input
+                    id={`${title}-image`}
+                    type="url"
+                    inputMode="url"
+                    placeholder={imageUrlPlaceholder}
+                    value={imageUrl}
+                    onChange={(event) => setImageUrl(event.target.value)}
+                    aria-label={imageUrlPlaceholder}
+                  />
+                  {imageUrl.trim() && /^https?:\/\//i.test(imageUrl.trim()) && (
+                    <img
+                      src={imageUrl.trim()}
+                      alt="Xem trước ảnh đại diện"
+                      className="mt-1 h-28 w-full rounded-lg border border-border object-cover"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+            <DrawerFooter>
+              <Button disabled={saving} onClick={() => void handleSave()}>
+                {saving ? 'Đang lưu…' : 'Lưu'}
+              </Button>
+              <DrawerClose asChild>
+                <Button variant="outline">Huỷ</Button>
+              </DrawerClose>
+            </DrawerFooter>
+          </DrawerContent>
+        </Drawer>
+      </div>
+      {searchable && (
+        <Input
+          placeholder={`Tìm trong ${title.toLowerCase()}…`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label={`Tìm ${title.toLowerCase()}`}
+        />
+      )}
       <ul className="divide-y divide-border rounded-lg border border-border">
-        {items.map((item) => (
-          <li key={item.id} className="flex items-center justify-between px-3 py-2 text-sm">
-            {item.name}
+        {visibleItems.map((item) => (
+          <li key={item.id} className="flex items-center gap-1 px-1 py-1 text-sm">
+            <button
+              type="button"
+              className="flex flex-1 items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-muted"
+              aria-label={`Sửa ${item.name}`}
+              onClick={() => openEdit(item)}
+            >
+              {withImageUrl &&
+                (item.imageUrl ? (
+                  <img
+                    src={item.imageUrl}
+                    alt={item.name}
+                    className="h-10 w-10 shrink-0 rounded-md object-cover"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <ImageIcon className="h-4 w-4" />
+                  </div>
+                ))}
+              <span className="flex-1 truncate">{item.name}</span>
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            </button>
             <Button
               size="icon"
               variant="ghost"
@@ -78,18 +256,6 @@ function ManagedList({
           </li>
         ))}
       </ul>
-      <div className="flex gap-2">
-        <Input
-          placeholder={addPlaceholder}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && void handleAdd()}
-          aria-label={addPlaceholder}
-        />
-        <Button onClick={() => void handleAdd()} aria-label={`Thêm ${title.toLowerCase()}`}>
-          <Plus className="h-4 w-4" />
-        </Button>
-      </div>
       <ConfirmDialog
         open={pendingDelete !== null}
         title={`Xoá "${pendingDelete?.name ?? ''}"?`}
@@ -167,69 +333,48 @@ function ImageKitDiagnostics() {
   );
 }
 
-function CloudSyncPanel({ onSynced }: { onSynced: () => Promise<void> }) {
-  const { toast } = useToast();
-  const [syncing, setSyncing] = useState(false);
-  const [lastResult, setLastResult] = useState<string | null>(null);
-  const status = getCloudSyncConfigStatus();
-  const syncUserId = getCloudSyncUserId();
+function AccountPanel() {
+  const { user, role, configured, signOut } = useAuth();
 
-  const runSync = async () => {
-    if (!status.configured) {
-      toast(`Cloud Sync thiếu cấu hình: ${status.missing.join(', ')}`, 'error');
-      return;
-    }
+  const header = (
+    <div className="flex items-center gap-2">
+      <Cloud className="h-4 w-4 text-primary" />
+      <h2 className="font-semibold">Tài khoản</h2>
+    </div>
+  );
 
-    setSyncing(true);
-    try {
-      const result = await syncWithSupabase();
-      await onSynced();
-      const summary = [
-        `${result.pushed} đẩy lên`,
-        `${result.pulled} kéo về`,
-        `${result.deletedLocal} xoá local`,
-        `${result.deletedRemote} xoá cloud`,
-      ].join(', ');
-      setLastResult(summary);
-      toast(`Đồng bộ xong: ${summary}.`, 'success');
-    } catch (error) {
-      toast(
-        `Đồng bộ thất bại: ${error instanceof Error ? error.message : 'lỗi không xác định'}`,
-        'error'
-      );
-    } finally {
-      setSyncing(false);
-    }
-  };
+  if (!configured) {
+    return (
+      <section className="space-y-2">
+        {header}
+        <p className="rounded-lg border border-border p-3 text-sm text-destructive">
+          Thiếu cấu hình Supabase (<code>VITE_SUPABASE_URL</code>,{' '}
+          <code>VITE_SUPABASE_ANON_KEY</code>) trong bản build này.
+        </p>
+      </section>
+    );
+  }
+
+  // When configured, the auth gate guarantees a signed-in user here.
+  if (!user) return null;
 
   return (
     <section className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Cloud className="h-4 w-4 text-primary" />
-        <h2 className="font-semibold">Cloud Sync</h2>
-      </div>
+      {header}
       <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-        {status.configured ? (
-          <p className="text-green-700">
-            Đã cấu hình Supabase cho namespace <code>{syncUserId}</code>.
-          </p>
-        ) : (
-          <p className="text-destructive">
-            Thiếu cấu hình: <code>{status.missing.join(', ')}</code>.
-          </p>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Chỉ đồng bộ ghi chú, phân loại và khu vực. Ảnh chưa upload lên ImageKit vẫn chỉ nằm trên
-          thiết bị hiện tại.
+        <p className="text-green-700">
+          Đang đăng nhập: <strong>{user.email}</strong>
+          {role && role !== 'user' && (
+            <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
+              {role}
+            </span>
+          )}
         </p>
-        {lastResult && <p className="text-xs text-muted-foreground">Lần cuối: {lastResult}</p>}
-        <Button
-          variant="outline"
-          disabled={syncing || !status.configured}
-          onClick={() => void runSync()}
-        >
-          <RefreshCw className={syncing ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
-          {syncing ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+        <p className="text-xs text-muted-foreground">
+          Dữ liệu được lưu trên đám mây và đồng bộ tự động giữa các thiết bị.
+        </p>
+        <Button variant="ghost" onClick={() => void signOut()}>
+          Đăng xuất
         </Button>
       </div>
     </section>
@@ -238,13 +383,14 @@ function CloudSyncPanel({ onSynced }: { onSynced: () => Promise<void> }) {
 
 export function SettingsPage() {
   const { toast } = useToast();
+  const { isStaff } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<LocationAlbum[]>([]);
   const [confirmClear, setConfirmClear] = useState(false);
 
   const reload = useCallback(async () => {
-    setCategories(await db.getAllCategories());
-    setLocations(await db.getAllLocationAlbums());
+    setCategories(await places.getCategories());
+    setLocations(await places.getLocationAlbums());
   }, []);
 
   useEffect(() => {
@@ -262,40 +408,75 @@ export function SettingsPage() {
     <div className="space-y-6">
       <h1 className="text-xl font-bold">Cài đặt</h1>
 
-      <ManagedList
-        title="Phân loại quán"
-        items={categories}
-        addPlaceholder="Tên phân loại mới"
-        inUseMessage="Không thể xoá: vẫn còn quán dùng phân loại này."
-        onAdd={async (name) => {
-          const now = Date.now();
-          await db.saveCategory({ id: crypto.randomUUID(), name, createdAt: now, updatedAt: now });
-        }}
-        onDelete={db.deleteCategory}
-        onChanged={reload}
-      />
+      {isStaff && (
+        <>
+          <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary">
+            Khu vực quản trị (admin/mod): phân loại và điểm đến dùng chung cho mọi người.
+          </p>
 
-      <ManagedList
-        title="Album khu vực"
-        items={locations}
-        addPlaceholder="Tên khu vực mới"
-        inUseMessage="Không thể xoá: vẫn còn quán dùng khu vực này."
-        onAdd={async (name) => {
-          const now = Date.now();
-          await db.saveLocationAlbum({
-            id: crypto.randomUUID(),
-            name,
-            createdAt: now,
-            updatedAt: now,
-          });
-        }}
-        onDelete={db.deleteLocationAlbum}
-        onChanged={reload}
-      />
+          <ManagedList
+            title="Phân loại quán"
+            items={categories}
+            addPlaceholder="Tên phân loại mới"
+            inUseMessage="Không thể xoá: vẫn còn quán dùng phân loại này."
+            onAdd={async (name) => {
+              const now = Date.now();
+              await places.saveCategory({
+                id: crypto.randomUUID(),
+                name,
+                createdAt: now,
+                updatedAt: now,
+              });
+            }}
+            onUpdate={async (id, name) => {
+              await places.saveCategory({
+                id,
+                name,
+                createdAt: Date.now(),
+                updatedAt: Date.now(),
+              });
+            }}
+            onDelete={places.deleteCategory}
+            onChanged={reload}
+          />
+
+          <ManagedList
+            title="Điểm đến"
+            items={locations}
+            addPlaceholder="Tên điểm đến mới (VD: Đà Lạt)"
+            inUseMessage="Không thể xoá điểm đến này."
+            withImageUrl
+            searchable
+            imageUrlPlaceholder="Link ảnh đại diện điểm đến (tuỳ chọn)"
+            onAdd={async (name, imageUrl) => {
+              const now = Date.now();
+              await places.saveLocationAlbum({
+                id: crypto.randomUUID(),
+                name,
+                ...(imageUrl ? { imageUrl } : {}),
+                createdAt: now,
+                updatedAt: now,
+              });
+            }}
+            onUpdate={async (id, name, imageUrl) => {
+              const now = Date.now();
+              await places.saveLocationAlbum({
+                id,
+                name,
+                ...(imageUrl ? { imageUrl } : {}),
+                createdAt: now,
+                updatedAt: now,
+              });
+            }}
+            onDelete={places.deleteLocationAlbum}
+            onChanged={reload}
+          />
+        </>
+      )}
 
       <ImageKitDiagnostics />
 
-      <CloudSyncPanel onSynced={reload} />
+      <AccountPanel />
 
       <section className="space-y-2">
         <h2 className="font-semibold text-destructive">Vùng nguy hiểm</h2>

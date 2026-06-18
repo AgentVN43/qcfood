@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { NoteForm } from '@/components/NoteForm';
-import * as db from '@/db/database';
+import * as places from '@/services/placesService';
 import type { FoodNote } from '@/types';
 
 export function EditNotePage() {
@@ -14,7 +14,7 @@ export function EditNotePage() {
       setNote(null);
       return;
     }
-    db.getNote(id).then((found) => setNote(found ?? null));
+    places.getNote(id).then((found) => setNote(found ?? null));
   }, [id]);
 
   useEffect(() => {

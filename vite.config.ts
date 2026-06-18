@@ -75,5 +75,11 @@ export default defineConfig({
     setupFiles: ['src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'worker/**/*.test.ts'],
     exclude: ['e2e/**', 'node_modules/**'],
+    // Tests run as "Supabase not configured" so the auth gate is transparent
+    // and the local-first flows render directly. Auth tests mock the client.
+    env: {
+      VITE_SUPABASE_URL: '',
+      VITE_SUPABASE_ANON_KEY: '',
+    },
   },
 });

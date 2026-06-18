@@ -12,6 +12,8 @@ export interface Category {
 export interface LocationAlbum {
   id: string;
   name: string;
+  /** Optional featured image for the album — an external direct URL. */
+  imageUrl?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -56,6 +58,24 @@ export interface FoodNote {
   status: VisitStatus;
   personalNote: string;
   revisitScore: RevisitScore | null;
+  images: NoteImage[];
+  /** Owner of the place (Supabase auth uid). Absent in local-only mode. */
+  ownerId?: string;
+  /** When true, other users can see and review this place. */
+  isPublic: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** A review of a place by another user (rating + comment + photos). */
+export interface Review {
+  id: string;
+  placeId: string;
+  reviewerId: string;
+  reviewerName: string;
+  comment: string;
+  /** Same scale as a place's revisit score: 0 = không quay lại. */
+  rating: RevisitScore | null;
   images: NoteImage[];
   createdAt: number;
   updatedAt: number;

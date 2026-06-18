@@ -19,3 +19,12 @@ export function getSupabase(): SupabaseClient | null {
   }
   return client;
 }
+
+/** Shared client + signed-in user id, or null when not configured/signed out. */
+export async function getAuthContext(): Promise<{ client: SupabaseClient; userId: string } | null> {
+  const c = getSupabase();
+  if (!c) return null;
+  const { data } = await c.auth.getSession();
+  const userId = data.session?.user?.id;
+  return userId ? { client: c, userId } : null;
+}

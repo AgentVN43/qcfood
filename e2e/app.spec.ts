@@ -113,7 +113,7 @@ test('stays usable with 120 notes (scroll + search)', async ({ page }) => {
   await expect(page.getByText(/Chưa có quán nào/)).toBeVisible();
 
   await page.evaluate(async () => {
-    const open = indexedDB.open('food-notebook-db', 1);
+    const open = indexedDB.open('food-notebook-db', 2);
     const db: IDBDatabase = await new Promise((resolve, reject) => {
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
