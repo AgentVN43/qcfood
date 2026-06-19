@@ -59,6 +59,8 @@ export interface FoodNote {
   personalNote: string;
   revisitScore: RevisitScore | null;
   images: NoteImage[];
+  /** Meal occasions this place suits (MealTimeId values). Multi-select. */
+  mealTimes: string[];
   /** Owner of the place (Supabase auth uid). Absent in local-only mode. */
   ownerId?: string;
   /** When true, other users can see and review this place. */
@@ -94,6 +96,21 @@ export function isNoteFailed(note: FoodNote): boolean {
 }
 
 export const REVISIT_SCORES: RevisitScore[] = [0, 30, 50, 70, 100];
+
+/** Meal occasions a place suits — a second axis, independent of category. */
+export const MEAL_TIMES = [
+  { id: 'breakfast', label: 'Ăn sáng' },
+  { id: 'lunch', label: 'Ăn trưa' },
+  { id: 'afternoon', label: 'Ăn chiều' },
+  { id: 'dinner', label: 'Ăn tối' },
+  { id: 'snack', label: 'Ăn vặt' },
+] as const;
+
+export type MealTimeId = (typeof MEAL_TIMES)[number]['id'];
+
+export function mealTimeLabel(id: string): string {
+  return MEAL_TIMES.find((m) => m.id === id)?.label ?? id;
+}
 
 /** Stores that participate in cloud sync. */
 export type SyncedStoreName = 'notes' | 'categories' | 'location_albums';

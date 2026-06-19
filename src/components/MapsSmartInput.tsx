@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { AlertTriangle, MapPin } from 'lucide-react';
+import { AlertTriangle, ClipboardPaste, MapPin } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
-import { isGoogleMapsUrl, parseGoogleMapsUrl } from '@/services/mapsParser';
+import { Button } from '@/components/ui/button';
+import { isGoogleMapsUrl, isShortMapsUrl, parseGoogleMapsUrl } from '@/services/mapsParser';
+import { resolveMapsShortUrl } from '@/services/mapsResolve';
 
 interface MapsSmartInputProps {
   value: string;
@@ -16,6 +18,7 @@ interface MapsSmartInputProps {
  */
 export function MapsSmartInput({ value, onChange, onPlaceNameParsed }: MapsSmartInputProps) {
   const [warning, setWarning] = useState<string | null>(null);
+  const [resolving, setResolving] = useState(false);
 
   const handleChange = (raw: string) => {
     onChange(raw);
@@ -32,17 +35,60 @@ export function MapsSmartInput({ value, onChange, onPlaceNameParsed }: MapsSmart
     if (parsed.placeName) {
       onPlaceNameParsed(parsed.placeName);
       setWarning(null);
-    } else {
-      setWarning('Link rút gọn hoặc không đọc được tên quán — hãy nhập tên quán thủ công.');
+      return;
+    }
+    if (isShortMapsUrl(trimmed)) {
+      // Short links carry no name in the URL — resolve via the Worker.
+      void resolveShortLink(trimmed);
+      return;
+    }
+    setWarning('Không đọc được tên quán từ link — hãy nhập tên quán thủ công.');
+  };
+
+  const resolveShortLink = async (shortUrl: string) => {
+    setResolving(true);
+    setWarning('Đang lấy tên quán từ link rút gọn…');
+    try {
+      const resolved = await resolveMapsShortUrl(shortUrl);
+      const parsed = resolved ? parseGoogleMapsUrl(resolved) : null;
+      if (parsed?.placeName) {
+        onPlaceNameParsed(parsed.placeName);
+        setWarning(null);
+      } else {
+        setWarning('Link rút gọn không lấy được tên quán — hãy nhập tên quán thủ công.');
+      }
+    } finally {
+      setResolving(false);
+    }
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) handleChange(text.trim());
+      else setWarning('Clipboard trống — hãy copy link rồi thử lại.');
+    } catch {
+      setWarning('Không đọc được clipboard. Hãy dán thủ công vào ô bên dưới.');
     }
   };
 
   return (
     <div className="space-y-1">
-      <label htmlFor="maps-url" className="flex items-center gap-1 text-sm font-medium">
-        <MapPin className="h-4 w-4 text-primary" />
-        Link Google Maps (tuỳ chọn)
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="maps-url" className="flex items-center gap-1 text-sm font-medium">
+          <MapPin className="h-4 w-4 text-primary" />
+          Link Google Maps (tuỳ chọn)
+        </label>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={resolving}
+          onClick={() => void pasteFromClipboard()}
+        >
+          <ClipboardPaste className="h-4 w-4" /> {resolving ? 'Đang xử lý…' : 'Dán link'}
+        </Button>
+      </div>
       <Textarea
         id="maps-url"
         rows={2}

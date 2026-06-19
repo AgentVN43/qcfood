@@ -37,6 +37,7 @@ interface PlaceRow {
   revisit_score: number | null;
   images: NoteImage[];
   is_public: boolean;
+  meal_times: string[];
   created_at: number;
   updated_at: number;
 }
@@ -54,6 +55,7 @@ function rowToNote(row: PlaceRow): FoodNote {
     personalNote: row.personal_note,
     revisitScore: (row.revisit_score as FoodNote['revisitScore']) ?? null,
     images: Array.isArray(row.images) ? row.images : [],
+    mealTimes: Array.isArray(row.meal_times) ? row.meal_times : [],
     isPublic: row.is_public,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -74,6 +76,7 @@ function noteToRow(note: FoodNote, userId: string): PlaceRow {
     // Only uploaded images belong in the cloud row.
     images: note.images.filter((img) => img.syncStatus === 'uploaded'),
     is_public: note.isPublic,
+    meal_times: note.mealTimes ?? [],
     created_at: note.createdAt,
     updated_at: note.updatedAt,
   };

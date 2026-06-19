@@ -9,9 +9,16 @@ interface NoteCardProps {
   categoryName: string;
   locationName: string;
   onOpen: (note: FoodNote) => void;
+  layout?: 'row' | 'grid';
 }
 
-export function NoteCard({ note, categoryName, locationName, onOpen }: NoteCardProps) {
+export function NoteCard({
+  note,
+  categoryName,
+  locationName,
+  onOpen,
+  layout = 'row',
+}: NoteCardProps) {
   const firstUploaded = note.images.find((img) => img.syncStatus === 'uploaded');
   const firstLocal = note.images.find((img) => img.syncStatus !== 'uploaded' && img.localImageId);
   const localPreview = useLocalPreview(firstUploaded ? undefined : firstLocal?.localImageId);
@@ -19,6 +26,67 @@ export function NoteCard({ note, categoryName, locationName, onOpen }: NoteCardP
 
   const pending = isNotePending(note);
   const failed = isNoteFailed(note);
+
+  if (layout === 'grid') {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpen(note)}
+        className="flex flex-col w-full overflow-hidden rounded-xl border border-border bg-background text-left shadow-sm transition-all hover:bg-muted/50 hover:shadow-md"
+        data-testid="note-card"
+      >
+        <div className="relative aspect-video w-full overflow-hidden bg-muted shrink-0">
+          {thumbnail ? (
+            <img
+              src={thumbnail}
+              alt={note.placeName}
+              className="h-full w-full object-cover"
+              loading="lazy"
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-muted-foreground">
+              <Utensils className="h-8 w-8" />
+            </div>
+          )}
+          {(pending || failed) && (
+            <span
+              className={`absolute top-2 right-2 rounded-full bg-background/90 p-1 shadow-sm ${
+                failed ? 'text-destructive' : 'text-amber-500'
+              }`}
+              title={failed ? 'Có ảnh upload lỗi' : 'Có ảnh chờ upload'}
+              data-testid={failed ? 'note-failed-indicator' : 'note-pending-indicator'}
+            >
+              {failed ? <AlertTriangle className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+            </span>
+          )}
+        </div>
+        
+        <div className="p-3 flex-1 flex flex-col justify-between space-y-2">
+          <div className="space-y-1">
+            <h3 className="font-bold line-clamp-1 text-sm text-foreground">{note.placeName}</h3>
+            <div className="flex flex-wrap gap-1">
+              <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                {categoryName}
+              </Badge>
+            </div>
+          </div>
+          
+          <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground pt-2 border-t border-border/50">
+            {note.status === 'visited' ? (
+              <Badge variant="success" className="text-[10px] px-1.5 py-0">
+                Đã đến · {note.revisitScore ?? 0}đ
+              </Badge>
+            ) : (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                Chưa đến
+              </Badge>
+            )}
+            <span className="shrink-0">{format(note.createdAt, 'dd/MM/yyyy')}</span>
+          </div>
+        </div>
+      </button>
+    );
+  }
 
   return (
     <button

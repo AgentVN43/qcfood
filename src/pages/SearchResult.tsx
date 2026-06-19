@@ -3,7 +3,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { SearchX } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { NoteCard } from '@/components/NoteCard';
+import { cn } from '@/lib/utils';
 import * as places from '@/services/placesService';
+import * as favorites from '@/services/favoritesService';
 import type { Category, FoodNote, LocationAlbum } from '@/types';
 
 export function SearchResultPage() {
@@ -15,13 +17,16 @@ export function SearchResultPage() {
   const [results, setResults] = useState<FoodNote[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [favOnly, setFavOnly] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    const [visible, cats, dests] = await Promise.all([
+    const [visible, cats, dests, favIds] = await Promise.all([
       places.getVisiblePlaces(),
       places.getCategories(),
       places.getLocationAlbums(),
+      favorites.getMyFavoriteIds(),
     ]);
     const q = query.trim().toLowerCase();
     // Search is scoped to the chosen destination only.
@@ -32,6 +37,7 @@ export function SearchResultPage() {
     );
     setCategories(cats);
     setDestinations(dests);
+    setFavoriteIds(favIds);
     setLoading(false);
   }, [id, query]);
 
@@ -48,23 +54,53 @@ export function SearchResultPage() {
     [categories]
   );
 
+  const shown = useMemo(
+    () => (favOnly ? results.filter((p) => favoriteIds.has(p.id)) : results),
+    [results, favOnly, favoriteIds]
+  );
+
   return (
     <div>
       <ScreenHeader title={`Kết quả: ${query}`} fallback={`/destination/${id}/search`} />
-      <p className="mb-3 text-xs text-muted-foreground">
-        Tìm trong {destinationName} · {results.length} kết quả
+      <p className="mb-2 text-xs text-muted-foreground">
+        Tìm trong {destinationName} · {shown.length} kết quả
       </p>
+
+      <div className="mb-3 flex gap-2">
+        {([
+          { key: false, label: 'Liên quan' },
+          { key: true, label: 'Yêu thích' },
+        ] as const).map(({ key, label }) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => setFavOnly(key)}
+            className={cn(
+              'rounded-full border px-3 py-1 text-xs font-medium',
+              favOnly === key
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-background text-muted-foreground'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Đang tìm…</p>
-      ) : results.length === 0 ? (
+      ) : shown.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
           <SearchX className="h-10 w-10" />
-          <p>Không tìm thấy quán nào khớp “{query}” ở {destinationName}.</p>
+          <p>
+            {favOnly
+              ? 'Không có quán yêu thích nào khớp.'
+              : `Không tìm thấy quán nào khớp “${query}” ở ${destinationName}.`}
+          </p>
         </div>
       ) : (
         <div className="space-y-2">
-          {results.map((note) => (
+          {shown.map((note) => (
             <NoteCard
               key={note.id}
               note={note}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker, { type Env } from './worker';
 
 const ENV: Env = {
@@ -35,6 +35,14 @@ describe('worker /auth', () => {
     const now = Math.floor(Date.now() / 1000);
     expect(body.expire).toBeGreaterThan(now);
     expect(body.expire).toBeLessThanOrEqual(now + 3600);
+  });
+
+  it('keeps the Worker root endpoint compatible with ImageKit auth', async () => {
+    const res = await call('GET', '/');
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { token: string; expire: number; signature: string };
+    expect(body.token).toMatch(/^[0-9a-f-]{36}$/);
+    expect(body.signature).toMatch(/^[0-9a-f]{40}$/);
   });
 
   it('signs token+expire with HMAC-SHA1 of the private key', async () => {
@@ -95,5 +103,33 @@ describe('worker /auth', () => {
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe('server_misconfigured');
+  });
+});
+
+describe('worker /resolve', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('resolves an allowed short link to its expanded URL', async () => {
+    const longUrl = 'https://www.google.com/maps/place/B%C3%BAn+B%C3%B2/@12.24,109.19,17z';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ url: longUrl }) as Response)
+    );
+    const res = await call('GET', '/resolve?url=' + encodeURIComponent('https://maps.app.goo.gl/abc'));
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { resolvedUrl: string };
+    expect(body.resolvedUrl).toBe(longUrl);
+  });
+
+  it('rejects a non-allowed host (no SSRF)', async () => {
+    const res = await call('GET', '/resolve?url=' + encodeURIComponent('https://evil.example.com/x'));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe('host_not_allowed');
+  });
+
+  it('returns 400 when url param is missing', async () => {
+    const res = await call('GET', '/resolve');
+    expect(res.status).toBe(400);
   });
 });

@@ -98,6 +98,13 @@ export function extractFirstUrl(text: string): string | null {
   return match ? match[0] : null;
 }
 
+/** True if the input is a Google Maps short link (needs server-side resolving). */
+export function isShortMapsUrl(input: string): boolean {
+  const url = toUrl(input);
+  if (!url) return false;
+  return SHORT_URL_HOSTS.includes(url.hostname.toLowerCase());
+}
+
 /** True if the input looks like a Google Maps URL (long or short form). */
 export function isGoogleMapsUrl(input: string): boolean {
   const url = toUrl(input);

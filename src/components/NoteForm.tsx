@@ -14,7 +14,8 @@ import * as imageSync from '@/services/imageSync';
 import * as places from '@/services/placesService';
 import { isSupabaseConfigured } from '@/services/supabase';
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
-import type { Category, FoodNote, LocationAlbum, RevisitScore } from '@/types';
+import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RevisitScore } from '@/types';
+import { cn } from '@/lib/utils';
 
 export interface SharePrefill {
   placeName?: string;
@@ -41,7 +42,13 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const [locationAlbumId, setLocationAlbumId] = useState(existingNote?.locationAlbumId ?? '');
   const [provinceQuery, setProvinceQuery] = useState('');
   const [visited, setVisited] = useState(existingNote?.status === 'visited');
+  const [mealTimes, setMealTimes] = useState<string[]>(existingNote?.mealTimes ?? []);
   const [isPublic, setIsPublic] = useState(existingNote?.isPublic ?? false);
+
+  const toggleMealTime = (mealId: string) =>
+    setMealTimes((current) =>
+      current.includes(mealId) ? current.filter((m) => m !== mealId) : [...current, mealId]
+    );
   const [personalNote, setPersonalNote] = useState(existingNote?.personalNote ?? '');
   const [revisitScore, setRevisitScore] = useState<RevisitScore | null>(
     existingNote?.revisitScore ?? null
@@ -117,6 +124,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         personalNote: visited ? personalNote : '',
         revisitScore: visited ? revisitScore : null,
         images: visited ? (note?.images ?? []) : [],
+        mealTimes,
         isPublic,
         createdAt: note?.createdAt ?? now,
         updatedAt: now,
@@ -212,6 +220,31 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
               <option key={location.id} value={location.name} />
             ))}
           </datalist>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <span className="text-sm font-medium">Phù hợp cho bữa</span>
+        <div className="flex flex-wrap gap-2">
+          {MEAL_TIMES.map((meal) => {
+            const active = mealTimes.includes(meal.id);
+            return (
+              <button
+                key={meal.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggleMealTime(meal.id)}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-xs font-medium',
+                  active
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border bg-background text-muted-foreground'
+                )}
+              >
+                {meal.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 

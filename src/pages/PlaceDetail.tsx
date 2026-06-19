@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ExternalLink,
   Footprints,
+  Heart,
   MessageSquarePlus,
   Pencil,
   RefreshCw,
@@ -22,8 +23,9 @@ import * as places from '@/services/placesService';
 import * as imageSync from '@/services/imageSync';
 import * as reviews from '@/services/reviewsService';
 import * as checkins from '@/services/checkinsService';
+import * as favorites from '@/services/favoritesService';
 import { getFullUrl } from '@/services/imageUpload';
-import type { FoodNote, LocationAlbum, NoteImage, Review } from '@/types';
+import { mealTimeLabel, type FoodNote, type LocationAlbum, type NoteImage, type Review } from '@/types';
 
 function GalleryImage({
   image,
@@ -75,19 +77,22 @@ export function PlaceDetailPage() {
   const [checkinCount, setCheckinCount] = useState(0);
   const [checkedIn, setCheckedIn] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
+  const [favorited, setFavorited] = useState(false);
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
-    const [all, mine, count, mineCheckin] = await Promise.all([
+    const [all, mine, count, mineCheckin, fav] = await Promise.all([
       reviews.getReviewsByPlace(id),
       reviews.getMyReview(id),
       checkins.getCheckinCount(id),
       checkins.isCheckedIn(id),
+      favorites.isFavorite(id),
     ]);
     setReviewCount(all.length);
     setMyReview(mine);
     setCheckinCount(count);
     setCheckedIn(mineCheckin);
+    setFavorited(fav);
   }, [id, configured]);
 
   const reload = useCallback(async () => {
@@ -132,6 +137,18 @@ export function PlaceDetailPage() {
     navigate('/');
   };
 
+  const toggleFavorite = async () => {
+    const next = !favorited;
+    setFavorited(next); // optimistic
+    try {
+      if (next) await favorites.favorite(note.id);
+      else await favorites.unfavorite(note.id);
+    } catch (error) {
+      setFavorited(!next); // revert
+      toast(error instanceof Error ? error.message : 'Không lưu được yêu thích.', 'error');
+    }
+  };
+
   const toggleCheckin = async () => {
     if (!online) {
       toast('Cần kết nối mạng để check-in.', 'error');
@@ -158,7 +175,19 @@ export function PlaceDetailPage() {
 
   return (
     <div>
-      <ScreenHeader title={note.placeName} />
+      <ScreenHeader title={note.placeName}>
+        {configured && (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
+            aria-pressed={favorited}
+            onClick={() => void toggleFavorite()}
+          >
+            <Heart className={favorited ? 'h-5 w-5 fill-red-500 text-red-500' : 'h-5 w-5'} />
+          </Button>
+        )}
+      </ScreenHeader>
 
       <div className="space-y-3">
         <div className="flex flex-wrap gap-1">
@@ -170,6 +199,16 @@ export function PlaceDetailPage() {
           )}
           {note.isPublic && <Badge variant="secondary">Công khai</Badge>}
         </div>
+
+        {note.mealTimes.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {note.mealTimes.map((meal) => (
+              <Badge key={meal} variant="default">
+                {mealTimeLabel(meal)}
+              </Badge>
+            ))}
+          </div>
+        )}
 
         {note.mapsUrl && (
           <a

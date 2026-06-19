@@ -92,7 +92,16 @@ export function DashboardPage() {
 
       {featuredDestinations.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">Điểm đến</h2>
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold">Điểm đến</h2>
+            <button
+              type="button"
+              onClick={() => navigate('/destinations')}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              Tất cả địa điểm
+            </button>
+          </div>
           <CardDestinations
             destinations={featuredDestinations}
             onSelect={(destination) => navigate(`/destination/${destination.id}`)}
