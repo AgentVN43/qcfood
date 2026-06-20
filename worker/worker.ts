@@ -1,6 +1,5 @@
 export interface Env {
   IMAGEKIT_PRIVATE_KEY?: string;
-  ALLOWED_ORIGIN?: string;
 }
 
 interface ErrorBody {
@@ -10,21 +9,11 @@ interface ErrorBody {
 // Only these short-link hosts may be resolved (prevents SSRF / open proxy).
 const RESOLVABLE_HOSTS = ['maps.app.goo.gl', 'goo.gl', 'g.co', 'maps.google.com'];
 
-/** Normalize for comparison: trim, drop trailing slash(es), lowercase. */
-function normalizeOrigin(origin: string): string {
-  return origin.trim().replace(/\/+$/, '').toLowerCase();
-}
-
-function parseAllowedOrigins(raw: string): string[] {
-  return raw
-    .split(',')
-    .map(normalizeOrigin)
-    .filter((origin) => origin.length > 0);
-}
-
-function corsHeaders(origin: string): Record<string, string> {
+// Allow any origin (echo it back). These are no-credential GETs; matches the
+// original simple worker. Lock down later by checking an allowlist if needed.
+function corsHeaders(origin: string | null): Record<string, string> {
   return {
-    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Origin': origin ?? '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     Vary: 'Origin',
@@ -69,10 +58,7 @@ async function handleAuth(env: Env, cors: Record<string, string>): Promise<Respo
 }
 
 /** Follows a Google Maps short link server-side and returns the expanded URL. */
-async function handleResolve(
-  requestUrl: URL,
-  cors: Record<string, string>
-): Promise<Response> {
+async function handleResolve(requestUrl: URL, cors: Record<string, string>): Promise<Response> {
   const target = requestUrl.searchParams.get('url');
   if (!target) {
     return json(400, errorBody('missing_url', 'Missing url parameter'), cors);
@@ -101,16 +87,7 @@ async function handleResolve(
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // CORS needs the allowlist; without it we cannot safely respond.
-    if (!env.ALLOWED_ORIGIN) {
-      return json(500, errorBody('server_misconfigured', 'Server is not configured'));
-    }
-    const allowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGIN);
-    const origin = request.headers.get('Origin');
-    if (origin && !allowedOrigins.includes(normalizeOrigin(origin))) {
-      return json(403, errorBody('forbidden_origin', 'Origin is not allowed'));
-    }
-    const cors = origin ? corsHeaders(origin) : {};
+    const cors = corsHeaders(request.headers.get('Origin'));
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: cors });

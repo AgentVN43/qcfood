@@ -3,7 +3,6 @@ import worker, { type Env } from './worker';
 
 const ENV: Env = {
   IMAGEKIT_PRIVATE_KEY: 'private_test_key',
-  ALLOWED_ORIGIN: 'https://food.example.com, http://localhost:5173',
 };
 
 function call(
@@ -66,24 +65,16 @@ describe('worker /auth', () => {
     expect(body.signature).toBe(expected);
   });
 
-  it('accepts the second origin of a comma-separated allowlist', async () => {
-    const res = await call('GET', '/auth', 'http://localhost:5173');
+  it('echoes any origin in CORS (no allowlist)', async () => {
+    const res = await call('GET', '/auth', 'https://anything.example.com');
     expect(res.status).toBe(200);
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('https://anything.example.com');
   });
 
-  it('returns 403 for a forbidden origin', async () => {
-    const res = await call('GET', '/auth', 'https://evil.example.com');
-    expect(res.status).toBe(403);
-    const body = (await res.json()) as { error: { code: string } };
-    expect(body.error.code).toBe('forbidden_origin');
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
-  });
-
-  it('allows requests without an Origin header (no CORS headers)', async () => {
+  it('falls back to * when there is no Origin header', async () => {
     const res = await call('GET', '/auth', null);
     expect(res.status).toBe(200);
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*');
   });
 
   it('returns 405 for non-GET methods on /auth', async () => {
@@ -98,7 +89,7 @@ describe('worker /auth', () => {
     expect(res.status).toBe(404);
   });
 
-  it('returns 500 server_misconfigured when env is missing', async () => {
+  it('returns 500 server_misconfigured when the private key is missing', async () => {
     const res = await call('GET', '/auth', 'https://food.example.com', {});
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: { code: string } };
