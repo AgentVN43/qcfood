@@ -10,10 +10,15 @@ interface ErrorBody {
 // Only these short-link hosts may be resolved (prevents SSRF / open proxy).
 const RESOLVABLE_HOSTS = ['maps.app.goo.gl', 'goo.gl', 'g.co', 'maps.google.com'];
 
+/** Normalize for comparison: trim, drop trailing slash(es), lowercase. */
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '').toLowerCase();
+}
+
 function parseAllowedOrigins(raw: string): string[] {
   return raw
     .split(',')
-    .map((origin) => origin.trim())
+    .map(normalizeOrigin)
     .filter((origin) => origin.length > 0);
 }
 
@@ -102,7 +107,7 @@ export default {
     }
     const allowedOrigins = parseAllowedOrigins(env.ALLOWED_ORIGIN);
     const origin = request.headers.get('Origin');
-    if (origin && !allowedOrigins.includes(origin)) {
+    if (origin && !allowedOrigins.includes(normalizeOrigin(origin))) {
       return json(403, errorBody('forbidden_origin', 'Origin is not allowed'));
     }
     const cors = origin ? corsHeaders(origin) : {};

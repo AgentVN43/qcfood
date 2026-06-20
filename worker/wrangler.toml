@@ -2,9 +2,14 @@
 # Deploy:    npx wrangler deploy
 # Secrets:   npx wrangler secret put IMAGEKIT_PRIVATE_KEY
 # Vars:      ALLOWED_ORIGIN is a comma-separated list of exact origins.
-name = "food-notebook-auth"
+# IMPORTANT: name must match your EXISTING worker so deploy updates it
+# (URL stays blue-frost-1e9d.kanest123.workers.dev) instead of creating a new one.
+name = "blue-frost-1e9d"
 main = "worker.ts"
 compatibility_date = "2025-01-01"
 
+# WARNING: `wrangler deploy` OVERWRITES this var on the worker. It MUST include
+# your Vercel domain. An Origin is scheme://host with NO trailing slash and NO
+# path — "https://qcfood.vercel.app/" would NOT match and cause a CORS 403.
 [vars]
-ALLOWED_ORIGIN = "http://localhost:5173"
+ALLOWED_ORIGIN = "https://qcfood.vercel.app, http://localhost:5173"
