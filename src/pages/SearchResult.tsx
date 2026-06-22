@@ -6,7 +6,8 @@ import { NoteCard } from '@/components/NoteCard';
 import { cn } from '@/lib/utils';
 import * as places from '@/services/placesService';
 import * as favorites from '@/services/favoritesService';
-import type { Category, FoodNote, LocationAlbum } from '@/types';
+import * as reviews from '@/services/reviewsService';
+import type { Category, FoodNote, LocationAlbum, RatingSummary } from '@/types';
 
 export function SearchResultPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -18,6 +19,7 @@ export function SearchResultPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
   const [favOnly, setFavOnly] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -30,15 +32,15 @@ export function SearchResultPage() {
     ]);
     const q = query.trim().toLowerCase();
     // Search is scoped to the chosen destination only.
-    setResults(
-      visible
-        .filter((p) => p.locationAlbumId === id && p.placeName.toLowerCase().includes(q))
-        .sort((a, b) => b.createdAt - a.createdAt)
-    );
+    const matched = visible
+      .filter((p) => p.locationAlbumId === id && p.placeName.toLowerCase().includes(q))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    setResults(matched);
     setCategories(cats);
     setDestinations(dests);
     setFavoriteIds(favIds);
     setLoading(false);
+    setSummaries(await reviews.getRatingSummaries(matched.map((n) => n.id)));
   }, [id, query]);
 
   useEffect(() => {
@@ -106,6 +108,7 @@ export function SearchResultPage() {
               note={note}
               categoryName={categoryName(note.categoryId)}
               locationName={destinationName}
+              ratingSummary={summaries[note.id]}
               onOpen={(n) => navigate(`/place/${n.id}`)}
             />
           ))}

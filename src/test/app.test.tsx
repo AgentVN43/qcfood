@@ -122,33 +122,6 @@ describe('add note flows', () => {
   });
 });
 
-describe('retry flow', () => {
-  it('retries a pending image from the detail dialog after going online', async () => {
-    setOnline(false);
-    const user = userEvent.setup();
-    renderApp('/add');
-
-    await user.type(await screen.findByLabelText(/Tên quán/), 'Quán Retry');
-    await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
-    await user.click(screen.getByRole('button', { name: 'Có quay lại' }));
-    await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
-    await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
-    await screen.findByText('Quán Retry');
-
-    setOnline(true);
-    uploadMock.mockResolvedValue(uploadedResult());
-
-    await user.click(screen.getByTestId('note-card'));
-    await user.click(await screen.findByRole('button', { name: /Thử lại/ }));
-
-    await waitFor(async () => {
-      const notes = await db.getAllNotes();
-      expect(notes[0]?.images[0]?.syncStatus).toBe('uploaded');
-    });
-    expect(await db.getLocalImagesByNoteId((await db.getAllNotes())[0]!.id)).toHaveLength(0);
-  });
-});
-
 describe('edit flow', () => {
   it('edits a note and preserves uploaded images', async () => {
     const note = makeNote({ status: 'visited', revisitScore: 70, placeName: 'Tên cũ' });

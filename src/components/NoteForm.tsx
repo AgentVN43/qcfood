@@ -14,7 +14,7 @@ import * as imageSync from '@/services/imageSync';
 import * as places from '@/services/placesService';
 import { isSupabaseConfigured } from '@/services/supabase';
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
-import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RevisitScore } from '@/types';
+import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RevisitScore, type Tag } from '@/types';
 import { cn } from '@/lib/utils';
 
 export interface SharePrefill {
@@ -35,6 +35,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<LocationAlbum[]>([]);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
 
   const [placeName, setPlaceName] = useState(existingNote?.placeName ?? prefill?.placeName ?? '');
   const [mapsUrl, setMapsUrl] = useState(existingNote?.mapsUrl ?? prefill?.mapsUrl ?? '');
@@ -43,12 +44,27 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const [provinceQuery, setProvinceQuery] = useState('');
   const [visited, setVisited] = useState(existingNote?.status === 'visited');
   const [mealTimes, setMealTimes] = useState<string[]>(existingNote?.mealTimes ?? []);
+  const [tags, setTags] = useState<string[]>(existingNote?.tags ?? []);
   const [isPublic, setIsPublic] = useState(existingNote?.isPublic ?? false);
 
   const toggleMealTime = (mealId: string) =>
     setMealTimes((current) =>
       current.includes(mealId) ? current.filter((m) => m !== mealId) : [...current, mealId]
     );
+  const toggleTag = (tagId: string) =>
+    setTags((current) =>
+      current.includes(tagId) ? current.filter((t) => t !== tagId) : [...current, tagId]
+    );
+
+  // Tags belonging to the chosen category.
+  const categoryTags = allTags.filter((t) => t.categoryId === categoryId);
+
+  const handleCategoryChange = (nextCategoryId: string) => {
+    setCategoryId(nextCategoryId);
+    // Drop tags that no longer belong to the new category.
+    const valid = new Set(allTags.filter((t) => t.categoryId === nextCategoryId).map((t) => t.id));
+    setTags((current) => current.filter((t) => valid.has(t)));
+  };
   const [personalNote, setPersonalNote] = useState(existingNote?.personalNote ?? '');
   const [revisitScore, setRevisitScore] = useState<RevisitScore | null>(
     existingNote?.revisitScore ?? null
@@ -59,6 +75,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   useEffect(() => {
     places.getCategories().then(setCategories);
+    places.getTags().then(setAllTags);
     places.getLocationAlbums().then((list) => {
       setLocations(list);
       // Resolve the saved province id to its display name for the typeahead.
@@ -125,6 +142,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         revisitScore: visited ? revisitScore : null,
         images: visited ? (note?.images ?? []) : [],
         mealTimes,
+        tags,
         isPublic,
         createdAt: note?.createdAt ?? now,
         updatedAt: now,
@@ -193,7 +211,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
             id="category"
             className="flex h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
             value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
+            onChange={(event) => handleCategoryChange(event.target.value)}
           >
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
@@ -222,6 +240,33 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
           </datalist>
         </div>
       </div>
+
+      {categoryTags.length > 0 && (
+        <div className="space-y-1">
+          <span className="text-sm font-medium">Loại hình (theo phân loại)</span>
+          <div className="flex flex-wrap gap-2">
+            {categoryTags.map((tag) => {
+              const active = tags.includes(tag.id);
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleTag(tag.id)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-xs font-medium',
+                    active
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground'
+                  )}
+                >
+                  {tag.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-1">
         <span className="text-sm font-medium">Phù hợp cho bữa</span>

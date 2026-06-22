@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   ExternalLink,
   Footprints,
   Heart,
+  MapPinHouse,
   MessageSquarePlus,
   Pencil,
-  RefreshCw,
   Star,
   Trash2,
+  UndoDot,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,44 +21,94 @@ import { ReviewDrawer } from '@/components/ReviewDrawer';
 import { useToast } from '@/components/Toast';
 import { useAuth } from '@/hooks/useAuth';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { useLocalPreview } from '@/hooks/useLocalPreview';
+import { useImageSrc } from '@/hooks/useImageSrc';
 import * as places from '@/services/placesService';
-import * as imageSync from '@/services/imageSync';
 import * as reviews from '@/services/reviewsService';
 import * as checkins from '@/services/checkinsService';
 import * as favorites from '@/services/favoritesService';
-import { getFullUrl } from '@/services/imageUpload';
-import { mealTimeLabel, type FoodNote, type LocationAlbum, type NoteImage, type Review } from '@/types';
+import { mealTimeLabel, type FoodNote, type LocationAlbum, type NoteImage, type Review, type Tag } from '@/types';
 
-function GalleryImage({
-  image,
-  online,
-  canRetry,
-  onRetry,
-}: {
-  image: NoteImage;
-  online: boolean;
-  canRetry: boolean;
-  onRetry: () => void;
-}) {
-  const localPreview = useLocalPreview(
-    image.syncStatus !== 'uploaded' ? image.localImageId : undefined
-  );
-  const src = image.uploaded ? getFullUrl(image.uploaded.url) : localPreview;
-  const retryable = canRetry && (image.syncStatus === 'local_pending' || image.syncStatus === 'failed');
+function HeroSlide({ image, title }: { image: NoteImage; title: string }) {
+  const src = useImageSrc(image, 'full');
   return (
-    <div className="space-y-1">
-      <div className="aspect-square overflow-hidden rounded-lg border border-border bg-muted">
-        {src && <img src={src} alt="Ảnh món ăn" className="h-full w-full object-cover" />}
+    <div className="h-full w-full shrink-0 snap-center">
+      {src && <img src={src} alt={title} className="h-full w-full object-cover" />}
+    </div>
+  );
+}
+
+/**
+ * Full-bleed hero slider over the place's images (~30% of viewport height).
+ * Swipe horizontally (CSS scroll-snap); back / favorite controls, the title
+ * and a dots indicator float over the photos.
+ */
+function PlaceHero({
+  images,
+  title,
+  configured,
+  favorited,
+  onBack,
+  onToggleFavorite,
+}: {
+  images: NoteImage[];
+  title: string;
+  configured: boolean;
+  favorited: boolean;
+  onBack: () => void;
+  onToggleFavorite: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    setIndex(Math.round(el.scrollLeft / el.clientWidth));
+  };
+  return (
+    <div className="relative -mx-4 -mt-4 mb-3 h-[30vh] overflow-hidden bg-muted">
+      <div
+        onScroll={onScroll}
+        className="flex h-full snap-x snap-mandatory overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {images.map((img) => (
+          <HeroSlide key={img.id} image={img} title={title} />
+        ))}
       </div>
-      {image.syncStatus === 'uploaded' && <Badge variant="success">Đã upload</Badge>}
-      {image.syncStatus === 'uploading' && <Badge variant="warning">Đang upload…</Badge>}
-      {image.syncStatus === 'local_pending' && <Badge variant="warning">Chờ upload</Badge>}
-      {image.syncStatus === 'failed' && <Badge variant="destructive">Lỗi upload</Badge>}
-      {retryable && (
-        <Button size="sm" variant="outline" disabled={!online} onClick={onRetry}>
-          <RefreshCw className="h-3.5 w-3.5" /> Thử lại
-        </Button>
+
+      {/* Gradients keep the floating controls and title legible over any photo. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/50 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-4 pb-3 pt-12">
+        <h1 className="text-2xl font-bold leading-tight text-white drop-shadow-md">{title}</h1>
+      </div>
+      <button
+        type="button"
+        aria-label="Quay lại"
+        onClick={onBack}
+        className="absolute left-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60"
+      >
+        <ArrowLeft className="h-5 w-5" />
+      </button>
+      {configured && (
+        <button
+          type="button"
+          aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
+          aria-pressed={favorited}
+          onClick={onToggleFavorite}
+          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60"
+        >
+          <Heart className={favorited ? 'h-5 w-5 fill-red-500 text-red-500' : 'h-5 w-5'} />
+        </button>
+      )}
+      {images.length > 1 && (
+        <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
+          {images.map((img, i) => (
+            <span
+              key={img.id}
+              className={cn(
+                'h-1.5 w-1.5 rounded-full transition',
+                i === index ? 'bg-white' : 'bg-white/40'
+              )}
+            />
+          ))}
+        </div>
       )}
     </div>
   );
@@ -70,8 +123,10 @@ export function PlaceDetailPage() {
 
   const [note, setNote] = useState<FoodNote | null | undefined>(undefined);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reviewCount, setReviewCount] = useState(0);
+  const [avgRating, setAvgRating] = useState<number | null>(null);
   const [myReview, setMyReview] = useState<Review | undefined>(undefined);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [checkinCount, setCheckinCount] = useState(0);
@@ -89,6 +144,13 @@ export function PlaceDetailPage() {
       favorites.isFavorite(id),
     ]);
     setReviewCount(all.length);
+    // Community average of the revisit-score ratings (null ratings excluded).
+    const rated = all.filter((r) => r.rating !== null);
+    setAvgRating(
+      rated.length
+        ? Math.round(rated.reduce((sum, r) => sum + (r.rating ?? 0), 0) / rated.length)
+        : null
+    );
     setMyReview(mine);
     setCheckinCount(count);
     setCheckedIn(mineCheckin);
@@ -96,9 +158,14 @@ export function PlaceDetailPage() {
   }, [id, configured]);
 
   const reload = useCallback(async () => {
-    const [found, dests] = await Promise.all([places.getNote(id), places.getLocationAlbums()]);
+    const [found, dests, tags] = await Promise.all([
+      places.getNote(id),
+      places.getLocationAlbums(),
+      places.getTags(),
+    ]);
     setNote(found ?? null);
     setDestinations(dests);
+    setAllTags(tags);
     await reloadReviews();
   }, [id, reloadReviews]);
 
@@ -119,15 +186,11 @@ export function PlaceDetailPage() {
   // Local mode (no Supabase) treats every place as the user's own.
   const isOwner = !configured || (note.ownerId ? note.ownerId === user?.id : true);
   const destinationName = destinations.find((d) => d.id === note.locationAlbumId)?.name;
+  const hasImages = note.images.length > 0;
 
-  const handleRetry = async (imageId: string) => {
-    if (!online) {
-      toast('Bạn đang offline. Hãy thử lại khi có mạng.', 'error');
-      return;
-    }
-    const updated = await imageSync.retryImage(note.id, imageId);
-    await places.pushNote(updated);
-    setNote(updated);
+  const goBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate('/');
   };
 
   const handleDelete = async () => {
@@ -175,38 +238,61 @@ export function PlaceDetailPage() {
 
   return (
     <div>
-      <ScreenHeader title={note.placeName}>
-        {configured && (
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
-            aria-pressed={favorited}
-            onClick={() => void toggleFavorite()}
-          >
-            <Heart className={favorited ? 'h-5 w-5 fill-red-500 text-red-500' : 'h-5 w-5'} />
-          </Button>
-        )}
-      </ScreenHeader>
+      {hasImages ? (
+        <PlaceHero
+          images={note.images}
+          title={note.placeName}
+          configured={configured}
+          favorited={favorited}
+          onBack={goBack}
+          onToggleFavorite={() => void toggleFavorite()}
+        />
+      ) : (
+        <ScreenHeader title={note.placeName}>
+          {configured && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
+              aria-pressed={favorited}
+              onClick={() => void toggleFavorite()}
+            >
+              <Heart className={favorited ? 'h-5 w-5 fill-red-500 text-red-500' : 'h-5 w-5'} />
+            </Button>
+          )}
+        </ScreenHeader>
+      )}
 
       <div className="space-y-3">
+        {/* Primary metadata: nơi chốn + điểm quay lại trung bình (cộng đồng) + công khai. */}
         <div className="flex flex-wrap gap-1">
-          {destinationName && <Badge>{destinationName}</Badge>}
-          {note.status === 'visited' ? (
-            <Badge variant="success">Đã đến · {note.revisitScore ?? 0} điểm quay lại</Badge>
-          ) : (
-            <Badge variant="secondary">Chưa đến</Badge>
-          )}
+          {destinationName && <Badge><MapPinHouse className="h-4 w-4" />{destinationName}</Badge>}
+          {/* Cloud only: aggregate of all reviews. Hidden in local mode. */}
+          {configured &&
+            (avgRating !== null ? (
+              <Badge variant="success"><UndoDot className="h-4 w-4" />Điểm quay lại TB: {avgRating}</Badge>
+            ) : (
+              <Badge variant="secondary">Chưa có đánh giá</Badge>
+            ))}
           {note.isPublic && <Badge variant="secondary">Công khai</Badge>}
         </div>
 
-        {note.mealTimes.length > 0 && (
+        {/* Bữa ăn + thẻ phân loại gộp chung một hàng. */}
+        {(note.mealTimes.length > 0 || note.tags.length > 0) && (
           <div className="flex flex-wrap gap-1">
             {note.mealTimes.map((meal) => (
               <Badge key={meal} variant="default">
                 {mealTimeLabel(meal)}
               </Badge>
             ))}
+            {note.tags.map((tagId) => {
+              const tag = allTags.find((t) => t.id === tagId);
+              return (
+                <Badge key={tagId} variant="secondary">
+                  {tag?.name ?? tagId}
+                </Badge>
+              );
+            })}
           </div>
         )}
 
@@ -219,35 +305,6 @@ export function PlaceDetailPage() {
           >
             <ExternalLink className="h-4 w-4" /> Mở Google Maps
           </a>
-        )}
-
-        {note.personalNote && (
-          <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{note.personalNote}</p>
-        )}
-
-        {note.images.length > 0 && (
-          <div className="grid grid-cols-3 gap-2">
-            {note.images.map((image) => (
-              <GalleryImage
-                key={image.id}
-                image={image}
-                online={online}
-                canRetry={isOwner}
-                onRetry={() => handleRetry(image.id)}
-              />
-            ))}
-          </div>
-        )}
-
-        {isOwner && (
-          <div className="flex justify-end gap-2 border-t border-border pt-3">
-            <Button variant="outline" onClick={() => navigate(`/note/${note.id}/edit`)}>
-              <Pencil className="h-4 w-4" /> Sửa
-            </Button>
-            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="h-4 w-4" /> Xoá
-            </Button>
-          </div>
         )}
 
         {/* Check-in + reviews — only meaningful in cloud mode. */}
@@ -266,12 +323,13 @@ export function PlaceDetailPage() {
 
             {note.isPublic && (
               <Button
+                className="w-full"
                 variant={checkedIn ? 'secondary' : 'default'}
                 disabled={checkingIn}
                 onClick={() => void toggleCheckin()}
               >
                 <Footprints className="h-4 w-4" />
-                {checkedIn ? 'Đã đến ✓ (bỏ check-in)' : 'Check-in (tôi đã đến)'}
+                {checkedIn ? 'Đã đến ✓' : 'Check-in'}
               </Button>
             )}
 
@@ -299,7 +357,7 @@ export function PlaceDetailPage() {
 
             {/* Anyone signed in (incl. the creator) can review a public place. */}
             {note.isPublic ? (
-              <Button variant="outline" onClick={() => setReviewOpen(true)}>
+              <Button className="w-full" variant="outline" onClick={() => setReviewOpen(true)}>
                 <MessageSquarePlus className="h-4 w-4" />
                 {myReview ? 'Sửa đánh giá' : 'Đánh giá'}
               </Button>
@@ -308,7 +366,27 @@ export function PlaceDetailPage() {
             )}
           </div>
         )}
+
+        {note.personalNote && (
+          <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{note.personalNote}</p>
+        )}
+
+        {isOwner && (
+          /* Left-aligned for one-handed (left-thumb) reach; destructive Xoá kept
+             furthest from the thumb to avoid accidental taps. */
+          <div className="flex justify-start gap-2 border-t border-border pt-3">
+            <Button variant="outline" onClick={() => navigate(`/note/${note.id}/edit`)}>
+              <Pencil className="h-4 w-4" /> Sửa
+            </Button>
+            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
+              <Trash2 className="h-4 w-4" /> Xoá
+            </Button>
+          </div>
+        )}
+
+
       </div>
+
 
       {configured && note.isPublic && (
         <ReviewDrawer

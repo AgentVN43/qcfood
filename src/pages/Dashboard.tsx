@@ -6,8 +6,9 @@ import { Input } from '@/components/ui/input';
 import { NoteCard } from '@/components/NoteCard';
 import { CardDestinations } from '@/components/CardDestinations';
 import * as places from '@/services/placesService';
+import * as reviews from '@/services/reviewsService';
 import { cn } from '@/lib/utils';
-import { isNoteFailed, isNotePending, type Category, type FoodNote, type LocationAlbum } from '@/types';
+import { isNoteFailed, isNotePending, type Category, type FoodNote, type LocationAlbum, type RatingSummary } from '@/types';
 
 type FilterKey = 'all' | 'not_visited' | 'visited' | 'pending' | 'failed';
 
@@ -26,6 +27,7 @@ export function DashboardPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [visiblePlaces, setVisiblePlaces] = useState<FoodNote[]>([]);
+  const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
 
@@ -41,6 +43,7 @@ export function DashboardPage() {
     setCategories(cats);
     setDestinations(dests);
     setVisiblePlaces(visible);
+    setSummaries(await reviews.getRatingSummaries(mine.map((n) => n.id)));
   }, []);
 
   useEffect(() => {
@@ -93,7 +96,7 @@ export function DashboardPage() {
       {featuredDestinations.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="font-semibold">Điểm đến</h2>
+            <h2 className="font-semibold">Xin chào! Bạn đang tìm quán ăn ở đâu?</h2>
             <button
               type="button"
               onClick={() => navigate('/destinations')}
@@ -163,6 +166,7 @@ export function DashboardPage() {
                 note={note}
                 categoryName={categoryName(note.categoryId)}
                 locationName={locationName(note.locationAlbumId)}
+                ratingSummary={summaries[note.id]}
                 onOpen={(n) => navigate(`/place/${n.id}`)}
               />
             ))}

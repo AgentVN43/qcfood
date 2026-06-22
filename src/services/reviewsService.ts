@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { NoteImage, Review, RevisitScore } from '@/types';
+import type { NoteImage, RatingSummary, Review, RevisitScore } from '@/types';
 import { getSupabase } from './supabase';
 import { uploadImage } from './imageUpload';
 
@@ -67,6 +67,34 @@ export async function getReviewsByPlace(placeId: string): Promise<Review[]> {
     }
   }
   return rows.map((r) => rowToReview(r, names.get(r.reviewer_id) ?? 'Người dùng'));
+}
+
+/**
+ * Community rating summary (avg + count) for many places in one query.
+ * Keyed by place id; places with no rated reviews are absent. Empty in local mode.
+ */
+export async function getRatingSummaries(
+  placeIds: string[]
+): Promise<Record<string, RatingSummary>> {
+  const ctx = await activeCtx();
+  if (!ctx || placeIds.length === 0) return {};
+  const { data, error } = await ctx.client
+    .from('reviews')
+    .select('place_id,rating')
+    .in('place_id', placeIds)
+    .not('rating', 'is', null);
+  if (error) throw new Error(error.message);
+  const acc: Record<string, { sum: number; count: number }> = {};
+  for (const row of (data ?? []) as { place_id: string; rating: number }[]) {
+    const entry = (acc[row.place_id] ??= { sum: 0, count: 0 });
+    entry.sum += row.rating;
+    entry.count += 1;
+  }
+  const summaries: Record<string, RatingSummary> = {};
+  for (const [pid, { sum, count }] of Object.entries(acc)) {
+    summaries[pid] = { avg: Math.round(sum / count), count };
+  }
+  return summaries;
 }
 
 export async function getMyReview(placeId: string): Promise<Review | undefined> {

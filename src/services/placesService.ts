@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Category, FoodNote, LocationAlbum, NoteImage, VisitStatus } from '@/types';
+import type { Category, FoodNote, LocationAlbum, NoteImage, Tag, VisitStatus } from '@/types';
 import * as db from '@/db/database';
 import { getSupabase } from './supabase';
 
@@ -38,6 +38,7 @@ interface PlaceRow {
   images: NoteImage[];
   is_public: boolean;
   meal_times: string[];
+  tags: string[];
   created_at: number;
   updated_at: number;
 }
@@ -56,6 +57,7 @@ function rowToNote(row: PlaceRow): FoodNote {
     revisitScore: (row.revisit_score as FoodNote['revisitScore']) ?? null,
     images: Array.isArray(row.images) ? row.images : [],
     mealTimes: Array.isArray(row.meal_times) ? row.meal_times : [],
+    tags: Array.isArray(row.tags) ? row.tags : [],
     isPublic: row.is_public,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -77,6 +79,7 @@ function noteToRow(note: FoodNote, userId: string): PlaceRow {
     images: note.images.filter((img) => img.syncStatus === 'uploaded'),
     is_public: note.isPublic,
     meal_times: note.mealTimes ?? [],
+    tags: note.tags ?? [],
     created_at: note.createdAt,
     updated_at: note.updatedAt,
   };
@@ -127,6 +130,47 @@ export async function deleteCategory(
     if (error) throw new Error(error.message);
   }
   return result;
+}
+
+// ---- Tags (global, staff-managed, scoped by category) ----
+
+export async function getTags(): Promise<Tag[]> {
+  const ctx = await activeCtx();
+  if (!ctx) return [];
+  const { data, error } = await ctx.client
+    .from('tags')
+    .select('id,category_id,name,created_at,updated_at')
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    categoryId: r.category_id as string,
+    name: r.name as string,
+    createdAt: (r.created_at as number) ?? 0,
+    updatedAt: (r.updated_at as number) ?? 0,
+  }));
+}
+
+/** Staff-only (RLS-enforced). */
+export async function saveTag(tag: Tag): Promise<void> {
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const { error } = await ctx.client.from('tags').upsert({
+    id: tag.id,
+    category_id: tag.categoryId,
+    name: tag.name,
+    created_at: tag.createdAt,
+    updated_at: tag.updatedAt,
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteTag(id: string): Promise<void> {
+  const ctx = await activeCtx();
+  if (!ctx) return;
+  const { error } = await ctx.client.from('tags').delete().match({ id });
+  if (error) throw new Error(error.message);
 }
 
 // ---- Destinations (global, staff-managed; domain name kept as LocationAlbum) ----

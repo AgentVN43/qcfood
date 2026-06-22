@@ -18,6 +18,15 @@ export interface LocationAlbum {
   updatedAt: number;
 }
 
+/** A sub-type tag nested under a category (e.g. "Quán bún" under "Quán ăn địa phương"). */
+export interface Tag {
+  id: string;
+  categoryId: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface LocalImage {
   id: string;
   noteId: string;
@@ -61,6 +70,8 @@ export interface FoodNote {
   images: NoteImage[];
   /** Meal occasions this place suits (MealTimeId values). Multi-select. */
   mealTimes: string[];
+  /** Selected sub-type tag ids (scoped to the place's category). Multi-select. */
+  tags: string[];
   /** Owner of the place (Supabase auth uid). Absent in local-only mode. */
   ownerId?: string;
   /** When true, other users can see and review this place. */
@@ -81,6 +92,14 @@ export interface Review {
   images: NoteImage[];
   createdAt: number;
   updatedAt: number;
+}
+
+/** Aggregate of a place's reviews (community signal shown on cards/detail). */
+export interface RatingSummary {
+  /** Rounded average of the revisit-score ratings. */
+  avg: number;
+  /** Number of reviews that carried a rating. */
+  count: number;
 }
 
 /** A note is pending if any image is still waiting to reach ImageKit. */

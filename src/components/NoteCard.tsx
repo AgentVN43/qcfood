@@ -2,7 +2,7 @@ import { AlertTriangle, Clock, MapPin, Utensils } from 'lucide-react';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { useLocalPreview } from '@/hooks/useLocalPreview';
-import { isNoteFailed, isNotePending, type FoodNote } from '@/types';
+import { isNoteFailed, isNotePending, type FoodNote, type RatingSummary } from '@/types';
 
 interface NoteCardProps {
   note: FoodNote;
@@ -10,6 +10,8 @@ interface NoteCardProps {
   locationName: string;
   onOpen: (note: FoodNote) => void;
   layout?: 'row' | 'grid';
+  /** Community rating (avg + count). Absent → no rating badge (local mode). */
+  ratingSummary?: RatingSummary;
 }
 
 export function NoteCard({
@@ -18,6 +20,7 @@ export function NoteCard({
   locationName,
   onOpen,
   layout = 'row',
+  ratingSummary,
 }: NoteCardProps) {
   const firstUploaded = note.images.find((img) => img.syncStatus === 'uploaded');
   const firstLocal = note.images.find((img) => img.syncStatus !== 'uploaded' && img.localImageId);
@@ -50,9 +53,8 @@ export function NoteCard({
           )}
           {(pending || failed) && (
             <span
-              className={`absolute top-2 right-2 rounded-full bg-background/90 p-1 shadow-sm ${
-                failed ? 'text-destructive' : 'text-amber-500'
-              }`}
+              className={`absolute top-2 right-2 rounded-full bg-background/90 p-1 shadow-sm ${failed ? 'text-destructive' : 'text-amber-500'
+                }`}
               title={failed ? 'Có ảnh upload lỗi' : 'Có ảnh chờ upload'}
               data-testid={failed ? 'note-failed-indicator' : 'note-pending-indicator'}
             >
@@ -60,7 +62,7 @@ export function NoteCard({
             </span>
           )}
         </div>
-        
+
         <div className="p-3 flex-1 flex flex-col justify-between space-y-2">
           <div className="space-y-1">
             <h3 className="font-bold line-clamp-1 text-sm text-foreground">{note.placeName}</h3>
@@ -70,16 +72,14 @@ export function NoteCard({
               </Badge>
             </div>
           </div>
-          
+
           <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground pt-2 border-t border-border/50">
-            {note.status === 'visited' ? (
+            {ratingSummary && ratingSummary.count > 0 ? (
               <Badge variant="success" className="text-[10px] px-1.5 py-0">
-                Đã đến · {note.revisitScore ?? 0}đ
+                TB {ratingSummary.avg}đ · {ratingSummary.count}
               </Badge>
             ) : (
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                Chưa đến
-              </Badge>
+              <span />
             )}
             <span className="shrink-0">{format(note.createdAt, 'dd/MM/yyyy')}</span>
           </div>
@@ -125,10 +125,10 @@ export function NoteCard({
           </Badge>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {note.status === 'visited' ? (
-            <Badge variant="success">Đã đến · {note.revisitScore ?? 0} điểm</Badge>
-          ) : (
-            <Badge variant="secondary">Chưa đến</Badge>
+          {ratingSummary && ratingSummary.count > 0 && (
+            <Badge variant="success">
+              Điểm quay lại TB: {ratingSummary.avg} · {ratingSummary.count} đánh giá
+            </Badge>
           )}
           <span>{format(note.createdAt, 'dd/MM/yyyy')}</span>
         </div>

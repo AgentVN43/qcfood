@@ -14,7 +14,8 @@ import {
 } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
 import * as places from '@/services/placesService';
-import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum } from '@/types';
+import * as reviews from '@/services/reviewsService';
+import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RatingSummary, type Tag } from '@/types';
 
 function chipClass(active: boolean) {
   return cn(
@@ -29,22 +30,35 @@ interface FilterDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: Category[];
+  tags: Tag[];
   category: string;
   meal: string;
-  onApply: (category: string, meal: string) => void;
+  tag: string;
+  onApply: (category: string, meal: string, tag: string) => void;
 }
 
-function FilterDrawer({ open, onOpenChange, categories, category, meal, onApply }: FilterDrawerProps) {
+function FilterDrawer({
+  open,
+  onOpenChange,
+  categories,
+  tags,
+  category,
+  meal,
+  tag,
+  onApply,
+}: FilterDrawerProps) {
   const [draftCat, setDraftCat] = useState(category);
   const [draftMeal, setDraftMeal] = useState(meal);
+  const [draftTag, setDraftTag] = useState(tag);
 
   // Sync draft from applied values each time the drawer opens.
   useEffect(() => {
     if (open) {
       setDraftCat(category);
       setDraftMeal(meal);
+      setDraftTag(tag);
     }
-  }, [open, category, meal]);
+  }, [open, category, meal, tag]);
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -89,11 +103,31 @@ function FilterDrawer({ open, onOpenChange, categories, category, meal, onApply 
               ))}
             </div>
           </div>
+          {tags.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Loại hình</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setDraftTag('all')} className={chipClass(draftTag === 'all')}>
+                  Tất cả
+                </button>
+                {tags.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setDraftTag(t.id)}
+                    className={chipClass(draftTag === t.id)}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
         <DrawerFooter>
           <Button
             onClick={() => {
-              onApply(draftCat, draftMeal);
+              onApply(draftCat, draftMeal, draftTag);
               onOpenChange(false);
             }}
           >
@@ -102,7 +136,7 @@ function FilterDrawer({ open, onOpenChange, categories, category, meal, onApply 
           <Button
             variant="outline"
             onClick={() => {
-              onApply('all', 'all');
+              onApply('all', 'all', 'all');
               onOpenChange(false);
             }}
           >
@@ -124,23 +158,30 @@ export function PlaceListPage() {
   const [notes, setNotes] = useState<FoodNote[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [mealFilter, setMealFilter] = useState('all');
+  const [tagFilter, setTagFilter] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    const [visible, cats, dests] = await Promise.all([
+    const [visible, cats, dests, tags] = await Promise.all([
       places.getVisiblePlaces(),
       places.getCategories(),
       places.getLocationAlbums(),
+      places.getTags(),
     ]);
-    setNotes(
-      visible.filter((p) => p.locationAlbumId === id).sort((a, b) => b.createdAt - a.createdAt)
-    );
+    const scoped = visible
+      .filter((p) => p.locationAlbumId === id)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    setNotes(scoped);
     setCategories(cats);
     setDestinations(dests);
+    setAllTags(tags);
     setLoading(false);
+    setSummaries(await reviews.getRatingSummaries(scoped.map((n) => n.id)));
   }, [id]);
 
   useEffect(() => {
@@ -162,16 +203,26 @@ export function PlaceListPage() {
     return categories.filter((c) => ids.has(c.id));
   }, [notes, categories]);
 
-  const activeFilterCount = (categoryFilter !== 'all' ? 1 : 0) + (mealFilter !== 'all' ? 1 : 0);
+  // Offer only tags actually used by this destination's places.
+  const usedTags = useMemo(() => {
+    const ids = new Set(notes.flatMap((n) => n.tags));
+    return allTags.filter((t) => ids.has(t.id));
+  }, [notes, allTags]);
+
+  const activeFilterCount =
+    (categoryFilter !== 'all' ? 1 : 0) +
+    (mealFilter !== 'all' ? 1 : 0) +
+    (tagFilter !== 'all' ? 1 : 0);
 
   const visible = useMemo(
     () =>
       notes.filter((n) => {
         if (categoryFilter !== 'all' && n.categoryId !== categoryFilter) return false;
         if (mealFilter !== 'all' && !n.mealTimes.includes(mealFilter)) return false;
+        if (tagFilter !== 'all' && !n.tags.includes(tagFilter)) return false;
         return true;
       }),
-    [notes, categoryFilter, mealFilter]
+    [notes, categoryFilter, mealFilter, tagFilter]
   );
 
   return (
@@ -209,11 +260,14 @@ export function PlaceListPage() {
         open={filterOpen}
         onOpenChange={setFilterOpen}
         categories={usedCategories}
+        tags={usedTags}
         category={categoryFilter}
         meal={mealFilter}
-        onApply={(cat, meal) => {
+        tag={tagFilter}
+        onApply={(cat, meal, tag) => {
           setCategoryFilter(cat);
           setMealFilter(meal);
+          setTagFilter(tag);
         }}
       />
 
@@ -237,6 +291,7 @@ export function PlaceListPage() {
               categoryName={categoryName(note.categoryId)}
               locationName={destinationName}
               layout="grid"
+              ratingSummary={summaries[note.id]}
               onOpen={(n) => navigate(`/place/${n.id}`)}
             />
           ))}

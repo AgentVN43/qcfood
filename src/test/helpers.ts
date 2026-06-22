@@ -22,6 +22,7 @@ export function makeNote(overrides: Partial<FoodNote> = {}): FoodNote {
     revisitScore: null,
     images: [],
     mealTimes: [],
+    tags: [],
     isPublic: false,
     createdAt: now,
     updatedAt: now,

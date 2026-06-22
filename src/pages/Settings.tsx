@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Cloud, Image as ImageIcon, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  Image as ImageIcon,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -16,7 +25,7 @@ import { useToast } from '@/components/Toast';
 import * as db from '@/db/database';
 import * as places from '@/services/placesService';
 import { useAuth } from '@/hooks/useAuth';
-import type { Category, LocationAlbum } from '@/types';
+import type { Category, LocationAlbum, Tag } from '@/types';
 
 interface NamedItem {
   id: string;
@@ -381,6 +390,243 @@ function AccountPanel() {
   );
 }
 
+/** Staff-only: categories with their nested tags managed inline. */
+type Editor =
+  | { kind: 'category'; id?: string }
+  | { kind: 'tag'; id?: string; categoryId: string };
+
+function CategoryTagsManager({
+  categories,
+  onChanged,
+}: {
+  categories: Category[];
+  onChanged: () => Promise<void>;
+}) {
+  const { toast } = useToast();
+  const [tags, setTags] = useState<Tag[]>([]);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [delCat, setDelCat] = useState<Category | null>(null);
+  const [delTag, setDelTag] = useState<Tag | null>(null);
+
+  const reloadTags = useCallback(async () => setTags(await places.getTags()), []);
+  useEffect(() => {
+    void reloadTags();
+  }, [reloadTags]);
+
+  const tagsOf = (cid: string) => tags.filter((t) => t.categoryId === cid);
+
+  const openEditor = (next: Editor, initialName: string) => {
+    setEditor(next);
+    setName(initialName);
+  };
+
+  const save = async () => {
+    const trimmed = name.trim();
+    if (!editor) return;
+    if (!trimmed) return toast('Hãy nhập tên.', 'error');
+    setSaving(true);
+    try {
+      const now = Date.now();
+      if (editor.kind === 'category') {
+        const dup = categories.some(
+          (c) => c.id !== editor.id && c.name.toLowerCase() === trimmed.toLowerCase()
+        );
+        if (dup) {
+          toast('Tên phân loại đã tồn tại.', 'error');
+          return;
+        }
+        await places.saveCategory({
+          id: editor.id ?? crypto.randomUUID(),
+          name: trimmed,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } else {
+        await places.saveTag({
+          id: editor.id ?? crypto.randomUUID(),
+          categoryId: editor.categoryId,
+          name: trimmed,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await reloadTags();
+      }
+      setEditor(null);
+      await onChanged();
+      toast('Đã lưu.', 'success');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeCategory = async (c: Category) => {
+    const result = await places.deleteCategory(c.id);
+    setDelCat(null);
+    if (!result.ok) {
+      toast('Không thể xoá: vẫn còn quán dùng phân loại này.', 'error');
+      return;
+    }
+    await onChanged();
+    toast(`Đã xoá "${c.name}".`, 'success');
+  };
+
+  const removeTag = async (t: Tag) => {
+    await places.deleteTag(t.id);
+    setDelTag(null);
+    await reloadTags();
+    toast(`Đã xoá "${t.name}".`, 'success');
+  };
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Phân loại quán & loại hình</h2>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label="Thêm phân loại quán"
+          onClick={() => openEditor({ kind: 'category' }, '')}
+        >
+          <Plus className="h-4 w-4" /> Thêm
+        </Button>
+      </div>
+
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {categories.map((c) => {
+          const open = expanded === c.id;
+          const catTags = tagsOf(c.id);
+          return (
+            <li key={c.id} className="px-1 py-1 text-sm">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  className="flex flex-1 items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted"
+                  aria-label={`${open ? 'Thu gọn' : 'Mở'} ${c.name}`}
+                  onClick={() => setExpanded(open ? null : c.id)}
+                >
+                  {open ? (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  <span className="flex-1 truncate">{c.name}</span>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                    {catTags.length} loại hình
+                  </span>
+                </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Sửa ${c.name}`}
+                  onClick={() => openEditor({ kind: 'category', id: c.id }, c.name)}
+                >
+                  <Pencil className="h-4 w-4 text-muted-foreground" />
+                </Button>
+                <Button size="icon" variant="ghost" aria-label={`Xoá ${c.name}`} onClick={() => setDelCat(c)}>
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </div>
+
+              {open && (
+                <div className="flex flex-wrap items-center gap-2 px-8 pb-2 pt-1">
+                  {catTags.map((t) => (
+                    <span
+                      key={t.id}
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`Sửa ${t.name}`}
+                        onClick={() => openEditor({ kind: 'tag', id: t.id, categoryId: c.id }, t.name)}
+                      >
+                        {t.name}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Xoá ${t.name}`}
+                        onClick={() => setDelTag(t)}
+                        className="text-destructive"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEditor({ kind: 'tag', categoryId: c.id }, '')}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Loại hình
+                  </Button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <Drawer open={editor !== null} onOpenChange={(o) => !o && setEditor(null)}>
+        <DrawerContent>
+          <DrawerHeader>
+            <DrawerTitle>
+              {editor?.kind === 'category'
+                ? editor.id
+                  ? 'Sửa phân loại'
+                  : 'Thêm phân loại'
+                : editor?.id
+                  ? 'Sửa loại hình'
+                  : 'Thêm loại hình'}
+            </DrawerTitle>
+            <DrawerDescription>
+              {editor?.kind === 'tag'
+                ? `Thuộc phân loại "${categories.find((c) => c.id === editor.categoryId)?.name ?? ''}".`
+                : 'Phân loại quán dùng chung cho mọi người.'}
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="px-4">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={editor?.kind === 'tag' ? 'VD: Quán bún' : 'VD: Quán ăn địa phương'}
+              aria-label="Tên"
+              autoFocus
+              onKeyDown={(e) => e.key === 'Enter' && void save()}
+            />
+          </div>
+          <DrawerFooter>
+            <Button disabled={saving} onClick={() => void save()}>
+              {saving ? 'Đang lưu…' : 'Lưu'}
+            </Button>
+            <DrawerClose asChild>
+              <Button variant="outline">Huỷ</Button>
+            </DrawerClose>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
+
+      <ConfirmDialog
+        open={delCat !== null}
+        title={`Xoá "${delCat?.name ?? ''}"?`}
+        description="Xoá phân loại và các loại hình con. Không xoá được nếu còn quán dùng."
+        confirmLabel="Xoá"
+        onConfirm={() => delCat && void removeCategory(delCat)}
+        onCancel={() => setDelCat(null)}
+      />
+      <ConfirmDialog
+        open={delTag !== null}
+        title={`Xoá "${delTag?.name ?? ''}"?`}
+        description="Hành động này không thể hoàn tác."
+        confirmLabel="Xoá"
+        onConfirm={() => delTag && void removeTag(delTag)}
+        onCancel={() => setDelTag(null)}
+      />
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { toast } = useToast();
   const { isStaff } = useAuth();
@@ -414,31 +660,7 @@ export function SettingsPage() {
             Khu vực quản trị (admin/mod): phân loại và điểm đến dùng chung cho mọi người.
           </p>
 
-          <ManagedList
-            title="Phân loại quán"
-            items={categories}
-            addPlaceholder="Tên phân loại mới"
-            inUseMessage="Không thể xoá: vẫn còn quán dùng phân loại này."
-            onAdd={async (name) => {
-              const now = Date.now();
-              await places.saveCategory({
-                id: crypto.randomUUID(),
-                name,
-                createdAt: now,
-                updatedAt: now,
-              });
-            }}
-            onUpdate={async (id, name) => {
-              await places.saveCategory({
-                id,
-                name,
-                createdAt: Date.now(),
-                updatedAt: Date.now(),
-              });
-            }}
-            onDelete={places.deleteCategory}
-            onChanged={reload}
-          />
+          <CategoryTagsManager categories={categories} onChanged={reload} />
 
           <ManagedList
             title="Điểm đến"
