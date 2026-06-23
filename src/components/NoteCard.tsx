@@ -1,4 +1,4 @@
-import { AlertTriangle, Clock, MapPin, Utensils } from 'lucide-react';
+import { AlertTriangle, Clock, MapPin, UndoDot, Utensils } from 'lucide-react';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { useLocalPreview } from '@/hooks/useLocalPreview';
@@ -76,7 +76,7 @@ export function NoteCard({
           <div className="flex items-center justify-between gap-1 text-[11px] text-muted-foreground pt-2 border-t border-border/50">
             {ratingSummary && ratingSummary.count > 0 ? (
               <Badge variant="success" className="text-[10px] px-1.5 py-0">
-                TB {ratingSummary.avg}đ · {ratingSummary.count}
+                <UndoDot className="h-4 w-4" /> {ratingSummary.avg}% · {ratingSummary.count}
               </Badge>
             ) : (
               <span />

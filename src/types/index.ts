@@ -76,6 +76,27 @@ export interface FoodNote {
   ownerId?: string;
   /** When true, other users can see and review this place. */
   isPublic: boolean;
+  /** Geo coordinates parsed from the Google Maps link (for trip route maps). */
+  lat?: number | null;
+  lng?: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * A planned trip: a date-bounded container that curates a few places from the
+ * "Muốn đi" wishlist. May span multiple destinations (places carry their own).
+ */
+export interface Trip {
+  id: string;
+  name: string;
+  /** Primary destination (LocationAlbum/destination id). Optional. */
+  destinationId?: string | null;
+  /** Local calendar dates, 'YYYY-MM-DD'. */
+  startDate: string;
+  endDate: string;
+  /** Curated place ids — added from the wishlist, may span destinations. */
+  placeIds: string[];
   createdAt: number;
   updatedAt: number;
 }

@@ -1,32 +1,36 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  ExternalLink,
-  Footprints,
-  Heart,
-  MapPinHouse,
-  MessageSquarePlus,
-  Pencil,
-  Star,
-  Trash2,
-  UndoDot,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { ReviewDrawer } from '@/components/ReviewDrawer';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { useToast } from '@/components/Toast';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
-import { ReviewDrawer } from '@/components/ReviewDrawer';
-import { useToast } from '@/components/Toast';
 import { useAuth } from '@/hooks/useAuth';
-import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { useImageSrc } from '@/hooks/useImageSrc';
-import * as places from '@/services/placesService';
-import * as reviews from '@/services/reviewsService';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { cn } from '@/lib/utils';
 import * as checkins from '@/services/checkinsService';
 import * as favorites from '@/services/favoritesService';
+import * as wishlist from '@/services/wishlistService';
+import * as places from '@/services/placesService';
+import * as reviews from '@/services/reviewsService';
 import { mealTimeLabel, type FoodNote, type LocationAlbum, type NoteImage, type Review, type Tag } from '@/types';
+import {
+  Activity,
+  ArrowLeft,
+  BookImage,
+  Bookmark,
+  BookmarkCheck,
+  Footprints,
+  Heart,
+  MapPinHouse,
+  MapPinned,
+  MessageSquarePlus,
+  Pencil,
+  Star,
+  Trash2
+} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
 function HeroSlide({ image, title }: { image: NoteImage; title: string }) {
   const src = useImageSrc(image, 'full');
@@ -133,15 +137,17 @@ export function PlaceDetailPage() {
   const [checkedIn, setCheckedIn] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
   const [favorited, setFavorited] = useState(false);
+  const [wanted, setWanted] = useState(false);
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
-    const [all, mine, count, mineCheckin, fav] = await Promise.all([
+    const [all, mine, count, mineCheckin, fav, want] = await Promise.all([
       reviews.getReviewsByPlace(id),
       reviews.getMyReview(id),
       checkins.getCheckinCount(id),
       checkins.isCheckedIn(id),
       favorites.isFavorite(id),
+      wishlist.isWanted(id),
     ]);
     setReviewCount(all.length);
     // Community average of the revisit-score ratings (null ratings excluded).
@@ -155,6 +161,7 @@ export function PlaceDetailPage() {
     setCheckinCount(count);
     setCheckedIn(mineCheckin);
     setFavorited(fav);
+    setWanted(want);
   }, [id, configured]);
 
   const reload = useCallback(async () => {
@@ -209,6 +216,18 @@ export function PlaceDetailPage() {
     } catch (error) {
       setFavorited(!next); // revert
       toast(error instanceof Error ? error.message : 'Không lưu được yêu thích.', 'error');
+    }
+  };
+
+  const toggleWant = async () => {
+    const next = !wanted;
+    setWanted(next); // optimistic
+    try {
+      if (next) await wishlist.addToWishlist(note.id);
+      else await wishlist.removeFromWishlist(note.id);
+    } catch (error) {
+      setWanted(!next); // revert
+      toast(error instanceof Error ? error.message : 'Không lưu được "Muốn đi".', 'error');
     }
   };
 
@@ -270,7 +289,7 @@ export function PlaceDetailPage() {
           {/* Cloud only: aggregate of all reviews. Hidden in local mode. */}
           {configured &&
             (avgRating !== null ? (
-              <Badge variant="success"><UndoDot className="h-4 w-4" />Điểm quay lại TB: {avgRating}</Badge>
+              <Badge variant="success"><Activity className="h-4 w-4" />Tỷ lệ quay lại: {avgRating}%</Badge>
             ) : (
               <Badge variant="secondary">Chưa có đánh giá</Badge>
             ))}
@@ -303,7 +322,7 @@ export function PlaceDetailPage() {
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-sm text-primary underline"
           >
-            <ExternalLink className="h-4 w-4" /> Mở Google Maps
+            <MapPinned className="h-4 w-4" /> Mở Google Maps
           </a>
         )}
 
@@ -320,6 +339,16 @@ export function PlaceDetailPage() {
                 <strong>{reviewCount}</strong> đánh giá
               </span>
             </div>
+
+            {/* Trip lifecycle: muốn đi → đã đến → đánh giá. */}
+            <Button
+              className="w-full"
+              variant={wanted ? 'secondary' : 'outline'}
+              onClick={() => void toggleWant()}
+            >
+              {wanted ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+              {wanted ? 'Đã lưu vào Muốn đi ✓' : 'Muốn đi'}
+            </Button>
 
             {note.isPublic && (
               <Button
@@ -343,7 +372,7 @@ export function PlaceDetailPage() {
                   variant="ghost"
                   onClick={() => navigate(`/place/${note.id}/reviews`)}
                 >
-                  Tất cả
+                  <BookImage className="h-4 w-4" />Tất cả
                 </Button>
               )}
             </div>

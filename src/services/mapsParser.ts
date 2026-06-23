@@ -36,6 +36,60 @@ function toUrl(input: string): URL | null {
   }
 }
 
+/** Decodes a URI string repeatedly until stable (handles double-encoding). */
+function fullyDecode(input: string): string {
+  let current = input;
+  for (let i = 0; i < 5; i++) {
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return current; // malformed % sequence — stop with what we have
+    }
+    if (next === current) break;
+    current = next;
+  }
+  return current;
+}
+
+function inRange(lat: number, lng: number): boolean {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+/**
+ * Extracts coordinates from anywhere in a Google Maps URL string, even when the
+ * real URL is nested/encoded inside a `/sorry/...?continue=` interstitial.
+ * Prefers the precise place pin `!3d<lat>!4d<lng>` over the viewport center
+ * `@lat,lng`. Returns null when no valid pair is found.
+ */
+export function extractCoordinates(input: string): { lat: number; lng: number } | null {
+  if (!input) return null;
+  const decoded = fullyDecode(input);
+
+  const pin = decoded.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+  if (pin && pin[1] && pin[2]) {
+    const lat = Number(pin[1]);
+    const lng = Number(pin[2]);
+    if (inRange(lat, lng)) return { lat, lng };
+  }
+
+  const at = decoded.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  if (at && at[1] && at[2]) {
+    const lat = Number(at[1]);
+    const lng = Number(at[2]);
+    if (inRange(lat, lng)) return { lat, lng };
+  }
+
+  return null;
+}
+
 function decodePlaceName(raw: string): string | null {
   try {
     const decoded = decodeURIComponent(raw.replace(/\+/g, ' ')).trim();
@@ -43,6 +97,16 @@ function decodePlaceName(raw: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Extracts the `/place/<name>` segment from anywhere in a Maps URL (even nested
+ * inside a `/sorry/...?continue=` interstitial). Returns the decoded name or null.
+ */
+export function extractPlaceName(input: string): string | null {
+  if (!input) return null;
+  const match = fullyDecode(input).match(/\/place\/([^/?#@]+)/);
+  return match && match[1] ? decodePlaceName(match[1]) : null;
 }
 
 /**
@@ -60,30 +124,18 @@ export function parseGoogleMapsUrl(input: string): ParsedMapsUrl {
     return { ...EMPTY, normalizedUrl: url.toString() };
   }
 
+  // Decode fully first so we also match a maps URL nested inside a Google
+  // `/sorry/...?continue=` captcha interstitial (path is `/sorry`, not `/maps`).
+  const decodedFull = fullyDecode(url.toString());
   const isGoogleMaps =
-    GOOGLE_MAPS_HOSTS.includes(host) && url.pathname.toLowerCase().includes('/maps');
+    GOOGLE_MAPS_HOSTS.includes(host) && decodedFull.toLowerCase().includes('/maps');
   if (!isGoogleMaps) return { ...EMPTY };
 
-  const path = url.pathname;
-
-  let placeName: string | null = null;
-  const placeMatch = path.match(/\/place\/([^/]+)/);
-  if (placeMatch && placeMatch[1]) {
-    placeName = decodePlaceName(placeMatch[1]);
-  }
-
-  let coordinates: { lat: number; lng: number } | null = null;
-  const coordMatch = decodeURIComponent(path).match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-  if (coordMatch && coordMatch[1] && coordMatch[2]) {
-    const lat = Number(coordMatch[1]);
-    const lng = Number(coordMatch[2]);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      coordinates = { lat, lng };
-    }
-  }
+  const placeName = extractPlaceName(decodedFull);
+  // Scan the whole URL (prefers the place pin) rather than just the path.
+  const coordinates = extractCoordinates(decodedFull);
 
   let placeId: string | null = null;
-  const decodedFull = decodeURIComponent(url.toString());
   const placeIdMatch = decodedFull.match(/!1s([^!]+)/);
   if (placeIdMatch && placeIdMatch[1]) {
     placeId = placeIdMatch[1];

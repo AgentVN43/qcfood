@@ -39,6 +39,8 @@ interface PlaceRow {
   is_public: boolean;
   meal_times: string[];
   tags: string[];
+  lat: number | null;
+  lng: number | null;
   created_at: number;
   updated_at: number;
 }
@@ -59,6 +61,8 @@ function rowToNote(row: PlaceRow): FoodNote {
     mealTimes: Array.isArray(row.meal_times) ? row.meal_times : [],
     tags: Array.isArray(row.tags) ? row.tags : [],
     isPublic: row.is_public,
+    lat: row.lat ?? null,
+    lng: row.lng ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -80,6 +84,8 @@ function noteToRow(note: FoodNote, userId: string): PlaceRow {
     is_public: note.isPublic,
     meal_times: note.mealTimes ?? [],
     tags: note.tags ?? [],
+    lat: note.lat ?? null,
+    lng: note.lng ?? null,
     created_at: note.createdAt,
     updated_at: note.updatedAt,
   };

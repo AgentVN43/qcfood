@@ -9,6 +9,8 @@ interface MapsSmartInputProps {
   value: string;
   onChange: (mapsUrl: string) => void;
   onPlaceNameParsed: (placeName: string) => void;
+  /** Fired with parsed lat/lng (or null) whenever a Maps URL is read/resolved. */
+  onCoordinatesParsed?: (coords: { lat: number; lng: number } | null) => void;
 }
 
 /**
@@ -16,7 +18,12 @@ interface MapsSmartInputProps {
  * place name when the long URL is parseable. Short URLs are kept verbatim
  * with a warning so the user fills the name manually.
  */
-export function MapsSmartInput({ value, onChange, onPlaceNameParsed }: MapsSmartInputProps) {
+export function MapsSmartInput({
+  value,
+  onChange,
+  onPlaceNameParsed,
+  onCoordinatesParsed,
+}: MapsSmartInputProps) {
   const [warning, setWarning] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
 
@@ -32,13 +39,14 @@ export function MapsSmartInput({ value, onChange, onPlaceNameParsed }: MapsSmart
       return;
     }
     const parsed = parseGoogleMapsUrl(trimmed);
+    if (parsed.coordinates) onCoordinatesParsed?.(parsed.coordinates);
     if (parsed.placeName) {
       onPlaceNameParsed(parsed.placeName);
       setWarning(null);
       return;
     }
     if (isShortMapsUrl(trimmed)) {
-      // Short links carry no name in the URL — resolve via the Worker.
+      // Short links carry no name/coords in the URL — resolve via the Worker.
       void resolveShortLink(trimmed);
       return;
     }
@@ -51,6 +59,7 @@ export function MapsSmartInput({ value, onChange, onPlaceNameParsed }: MapsSmart
     try {
       const resolved = await resolveMapsShortUrl(shortUrl);
       const parsed = resolved ? parseGoogleMapsUrl(resolved) : null;
+      if (parsed?.coordinates) onCoordinatesParsed?.(parsed.coordinates);
       if (parsed?.placeName) {
         onPlaceNameParsed(parsed.placeName);
         setWarning(null);

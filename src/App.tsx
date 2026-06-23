@@ -15,6 +15,9 @@ import { EditNotePage } from '@/pages/EditNote';
 import { LoginScreen } from '@/pages/Login';
 import { SettingsPage } from '@/pages/Settings';
 import { DestinationListPage } from '@/pages/DestinationList';
+import { TripListPage } from '@/pages/TripList';
+import { TripEditorPage } from '@/pages/TripEditor';
+import { TripDetailPage } from '@/pages/TripDetail';
 
 /**
  * Gates the app behind login when Supabase is configured: splash while the
@@ -37,6 +40,10 @@ export default function App() {
             <Route element={<Layout />}>
               <Route path="/" element={<DashboardPage />} />
               <Route path="/destinations" element={<DestinationListPage />} />
+              <Route path="/trips" element={<TripListPage />} />
+              <Route path="/trips/new" element={<TripEditorPage />} />
+              <Route path="/trips/:id" element={<TripDetailPage />} />
+              <Route path="/trips/:id/edit" element={<TripEditorPage />} />
               <Route path="/destination/:id" element={<PlaceListPage />} />
               <Route path="/destination/:id/search" element={<SearchInputPage />} />
               <Route path="/destination/:id/results" element={<SearchResultPage />} />

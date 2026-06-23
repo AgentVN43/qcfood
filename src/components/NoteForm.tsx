@@ -39,6 +39,11 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   const [placeName, setPlaceName] = useState(existingNote?.placeName ?? prefill?.placeName ?? '');
   const [mapsUrl, setMapsUrl] = useState(existingNote?.mapsUrl ?? prefill?.mapsUrl ?? '');
+  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(
+    existingNote?.lat != null && existingNote?.lng != null
+      ? { lat: existingNote.lat, lng: existingNote.lng }
+      : null
+  );
   const [categoryId, setCategoryId] = useState(existingNote?.categoryId ?? DEFAULT_CATEGORY_ID);
   const [locationAlbumId, setLocationAlbumId] = useState(existingNote?.locationAlbumId ?? '');
   const [provinceQuery, setProvinceQuery] = useState('');
@@ -144,6 +149,8 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         mealTimes,
         tags,
         isPublic,
+        lat: coordinates?.lat ?? null,
+        lng: coordinates?.lng ?? null,
         createdAt: note?.createdAt ?? now,
         updatedAt: now,
       };
@@ -188,6 +195,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         value={mapsUrl}
         onChange={setMapsUrl}
         onPlaceNameParsed={(name) => setPlaceName((current) => (current ? current : name))}
+        onCoordinatesParsed={setCoordinates}
       />
 
       <div className="space-y-1">

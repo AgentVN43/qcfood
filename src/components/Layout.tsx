@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Home, PlusCircle, Settings, WifiOff } from 'lucide-react';
+import { Bookmark, Home, PlusCircle, Settings, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { InstallBanner } from '@/components/InstallBanner';
 
 const navItems = [
   { to: '/', label: 'Trang chủ', icon: Home },
+  { to: '/trips', label: 'Chuyến', icon: Bookmark },
   { to: '/add', label: 'Thêm quán', icon: PlusCircle },
   { to: '/settings', label: 'Cài đặt', icon: Settings },
 ];

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { extractFirstUrl, isGoogleMapsUrl, parseGoogleMapsUrl } from './mapsParser';
+import {
+  extractCoordinates,
+  extractFirstUrl,
+  isGoogleMapsUrl,
+  parseGoogleMapsUrl,
+} from './mapsParser';
 
 describe('parseGoogleMapsUrl', () => {
   it('parses /place/{name}/@{lat},{lng} URLs', () => {
@@ -32,6 +37,14 @@ describe('parseGoogleMapsUrl', () => {
     expect(result.placeId).toBe('0x317528famous:0xabc');
   });
 
+  it('parses name + coordinates from a /sorry captcha interstitial (nested, encoded)', () => {
+    const resolved =
+      'https://www.google.com/sorry/index?continue=https://www.google.com/maps/place/Chung%2BC%25C6%25B0%2BEhome%2B2/%4010.8109495,106.7835275,17z/data%3D!3m1!4b1!4m6!3m5!1s0x317526ec3ab3e2b1:0xa4db248f2740c1c2!8m2!3d10.8109442!4d106.7861024!16s%252Fg%252F11df7jx105%3Fentry%3Dtts&q=EgSsRaY8';
+    const result = parseGoogleMapsUrl(resolved);
+    expect(result.placeName).toBe('Chung Cư Ehome 2');
+    expect(result.coordinates).toEqual({ lat: 10.8109442, lng: 106.7861024 });
+  });
+
   it('preserves short URLs without resolving and returns other fields null', () => {
     const result = parseGoogleMapsUrl('https://maps.app.goo.gl/AbCdEf123');
     expect(result.normalizedUrl).toBe('https://maps.app.goo.gl/AbCdEf123');
@@ -61,6 +74,32 @@ describe('parseGoogleMapsUrl', () => {
       placeId: null,
       normalizedUrl: null,
     });
+  });
+});
+
+describe('extractCoordinates', () => {
+  it('pulls coordinates from a /sorry interstitial with a nested, encoded maps URL', () => {
+    const resolved =
+      'https://www.google.com/sorry/index?continue=https://www.google.com/maps/place/Chung%2BC%25C6%25B0%2BEhome%2B2/%4010.8109495,106.7835275,17z/data%3D!3m1!4b1!4m6!3m5!1s0x317526ec3ab3e2b1:0xa4db248f2740c1c2!8m2!3d10.8109442!4d106.7861024!16s%252Fg%252F11df7jx105%3Fentry%3Dtts&q=EgSsRaY8';
+    expect(extractCoordinates(resolved)).toEqual({ lat: 10.8109442, lng: 106.7861024 });
+  });
+
+  it('prefers the place pin (!3d/!4d) over the viewport center (@)', () => {
+    expect(
+      extractCoordinates(
+        'https://www.google.com/maps/place/X/@10.81,106.78,17z/data=!3d10.8109442!4d106.7861024'
+      )
+    ).toEqual({ lat: 10.8109442, lng: 106.7861024 });
+  });
+
+  it('falls back to @lat,lng when no pin is present', () => {
+    expect(
+      extractCoordinates('https://www.google.com/maps/place/X/@21.0301,105.8479,17z')
+    ).toEqual({ lat: 21.0301, lng: 105.8479 });
+  });
+
+  it('returns null when there are no coordinates', () => {
+    expect(extractCoordinates('https://maps.app.goo.gl/AbCdEf123')).toBeNull();
   });
 });
 
