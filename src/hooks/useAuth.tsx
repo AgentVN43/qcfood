@@ -18,6 +18,11 @@ interface AuthContextValue {
   configured: boolean;
   signInWithPassword: (email: string, password: string) => Promise<void>;
   signInWithEmail: (email: string) => Promise<void>;
+  /**
+   * Email + password signup. Resolves 'session' when signed in right away, or
+   * 'confirm_email' when the project requires clicking a confirmation email.
+   */
+  signUpWithPassword: (email: string, password: string) => Promise<'session' | 'confirm_email'>;
   signOut: () => Promise<void>;
 }
 
@@ -140,6 +145,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           throw new Error(error.message);
         }
+      },
+      async signUpWithPassword(email: string, password: string) {
+        const client = getSupabase();
+        if (!client) throw new Error('Supabase chưa được cấu hình trong bản build này.');
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) {
+          if (/already registered/i.test(error.message)) {
+            throw new Error('Email này đã có tài khoản. Hãy đăng nhập.');
+          }
+          if (/password should be at least/i.test(error.message)) {
+            throw new Error('Mật khẩu quá ngắn (tối thiểu 6 ký tự).');
+          }
+          const status = (error as { status?: number }).status;
+          if (status === 429 || /rate limit/i.test(error.message)) {
+            throw new Error('Đã gửi quá nhiều email. Hãy đợi một lát rồi thử lại.');
+          }
+          throw new Error(error.message);
+        }
+        // With "Confirm email" enabled Supabase returns a user but no session.
+        // Note: for an existing confirmed email it may return a fake user with
+        // empty identities — surface that as "already registered".
+        if (data.session) return 'session';
+        if (data.user && data.user.identities && data.user.identities.length === 0) {
+          throw new Error('Email này đã có tài khoản. Hãy đăng nhập.');
+        }
+        return 'confirm_email';
       },
       async signOut() {
         const client = getSupabase();

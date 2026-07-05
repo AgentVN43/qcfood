@@ -10,6 +10,10 @@ const authState: { session: { user: { id: string; email: string } } | null } = {
 };
 const signInWithOtp = vi.fn().mockResolvedValue({ error: null });
 const signInWithPassword = vi.fn().mockResolvedValue({ error: null });
+const signUp = vi.fn().mockResolvedValue({
+  data: { user: { id: 'new-user', identities: [{}] }, session: null },
+  error: null,
+});
 const signOut = vi.fn().mockResolvedValue({ error: null });
 
 // Chainable query builder stub: every method returns the builder, and it is
@@ -31,6 +35,7 @@ const fakeClient = {
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     signInWithOtp,
     signInWithPassword,
+    signUp,
     signOut,
   },
   from: vi.fn(() => queryBuilder()),
@@ -60,6 +65,7 @@ beforeEach(async () => {
   authState.session = null;
   signInWithOtp.mockClear();
   signInWithPassword.mockClear();
+  signUp.mockClear();
   signOut.mockClear();
 });
 
@@ -68,7 +74,7 @@ describe('auth login screen', () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.type(await screen.findByLabelText('Email đăng nhập'), 'me@example.com');
+    await user.type(await screen.findByLabelText('Email'), 'me@example.com');
     await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
@@ -83,7 +89,7 @@ describe('auth login screen', () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.type(await screen.findByLabelText('Email đăng nhập'), 'me@example.com');
+    await user.type(await screen.findByLabelText('Email'), 'me@example.com');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
     expect(await screen.findByText('Hãy nhập mật khẩu.')).toBeInTheDocument();
@@ -94,7 +100,7 @@ describe('auth login screen', () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.type(await screen.findByLabelText('Email đăng nhập'), 'me@example.com');
+    await user.type(await screen.findByLabelText('Email'), 'me@example.com');
     await user.click(screen.getByRole('button', { name: 'Gửi link đăng nhập qua email' }));
 
     await waitFor(() => expect(signInWithOtp).toHaveBeenCalledTimes(1));
@@ -106,11 +112,46 @@ describe('auth login screen', () => {
     const user = userEvent.setup();
     renderSettings();
 
-    await user.type(await screen.findByLabelText('Email đăng nhập'), 'không-phải-email');
+    await user.type(await screen.findByLabelText('Email'), 'không-phải-email');
     await user.click(screen.getByRole('button', { name: 'Gửi link đăng nhập qua email' }));
 
     expect(await screen.findByText('Email không hợp lệ.')).toBeInTheDocument();
     expect(signInWithOtp).not.toHaveBeenCalled();
+  });
+
+  it('signs up with email and password (confirmation email flow)', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    // Switch to the signup mode.
+    await user.click(await screen.findByRole('button', { name: 'Đăng ký' }));
+
+    await user.type(screen.getByLabelText('Email'), 'new@example.com');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
+    await user.type(screen.getByLabelText('Nhập lại mật khẩu'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Đăng ký' }));
+
+    await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1));
+    expect(signUp.mock.calls[0]?.[0]).toMatchObject({
+      email: 'new@example.com',
+      password: 'secret123',
+    });
+    // No session in the mock → confirmation email notice.
+    expect(await screen.findByTestId('signup-confirm')).toBeInTheDocument();
+  });
+
+  it('rejects a signup when passwords do not match', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Đăng ký' }));
+    await user.type(screen.getByLabelText('Email'), 'new@example.com');
+    await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
+    await user.type(screen.getByLabelText('Nhập lại mật khẩu'), 'khác-hẳn');
+    await user.click(screen.getByRole('button', { name: 'Đăng ký' }));
+
+    expect(await screen.findByText('Mật khẩu nhập lại không khớp.')).toBeInTheDocument();
+    expect(signUp).not.toHaveBeenCalled();
   });
 
   it('shows the signed-in account and signs out', async () => {

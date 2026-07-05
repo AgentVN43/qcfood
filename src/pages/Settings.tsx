@@ -322,7 +322,7 @@ function ImageKitDiagnostics() {
 
   return (
     <section className="space-y-2">
-      <h2 className="font-semibold">Chẩn đoán ImageKit</h2>
+      {/* <h2 className="font-semibold">Chẩn đoán ImageKit</h2>
       <ul className="space-y-1 rounded-lg border border-border p-3 text-xs" data-testid="imagekit-diagnostics">
         {vars.map(({ name, value }) => (
           <li key={name} className="flex items-center justify-between gap-2">
@@ -337,7 +337,7 @@ function ImageKitDiagnostics() {
       </ul>
       <Button variant="outline" disabled={checking} onClick={() => void testAuth()}>
         {checking ? 'Đang kiểm tra…' : 'Kiểm tra kết nối Worker'}
-      </Button>
+      </Button> */}
     </section>
   );
 }
