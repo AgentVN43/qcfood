@@ -283,42 +283,42 @@ function ManagedList({
  * uploads on a misconfigured deploy.
  */
 function ImageKitDiagnostics() {
-  const { toast } = useToast();
-  const [checking, setChecking] = useState(false);
+  // const { toast } = useToast();
+  // const [checking, setChecking] = useState(false);
 
-  const vars: Array<{ name: string; value: string | undefined }> = [
-    { name: 'VITE_IMAGEKIT_PUBLIC_KEY', value: import.meta.env.VITE_IMAGEKIT_PUBLIC_KEY },
-    { name: 'VITE_IMAGEKIT_URL_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_URL_ENDPOINT },
-    { name: 'VITE_IMAGEKIT_AUTH_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT },
-  ];
+  // const vars: Array<{ name: string; value: string | undefined }> = [
+  //   { name: 'VITE_IMAGEKIT_PUBLIC_KEY', value: import.meta.env.VITE_IMAGEKIT_PUBLIC_KEY },
+  //   { name: 'VITE_IMAGEKIT_URL_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_URL_ENDPOINT },
+  //   { name: 'VITE_IMAGEKIT_AUTH_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT },
+  // ];
 
-  const mask = (value: string) =>
-    value.length > 24 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
+  // const mask = (value: string) =>
+  //   value.length > 24 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
 
-  const testAuth = async () => {
-    const endpoint = import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT;
-    if (!endpoint) {
-      toast('Thiếu VITE_IMAGEKIT_AUTH_ENDPOINT trong bundle này.', 'error');
-      return;
-    }
-    setChecking(true);
-    try {
-      const response = await fetch(endpoint);
-      const body = (await response.json()) as { token?: string; signature?: string };
-      if (response.ok && body.token && body.signature) {
-        toast('Worker auth OK — đã nhận được chữ ký upload.', 'success');
-      } else {
-        toast(`Worker trả về HTTP ${response.status} hoặc thiếu token/signature.`, 'error');
-      }
-    } catch (error) {
-      toast(
-        `Không gọi được Worker: ${error instanceof Error ? error.message : 'lỗi mạng'}`,
-        'error'
-      );
-    } finally {
-      setChecking(false);
-    }
-  };
+  // const testAuth = async () => {
+  //   const endpoint = import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT;
+  //   if (!endpoint) {
+  //     toast('Thiếu VITE_IMAGEKIT_AUTH_ENDPOINT trong bundle này.', 'error');
+  //     return;
+  //   }
+  //   setChecking(true);
+  //   try {
+  //     const response = await fetch(endpoint);
+  //     const body = (await response.json()) as { token?: string; signature?: string };
+  //     if (response.ok && body.token && body.signature) {
+  //       toast('Worker auth OK — đã nhận được chữ ký upload.', 'success');
+  //     } else {
+  //       toast(`Worker trả về HTTP ${response.status} hoặc thiếu token/signature.`, 'error');
+  //     }
+  //   } catch (error) {
+  //     toast(
+  //       `Không gọi được Worker: ${error instanceof Error ? error.message : 'lỗi mạng'}`,
+  //       'error'
+  //     );
+  //   } finally {
+  //     setChecking(false);
+  //   }
+  // };
 
   return (
     <section className="space-y-2">
