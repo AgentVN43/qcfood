@@ -21,6 +21,8 @@ export interface MemoriesTabProps {
   myUserId: string | null;
   onImport: () => void;
   onRemove: (memory: TripMemory) => void;
+  /** Offline: photos can be looked at, not added or removed. */
+  readOnly?: boolean;
 }
 
 /** The trip's photo journal: a grid per day, newest day last, as it happened. */
@@ -30,6 +32,7 @@ export function MemoriesTab({
   myUserId,
   onImport,
   onRemove,
+  readOnly = false,
 }: MemoriesTabProps) {
   const [open, setOpen] = useState<TripMemory | null>(null);
 
@@ -54,7 +57,7 @@ export function MemoriesTab({
         title="Chưa có ảnh nào"
         description="Chọn loạt ảnh vừa chụp — app đọc giờ và toạ độ trong ảnh để tự xếp vào từng điểm trong chuyến."
         action={
-          <Button onClick={onImport}>
+          <Button onClick={onImport} disabled={readOnly}>
             <ImagePlus className="h-4 w-4" />
             Nhập ảnh
           </Button>
@@ -69,7 +72,7 @@ export function MemoriesTab({
         <p className="text-sm text-muted-foreground">
           {memories.length} ảnh trong chuyến
         </p>
-        <Button variant="outline" size="sm" onClick={onImport}>
+        <Button variant="outline" size="sm" onClick={onImport} disabled={readOnly}>
           <ImagePlus className="h-3.5 w-3.5" />
           Nhập ảnh
         </Button>
@@ -154,6 +157,7 @@ export function MemoriesTab({
                 <Button
                   variant="destructive"
                   className="flex-1"
+                  disabled={readOnly}
                   onClick={() => {
                     onRemove(open);
                     setOpen(null);

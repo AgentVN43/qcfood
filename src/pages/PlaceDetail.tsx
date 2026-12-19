@@ -11,9 +11,20 @@ import { cn } from '@/lib/utils';
 import * as checkins from '@/services/checkinsService';
 import * as favorites from '@/services/favoritesService';
 import * as wishlist from '@/services/wishlistService';
+import * as trips from '@/services/tripsService';
+import * as tripPlaces from '@/features/trips/services/tripPlacesService';
+import { AddToTripDrawer } from '@/features/trips/components/AddToTripDrawer';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
-import { mealTimeLabel, type FoodNote, type LocationAlbum, type NoteImage, type Review, type Tag } from '@/types';
+import {
+  mealTimeLabel,
+  type FoodNote,
+  type LocationAlbum,
+  type NoteImage,
+  type Review,
+  type Tag,
+  type Trip,
+} from '@/types';
 import {
   Activity,
   ArrowLeft,
@@ -25,6 +36,7 @@ import {
   MapPinHouse,
   MapPinned,
   MessageSquarePlus,
+  Luggage,
   Pencil,
   Star,
   Trash2
@@ -138,6 +150,10 @@ export function PlaceDetailPage() {
   const [checkingIn, setCheckingIn] = useState(false);
   const [favorited, setFavorited] = useState(false);
   const [wanted, setWanted] = useState(false);
+  const [tripDrawer, setTripDrawer] = useState(false);
+  const [myTrips, setMyTrips] = useState<Trip[]>([]);
+  const [tripIdsWithPlace, setTripIdsWithPlace] = useState<Set<string>>(new Set());
+  const [loadingTrips, setLoadingTrips] = useState(false);
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
@@ -229,6 +245,40 @@ export function PlaceDetailPage() {
       setWanted(!next); // revert
       toast(error instanceof Error ? error.message : 'Không lưu được "Muốn đi".', 'error');
     }
+  };
+
+  /**
+   * Trips are fetched when the drawer opens, not with the place: most visits to
+   * this screen never add anything to a trip.
+   */
+  const openTripDrawer = async () => {
+    setTripDrawer(true);
+    setLoadingTrips(true);
+    try {
+      const [mine, used] = await Promise.all([
+        trips.getMyTrips(),
+        tripPlaces.getTripIdsWithPlace(note.id),
+      ]);
+      setMyTrips(mine);
+      setTripIdsWithPlace(used);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không tải được danh sách chuyến.', 'error');
+    } finally {
+      setLoadingTrips(false);
+    }
+  };
+
+  const addToTrip = async (tripId: string) => {
+    await tripPlaces.addTripPlace({
+      tripId,
+      placeId: note.id,
+      status: 'inbox',
+      travelCategory: 'food',
+      title: note.placeName,
+      ...(note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : {}),
+    });
+    setTripIdsWithPlace((current) => new Set(current).add(tripId));
+    toast('Đã thêm vào hộp gom của chuyến.', 'success');
   };
 
   const toggleCheckin = async () => {
@@ -350,6 +400,16 @@ export function PlaceDetailPage() {
               {wanted ? 'Đã lưu vào Muốn đi ✓' : 'Muốn đi'}
             </Button>
 
+            <Button
+              className="w-full"
+              variant="outline"
+              disabled={!online}
+              onClick={() => void openTripDrawer()}
+            >
+              <Luggage className="h-4 w-4" />
+              Thêm vào chuyến
+            </Button>
+
             {note.isPublic && (
               <Button
                 className="w-full"
@@ -426,6 +486,17 @@ export function PlaceDetailPage() {
           onSaved={() => void reloadReviews()}
         />
       )}
+
+      <AddToTripDrawer
+        open={tripDrawer}
+        onOpenChange={setTripDrawer}
+        placeName={note.placeName}
+        trips={myTrips}
+        tripIdsWithPlace={tripIdsWithPlace}
+        loading={loadingTrips}
+        onAdd={addToTrip}
+        onCreateTrip={() => navigate('/trips/new')}
+      />
 
       <ConfirmDialog
         open={confirmDelete}

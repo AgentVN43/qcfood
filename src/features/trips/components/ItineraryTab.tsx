@@ -3,7 +3,7 @@ import { Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { cn } from '@/lib/utils';
-import type { FoodNote, TimeSlot, TripPlaceItem, VoteValue } from '@/types';
+import type { FoodNote, TimeSlot, TripMember, TripPlaceItem, VoteValue } from '@/types';
 import { InboxItemCard } from './InboxItemCard';
 import { ItineraryBoard } from './ItineraryBoard';
 import { ClusterMap, type MapPin } from './ClusterMap';
@@ -13,7 +13,10 @@ export interface ItineraryTabProps {
   items: TripPlaceItem[];
   savedPlaces: FoodNote[];
   dayDates: string[];
-  memberCount: number;
+  /** The roster, so each card can show who has voted. */
+  members: TripMember[];
+  /** Offline: the plan still reads, but nothing can be changed. */
+  readOnly?: boolean;
   myUserId: string | null;
   onAdd: () => void;
   onVote: (item: TripPlaceItem, vote: VoteValue | null) => void;
@@ -28,7 +31,8 @@ export function ItineraryTab({
   items,
   savedPlaces,
   dayDates,
-  memberCount,
+  members,
+  readOnly = false,
   myUserId,
   onAdd,
   onVote,
@@ -90,7 +94,11 @@ export function ItineraryTab({
         icon={Inbox}
         title="Hộp gom còn trống"
         description="Dán link Google Maps hoặc chọn quán đã lưu — cả nhóm cùng bỏ phiếu rồi mới chốt vào lịch trình."
-        action={<Button onClick={onAdd}>Thêm địa điểm</Button>}
+        action={
+          <Button onClick={onAdd} disabled={readOnly}>
+            Thêm địa điểm
+          </Button>
+        }
       />
     );
   }
@@ -120,8 +128,9 @@ export function ItineraryTab({
                   ? { placeName: placeNames.get(item.placeId)! }
                   : {})}
                 myUserId={myUserId}
-                memberCount={memberCount}
-                canConfirm
+                members={members}
+                canConfirm={!readOnly}
+                readOnly={readOnly}
                 onVote={(vote) => onVote(item, vote)}
                 onConfirm={() => onConfirm(item)}
                 onRemove={() => onRemove(item)}
@@ -146,7 +155,7 @@ export function ItineraryTab({
               Bản đồ
             </Button>
             {coords.length > 1 && (
-              <Button variant="accent" size="sm" onClick={autoRoute}>
+              <Button variant="accent" size="sm" disabled={readOnly} onClick={autoRoute}>
                 <Sparkles className="h-3.5 w-3.5" />
                 Gợi ý xếp ngày
               </Button>
@@ -167,6 +176,7 @@ export function ItineraryTab({
             dayDates={dayDates}
             onMove={onMove}
             onUnschedule={(item) => onMove(item, null, null)}
+            readOnly={readOnly}
           />
         )}
 

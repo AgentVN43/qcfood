@@ -12,7 +12,9 @@ import * as tripMembers from '../services/tripMembersService';
 import * as tripPlaces from '../services/tripPlacesService';
 import { getAuthContext } from '@/services/supabase';
 import * as expensesService from '@/features/expenses/services/expensesService';
+import * as settlementsService from '@/features/expenses/services/settlementsService';
 import { ExpensesTab } from '@/features/expenses/components/ExpensesTab';
+import type { Transfer } from '@/features/expenses/utils/splitCalculator';
 import { ExpenseFormDrawer } from '@/features/expenses/components/ExpenseFormDrawer';
 import { TripHero } from '../components/TripHero';
 import { TravelFab } from '../components/TravelFab';
@@ -59,6 +61,7 @@ export function TripHubPage() {
   const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
   const [members, setMembers] = useState<TripMember[]>([]);
   const [expenses, setExpenses] = useState<TripExpense[]>([]);
+  const [settlements, setSettlements] = useState<settlementsService.Settlement[]>([]);
   const [allPlaces, setAllPlaces] = useState<FoodNote[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [tripItems, setTripItems] = useState<TripPlaceItem[]>([]);
@@ -84,6 +87,7 @@ export function TripHubPage() {
       setTrip(cached.trip);
       setMembers(cached.members);
       setExpenses(cached.expenses);
+      setSettlements(cached.settlements);
       setTripItems(cached.items);
       setAllPlaces(cached.places);
       setDestinations(cached.destinations);
@@ -92,10 +96,12 @@ export function TripHubPage() {
     }
 
     try {
-      const [found, roster, tripExpenses, items, photos, visible, dests, ctx] = await Promise.all([
+      const [found, roster, tripExpenses, paid, items, photos, visible, dests, ctx] =
+        await Promise.all([
         trips.getTrip(id),
         tripMembers.getTripMembers(id),
         expensesService.getTripExpenses(id),
+        settlementsService.getTripSettlements(id),
         tripPlaces.getTripPlaces(id),
         memories.getTripMemories(id),
         places.getVisiblePlaces(),
@@ -105,6 +111,7 @@ export function TripHubPage() {
       setTrip(found);
       setMembers(roster);
       setExpenses(tripExpenses);
+      setSettlements(paid);
       setTripItems(items);
       setTripMemories(photos);
       setAllPlaces(visible);
@@ -118,6 +125,7 @@ export function TripHubPage() {
           members: roster,
           items,
           expenses: tripExpenses,
+          settlements: paid,
           places: visible,
           destinations: dests,
         });
@@ -135,6 +143,8 @@ export function TripHubPage() {
 
   // A free-and-easy trip opens on expenses; a planned one on the itinerary.
   const defaultTab: TabValue = trip?.mode === 'free' ? 'expenses' : 'itinerary';
+  /** Showing a snapshot: every write would fail, so none is offered. */
+  const offline = offlineSince !== null;
   const tab = (searchParams.get('tab') as TabValue | null) ?? defaultTab;
 
   /** ISO date of each day of the trip, so the board can label them. */
@@ -291,6 +301,32 @@ export function TripHubPage() {
     }
   };
 
+  /** Records a transfer someone has actually made, so the debt stops showing. */
+  const markSettled = async (transfer: Transfer) => {
+    try {
+      await settlementsService.addSettlement({
+        tripId: id,
+        fromMemberId: transfer.fromMemberId,
+        toMemberId: transfer.toMemberId,
+        amount: transfer.amount,
+      });
+      setSettlements(await settlementsService.getTripSettlements(id));
+      toast('Đã ghi nhận khoản trả.', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Không ghi được khoản trả.', 'error');
+    }
+  };
+
+  const undoSettled = async (settlementId: string) => {
+    try {
+      await settlementsService.removeSettlement(settlementId);
+      setSettlements(await settlementsService.getTripSettlements(id));
+      toast('Đã hoàn tác.', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Không hoàn tác được.', 'error');
+    }
+  };
+
   const toggleShare = async (next: boolean) => {
     const code = await share.setTripSharing(id, next);
     // Turning sharing off must clear the code too, not just the flag: the share
@@ -326,14 +362,14 @@ export function TripHubPage() {
 
       <Tabs items={TABS} />
 
-      {offlineSince !== null && (
+      {offline && (
         <p
           role="status"
           className="flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning"
         >
           <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Đang xem bản lưu offline ({cacheAgeLabel(offlineSince)}). Thay đổi sẽ không lưu được cho
-          tới khi có mạng.
+          Đang xem bản lưu offline ({cacheAgeLabel(offlineSince ?? 0)}). Các nút thêm, sửa và bỏ phiếu
+          tạm khoá cho tới khi có mạng.
         </p>
       )}
 
@@ -342,12 +378,13 @@ export function TripHubPage() {
           items={tripItems}
           savedPlaces={allPlaces}
           dayDates={dayDates}
-          memberCount={members.length}
+          members={members}
           myUserId={myUserId}
           onAdd={() => {
             setFabCategory(undefined);
             setQuickAdd(true);
           }}
+          readOnly={offline}
           onVote={(item, value) => void vote(item, value)}
           onConfirm={(item) => void confirmItem(item)}
           onRemove={(item) => void removeItem(item)}
@@ -361,8 +398,12 @@ export function TripHubPage() {
           expenses={expenses}
           members={members}
           budget={trip.budget}
+          settlements={settlements}
+          readOnly={offline}
           onAdd={() => openExpense(null)}
           onEdit={(expense) => openExpense(expense)}
+          onSettle={(transfer) => void markSettled(transfer)}
+          onUndoSettlement={(settlementId) => void undoSettled(settlementId)}
         />
       )}
 
@@ -373,6 +414,7 @@ export function TripHubPage() {
           myUserId={myUserId}
           onImport={() => setPhotoImport(true)}
           onRemove={(memory) => void removeMemory(memory)}
+          readOnly={offline}
         />
       )}
 
@@ -386,10 +428,14 @@ export function TripHubPage() {
             value={notesDraft}
             rows={10}
             placeholder={'Cần mang gì, đặt bàn lúc mấy giờ, ai lo vé…'}
+            readOnly={offline}
             onChange={(e) => setNotesDraft(e.target.value)}
           />
           <div className="flex items-center gap-2">
-            <Button disabled={savingNotes || notesDraft === trip.notes} onClick={() => void saveNotes()}>
+            <Button
+              disabled={offline || savingNotes || notesDraft === trip.notes}
+              onClick={() => void saveNotes()}
+            >
               <NotebookPen className="h-4 w-4" />
               {savingNotes ? 'Đang lưu…' : 'Lưu ghi chú'}
             </Button>
@@ -421,6 +467,7 @@ export function TripHubPage() {
           setFabCategory(category);
           setQuickAdd(true);
         }}
+        disabled={offline}
       />
 
       <QuickAddDrawer
@@ -464,7 +511,7 @@ export function TripHubPage() {
         endDate={trip.endDate}
         stops={sharedStops}
         shareCode={trip.shareCode ?? null}
-        isOwner={myUserId !== null && myUserId === trip.ownerId}
+        isOwner={myUserId !== null && myUserId === trip.ownerId && !offline}
         onToggleShare={toggleShare}
       />
 
@@ -479,6 +526,11 @@ export function TripHubPage() {
           await expensesService.saveExpense(input);
           setExpenses(await expensesService.getTripExpenses(trip.id));
           toast('Đã lưu khoản chi.', 'success');
+        }}
+        onDelete={async (expenseId) => {
+          await expensesService.deleteExpense(expenseId);
+          setExpenses(await expensesService.getTripExpenses(trip.id));
+          toast('Đã xoá khoản chi.', 'success');
         }}
       />
     </div>

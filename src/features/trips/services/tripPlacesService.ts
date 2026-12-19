@@ -182,3 +182,18 @@ export async function removeTripPlace(itemId: string): Promise<void> {
   const { error } = await ctx.client.from('trip_places').delete().eq('id', itemId);
   if (error) throw new Error(error.message);
 }
+
+/**
+ * Which of my trips already hold this place. RLS limits the rows to trips I am
+ * a member of, so one query answers it for every trip at once.
+ */
+export async function getTripIdsWithPlace(placeId: string): Promise<Set<string>> {
+  const ctx = await getAuthContext();
+  if (!ctx) return new Set();
+  const { data, error } = await ctx.client
+    .from('trip_places')
+    .select('trip_id')
+    .eq('place_id', placeId);
+  if (error) throw new Error(error.message);
+  return new Set(((data ?? []) as { trip_id: string }[]).map((row) => row.trip_id));
+}

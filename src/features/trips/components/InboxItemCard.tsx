@@ -1,8 +1,8 @@
-import { Check, ExternalLink, MapPin, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
+import { Check, Clock, ExternalLink, MapPin, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
 import { cn } from '@/lib/utils';
-import type { TripPlaceItem, VoteValue } from '@/types';
+import type { TripMember, TripPlaceItem, VoteValue } from '@/types';
 
 export interface InboxItemCardProps {
   item: TripPlaceItem;
@@ -10,11 +10,43 @@ export interface InboxItemCardProps {
   placeName?: string;
   /** The signed-in user, to highlight their own vote. */
   myUserId: string | null;
-  memberCount: number;
+  /** The roster, so the card can say who has voted and who is still missing. */
+  members: TripMember[];
   canConfirm: boolean;
+  /** Offline: votes and removals cannot be written. */
+  readOnly?: boolean;
   onVote: (vote: VoteValue | null) => void;
   onConfirm: () => void;
   onRemove: () => void;
+}
+
+export interface VoterState {
+  memberId: string;
+  name: string;
+  isMe: boolean;
+  vote: VoteValue | null;
+}
+
+/**
+ * Who has voted and who has not. Only members with an account can vote, so a
+ * name-only member is left out — otherwise the tally could never be complete.
+ */
+export function voteRoster(
+  members: TripMember[],
+  votes: Record<string, VoteValue>,
+  myUserId: string | null
+): VoterState[] {
+  return members
+    .filter((member) => member.userId !== null)
+    .map((member) => {
+      const raw = votes[member.userId as string];
+      return {
+        memberId: member.id,
+        name: member.displayName,
+        isMe: member.userId === myUserId,
+        vote: raw === 'yes' || raw === 'no' ? raw : null,
+      };
+    });
 }
 
 /** Counts a vote tally without trusting unknown values in the jsonb column. */
@@ -33,8 +65,9 @@ export function InboxItemCard({
   item,
   placeName,
   myUserId,
-  memberCount,
+  members,
   canConfirm,
+  readOnly = false,
   onVote,
   onConfirm,
   onRemove,
@@ -42,6 +75,8 @@ export function InboxItemCard({
   const category = travelCategory(item.travelCategory);
   const { yes, no } = tallyVotes(item.votes);
   const myVote = myUserId ? (item.votes[myUserId] ?? null) : null;
+  const voters = voteRoster(members, item.votes, myUserId);
+  const waiting = voters.filter((v) => v.vote === null);
   const name = placeName || item.title || category.label;
 
   return (
@@ -79,7 +114,13 @@ export function InboxItemCard({
             </a>
           )}
         </div>
-        <Button variant="ghost" size="icon" aria-label={`Xoá ${name}`} onClick={onRemove}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Xoá ${name}`}
+          disabled={readOnly}
+          onClick={onRemove}
+        >
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
@@ -89,6 +130,7 @@ export function InboxItemCard({
           variant={myVote === 'yes' ? 'default' : 'outline'}
           size="sm"
           aria-pressed={myVote === 'yes'}
+          disabled={readOnly}
           onClick={() => onVote(myVote === 'yes' ? null : 'yes')}
         >
           <ThumbsUp className="h-3.5 w-3.5" />
@@ -98,6 +140,7 @@ export function InboxItemCard({
           variant={myVote === 'no' ? 'destructive' : 'outline'}
           size="sm"
           aria-pressed={myVote === 'no'}
+          disabled={readOnly}
           onClick={() => onVote(myVote === 'no' ? null : 'no')}
         >
           <ThumbsDown className="h-3.5 w-3.5" />
@@ -105,9 +148,46 @@ export function InboxItemCard({
         </Button>
 
         <span className="tabular ml-auto text-xs text-muted-foreground">
-          {yes + no}/{memberCount} đã chọn
+          {yes + no}/{voters.length} đã chọn
         </span>
       </div>
+
+      {voters.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Ai đã bỏ phiếu">
+          {voters.map((voter) => (
+            <li
+              key={voter.memberId}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs',
+                voter.vote === 'yes'
+                  ? 'bg-success-soft text-success'
+                  : voter.vote === 'no'
+                    ? 'bg-destructive-soft text-destructive'
+                    : 'bg-surface-subtle text-muted-foreground',
+                voter.isMe && 'font-semibold'
+              )}
+            >
+              {voter.vote === 'yes' ? (
+                <ThumbsUp className="h-3 w-3" aria-hidden="true" />
+              ) : voter.vote === 'no' ? (
+                <ThumbsDown className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <Clock className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span className="max-w-24 truncate">{voter.name}</span>
+              <span className="sr-only">
+                {voter.vote === 'yes' ? 'đã chọn đi' : voter.vote === 'no' ? 'bỏ qua' : 'chưa chọn'}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {waiting.length > 0 && waiting.length < voters.length && (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          Còn chờ {waiting.map((v) => v.name).join(', ')}
+        </p>
+      )}
 
       {canConfirm && (
         <Button variant="accent" size="sm" className="mt-2 w-full" onClick={onConfirm}>

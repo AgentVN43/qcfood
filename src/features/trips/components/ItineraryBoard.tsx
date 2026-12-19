@@ -25,6 +25,8 @@ export interface ItineraryBoardProps {
   dayDates: string[];
   onMove: (item: TripPlaceItem, dayNumber: number | null, slot: TimeSlot | null) => void;
   onUnschedule: (item: TripPlaceItem) => void;
+  /** Offline: the plan reads, but the day and slot cannot be changed. */
+  readOnly?: boolean;
 }
 
 /**
@@ -38,6 +40,7 @@ export function ItineraryBoard({
   dayDates,
   onMove,
   onUnschedule,
+  readOnly = false,
 }: ItineraryBoardProps) {
   const dayCount = Math.max(1, dayDates.length);
   const unscheduled = items.filter((i) => i.dayNumber == null);
@@ -109,6 +112,7 @@ export function ItineraryBoard({
         </label>
         <select
           id={`slot-${item.id}`}
+          disabled={readOnly}
           value={item.timeSlot ?? ''}
           onChange={(e) =>
             onMove(item, item.dayNumber, (e.target.value || null) as TimeSlot | null)
@@ -128,6 +132,7 @@ export function ItineraryBoard({
         </label>
         <select
           id={`day-${item.id}`}
+          disabled={readOnly}
           value={item.dayNumber ?? ''}
           onChange={(e) => {
             const value = e.target.value;
@@ -205,6 +210,7 @@ export function ItineraryBoard({
         <Button
           variant="ghost"
           size="sm"
+          disabled={readOnly}
           onClick={() => {
             const scheduled = items.filter((i) => i.dayNumber != null);
             for (const item of scheduled) onUnschedule(item);

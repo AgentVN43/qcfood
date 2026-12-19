@@ -144,3 +144,52 @@ export function budgetState(total: number, budget: number | null): BudgetState {
   if (total >= budget * 0.8) return 'near';
   return 'ok';
 }
+
+/** A transfer that has actually been made, as recorded in trip_settlements. */
+export interface SettlementRecord {
+  fromMemberId: string;
+  toMemberId: string;
+  amount: number;
+}
+
+/**
+ * Folds the transfers people have already made back into the balances, so a debt
+ * that has been paid stops being shown. Paying narrows the gap: the payer's net
+ * goes up, the receiver's net goes down.
+ *
+ * `paid` and `owed` are left alone — they report the trip's expenses, and a
+ * transfer between two people is not a trip expense. Only `net` moves.
+ */
+export function applySettlements(
+  balances: MemberBalance[],
+  settlements: SettlementRecord[]
+): MemberBalance[] {
+  const byId = new Map<string, MemberBalance>();
+  for (const balance of balances) byId.set(balance.memberId, { ...balance });
+  const at = (memberId: string): MemberBalance => {
+    let balance = byId.get(memberId);
+    if (!balance) {
+      // A transfer can name someone the expenses never touched; keep their money
+      // in the picture rather than dropping it.
+      balance = { memberId, paid: 0, owed: 0, net: 0 };
+      byId.set(memberId, balance);
+    }
+    return balance;
+  };
+
+  for (const settlement of settlements) {
+    if (settlement.amount <= 0) continue;
+    if (settlement.fromMemberId === settlement.toMemberId) continue;
+    at(settlement.fromMemberId).net += settlement.amount;
+    at(settlement.toMemberId).net -= settlement.amount;
+  }
+  return [...byId.values()];
+}
+
+/** What is still owed after the transfers already made — what the UI lists. */
+export function remainingTransfers(
+  balances: MemberBalance[],
+  settlements: SettlementRecord[]
+): Transfer[] {
+  return settle(applySettlements(balances, settlements));
+}

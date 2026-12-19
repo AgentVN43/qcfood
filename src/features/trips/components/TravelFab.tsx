@@ -7,6 +7,8 @@ export interface TravelFabProps {
   /** Called with the chosen group; the screen decides what to open. */
   onPick: (category: TravelCategoryId) => void;
   label?: string;
+  /** Offline: nothing can be added, so the dial does not open. */
+  disabled?: boolean;
 }
 
 /**
@@ -14,7 +16,11 @@ export interface TravelFabProps {
  * picks one. The dial closes on Escape and on a backdrop tap, so it never traps
  * someone who opened it by accident.
  */
-export function TravelFab({ onPick, label = 'Thêm vào chuyến' }: TravelFabProps) {
+export function TravelFab({
+  onPick,
+  label = 'Thêm vào chuyến',
+  disabled = false,
+}: TravelFabProps) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -59,9 +65,12 @@ export function TravelFab({ onPick, label = 'Thêm vào chuyến' }: TravelFabPr
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
+          disabled={disabled}
           aria-expanded={open}
-          aria-label={open ? 'Đóng menu thêm' : label}
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-float-brand transition-transform active:scale-95 motion-reduce:active:scale-100"
+          aria-label={
+            disabled ? `${label} (cần có mạng)` : open ? 'Đóng menu thêm' : label
+          }
+          className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-float-brand transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 motion-reduce:active:scale-100"
         >
           {open ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
         </button>

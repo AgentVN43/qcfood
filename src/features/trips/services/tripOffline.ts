@@ -5,6 +5,7 @@ import {
   saveTripSnapshot,
   TRIP_CACHE_FRESH_MS,
 } from '@/db/database';
+import type { Settlement } from '@/features/expenses/services/settlementsService';
 import type { TripSnapshot } from '@/db/schema';
 import type { FoodNote, LocationAlbum, Trip, TripExpense, TripMember, TripPlaceItem } from '@/types';
 
@@ -14,6 +15,7 @@ export interface TripBundle {
   members: TripMember[];
   items: TripPlaceItem[];
   expenses: TripExpense[];
+  settlements: Settlement[];
   places: FoodNote[];
   destinations: LocationAlbum[];
 }
@@ -54,6 +56,7 @@ export async function cacheTrip(tripId: string, bundle: TripBundle): Promise<voi
       members: bundle.members,
       items: bundle.items,
       expenses: bundle.expenses,
+      settlements: bundle.settlements,
       places: bundle.places,
       destinations: bundle.destinations,
     });
@@ -84,6 +87,7 @@ export function fromSnapshot(snapshot: TripSnapshot): CachedBundle | null {
     members: list<TripMember>(snapshot.members),
     items: list<TripPlaceItem>(snapshot.items),
     expenses: list<TripExpense>(snapshot.expenses),
+    settlements: list<Settlement>(snapshot.settlements),
     places: list<FoodNote>(snapshot.places),
     destinations: list<LocationAlbum>(snapshot.destinations),
   };

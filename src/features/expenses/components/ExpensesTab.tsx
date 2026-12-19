@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowRight, Pencil, Receipt, Wallet } from 'lucide-react';
+import { ArrowRight, Check, Pencil, Receipt, Undo2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/EmptyState';
@@ -10,21 +10,39 @@ import type { TripExpense, TripMember } from '@/types';
 import {
   budgetState,
   computeBalances,
-  settle,
+  remainingTransfers,
   splitsAreBalanced,
   totalsByCategory,
+  type Transfer,
 } from '../utils/splitCalculator';
+import type { Settlement } from '../services/settlementsService';
 
 export interface ExpensesTabProps {
   expenses: TripExpense[];
   members: TripMember[];
   budget: number | null;
+  /** Transfers already made; they cancel out the debts shown here. */
+  settlements: Settlement[];
   onAdd: () => void;
   onEdit: (expense: TripExpense) => void;
+  onSettle: (transfer: Transfer) => void;
+  onUndoSettlement: (settlementId: string) => void;
+  /** Offline: the screen still reads, but nothing here can be written. */
+  readOnly?: boolean;
 }
 
 /** Expenses grouped by day, the per-group totals, and who owes whom. */
-export function ExpensesTab({ expenses, members, budget, onAdd, onEdit }: ExpensesTabProps) {
+export function ExpensesTab({
+  expenses,
+  members,
+  budget,
+  settlements,
+  onAdd,
+  onEdit,
+  onSettle,
+  onUndoSettlement,
+  readOnly = false,
+}: ExpensesTabProps) {
   const nameOf = useMemo(() => {
     const map = new Map(members.map((m) => [m.id, m.displayName]));
     // An expense can still point at someone removed from the roster.
@@ -33,8 +51,15 @@ export function ExpensesTab({ expenses, members, budget, onAdd, onEdit }: Expens
 
   const { total, byCategory } = useMemo(() => totalsByCategory(expenses), [expenses]);
   const transfers = useMemo(
-    () => settle(computeBalances(expenses, members.map((m) => m.id))),
-    [expenses, members]
+    () =>
+      remainingTransfers(
+        computeBalances(
+          expenses,
+          members.map((m) => m.id)
+        ),
+        settlements
+      ),
+    [expenses, members, settlements]
   );
 
   const byDay = useMemo(() => {
@@ -49,13 +74,17 @@ export function ExpensesTab({ expenses, members, budget, onAdd, onEdit }: Expens
 
   const state = budgetState(total, budget);
 
-  if (expenses.length === 0) {
+  if (expenses.length === 0 && settlements.length === 0) {
     return (
       <EmptyState
         icon={Receipt}
         title="Chưa có khoản chi nào"
         description="Thêm khoản đầu tiên để cả nhóm biết đã tiêu bao nhiêu và ai đang trả hộ ai."
-        action={<Button onClick={onAdd}>Thêm khoản chi</Button>}
+        action={
+          <Button onClick={onAdd} disabled={readOnly}>
+            Thêm khoản chi
+          </Button>
+        }
       />
     );
   }
@@ -124,6 +153,42 @@ export function ExpensesTab({ expenses, members, budget, onAdd, onEdit }: Expens
                 <span className="tabular ml-auto font-semibold text-primary">
                   {formatVnd(t.amount)}
                 </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={readOnly}
+                  onClick={() => onSettle(t)}
+                  className="shrink-0"
+                >
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                  Đã trả
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {settlements.length > 0 && (
+          <ul className="space-y-1.5 pt-1">
+            {settlements.map((paid) => (
+              <li
+                key={paid.id}
+                className="flex items-center gap-2 rounded-2xl bg-surface-subtle px-3.5 py-2 text-sm text-muted-foreground"
+              >
+                <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                <span className="truncate">
+                  {nameOf(paid.fromMemberId)} đã trả {nameOf(paid.toMemberId)}
+                </span>
+                <span className="tabular ml-auto shrink-0">{formatVnd(paid.amount)}</span>
+                <button
+                  type="button"
+                  disabled={readOnly}
+                  onClick={() => onUndoSettlement(paid.id)}
+                  aria-label={`Hoàn tác: ${nameOf(paid.fromMemberId)} đã trả ${nameOf(paid.toMemberId)} ${formatVnd(paid.amount)}`}
+                  className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                >
+                  <Undo2 className="h-4 w-4" aria-hidden="true" />
+                </button>
               </li>
             ))}
           </ul>

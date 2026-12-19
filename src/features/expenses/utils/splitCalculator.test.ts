@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { TripExpense } from '@/types';
 import {
+  applySettlements,
   budgetState,
   computeBalances,
+  remainingTransfers,
   settle,
   splitEvenly,
   splitsAreBalanced,
@@ -187,5 +189,68 @@ describe('budgetState', () => {
     expect(budgetState(800_000, 1_000_000)).toBe('near');
     expect(budgetState(1_000_000, 1_000_000)).toBe('near');
     expect(budgetState(1_000_001, 1_000_000)).toBe('over');
+  });
+});
+
+describe('applySettlements', () => {
+  const base = [
+    { memberId: 'a', paid: 300_000, owed: 150_000, net: 150_000 },
+    { memberId: 'b', paid: 0, owed: 150_000, net: -150_000 },
+  ];
+
+  it('clears a debt that has been paid in full', () => {
+    const after = applySettlements(base, [
+      { fromMemberId: 'b', toMemberId: 'a', amount: 150_000 },
+    ]);
+    expect(after.find((x) => x.memberId === 'a')?.net).toBe(0);
+    expect(after.find((x) => x.memberId === 'b')?.net).toBe(0);
+    expect(remainingTransfers(base, [{ fromMemberId: 'b', toMemberId: 'a', amount: 150_000 }])).toEqual(
+      []
+    );
+  });
+
+  it('leaves the rest owing after a part payment', () => {
+    const transfers = remainingTransfers(base, [
+      { fromMemberId: 'b', toMemberId: 'a', amount: 50_000 },
+    ]);
+    expect(transfers).toEqual([{ fromMemberId: 'b', toMemberId: 'a', amount: 100_000 }]);
+  });
+
+  it('flips the direction when someone overpays', () => {
+    const transfers = remainingTransfers(base, [
+      { fromMemberId: 'b', toMemberId: 'a', amount: 200_000 },
+    ]);
+    expect(transfers).toEqual([{ fromMemberId: 'a', toMemberId: 'b', amount: 50_000 }]);
+  });
+
+  it('does not touch paid and owed — a transfer is not a trip expense', () => {
+    const after = applySettlements(base, [
+      { fromMemberId: 'b', toMemberId: 'a', amount: 150_000 },
+    ]);
+    expect(after.find((x) => x.memberId === 'a')?.paid).toBe(300_000);
+    expect(after.find((x) => x.memberId === 'b')?.owed).toBe(150_000);
+  });
+
+  it('ignores nonsense rows instead of skewing the totals', () => {
+    const after = applySettlements(base, [
+      { fromMemberId: 'b', toMemberId: 'a', amount: 0 },
+      { fromMemberId: 'b', toMemberId: 'a', amount: -50_000 },
+      { fromMemberId: 'a', toMemberId: 'a', amount: 90_000 },
+    ]);
+    expect(after.find((x) => x.memberId === 'a')?.net).toBe(150_000);
+    expect(after.find((x) => x.memberId === 'b')?.net).toBe(-150_000);
+  });
+
+  it('keeps a payer the expenses never mentioned', () => {
+    const after = applySettlements(base, [
+      { fromMemberId: 'c', toMemberId: 'a', amount: 20_000 },
+    ]);
+    expect(after.find((x) => x.memberId === 'c')?.net).toBe(20_000);
+    // Money is never created or destroyed by a transfer.
+    expect(after.reduce((sum, x) => sum + x.net, 0)).toBe(0);
+  });
+
+  it('does not change anything when nobody has paid yet', () => {
+    expect(applySettlements(base, [])).toEqual(base);
   });
 });

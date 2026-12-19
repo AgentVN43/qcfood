@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Drawer,
@@ -28,6 +30,8 @@ export interface ExpenseFormDrawerProps {
   /** Set to edit an existing expense. */
   expense?: TripExpense | null;
   onSave: (input: ExpenseInput) => Promise<void>;
+  /** Only set when editing: removes the expense after a confirmation. */
+  onDelete?: (expenseId: string) => Promise<void>;
 }
 
 /**
@@ -43,6 +47,7 @@ export function ExpenseFormDrawer({
   defaultCategory,
   expense,
   onSave,
+  onDelete,
 }: ExpenseFormDrawerProps) {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -56,6 +61,7 @@ export function ExpenseFormDrawer({
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [scanNote, setScanNote] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Reset every time the drawer opens so a cancelled edit doesn't leak into the
   // next one.
@@ -102,6 +108,20 @@ export function ExpenseFormDrawer({
         ? current.filter((id) => id !== memberId)
         : [...current, memberId]
     );
+  };
+
+  const remove = async () => {
+    if (!expense || !onDelete) return;
+    setError('');
+    setSaving(true);
+    try {
+      await onDelete(expense.id);
+      onOpenChange(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không xoá được khoản chi.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const submit = async () => {
@@ -328,8 +348,31 @@ export function ExpenseFormDrawer({
           <Button variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
             Hủy
           </Button>
+          {expense && onDelete && (
+            <Button
+              variant="ghost"
+              disabled={saving}
+              onClick={() => setConfirmDelete(true)}
+              className="text-destructive hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Xoá khoản chi
+            </Button>
+          )}
         </DrawerFooter>
       </DrawerContent>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Xoá khoản chi?"
+        description="Khoản này sẽ biến mất khỏi tổng chi và khỏi bảng chia tiền của cả nhóm."
+        confirmLabel="Xoá"
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          void remove();
+        }}
+      />
     </Drawer>
   );
 }
