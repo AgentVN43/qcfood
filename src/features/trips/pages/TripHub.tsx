@@ -293,8 +293,10 @@ export function TripHubPage() {
 
   const toggleShare = async (next: boolean) => {
     const code = await share.setTripSharing(id, next);
+    // Turning sharing off must clear the code too, not just the flag: the share
+    // drawer decides what to show from shareCode, and the old link is dead.
     setTrip((current) =>
-      current ? { ...current, isShared: next, ...(code ? { shareCode: code } : {}) } : current
+      current ? { ...current, isShared: next, shareCode: next ? code : null } : current
     );
     toast(next ? 'Đã bật chia sẻ.' : 'Đã tắt chia sẻ.', 'success');
   };
