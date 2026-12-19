@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { Trip } from '@/types';
-import { currentTrip, dayNumberOn, daysUntil, rankTripsForPicker, tripPhase } from './tripPicker';
+import type { Trip, TripPlaceItem } from '@/types';
+import {
+  currentTrip,
+  dayNumberOn,
+  daysUntil,
+  rankTripsForPicker,
+  stopsOnDay,
+  tripPhase,
+} from './tripPicker';
 
 function trip(partial: Partial<Trip> & Pick<Trip, 'id' | 'startDate' | 'endDate'>): Trip {
   return {
@@ -118,5 +125,56 @@ describe('daysUntil', () => {
     expect(daysUntil(trip({ id: 'c', startDate: '2026-02-09', endDate: '2026-02-10' }), TODAY)).toBe(
       7
     );
+  });
+});
+
+describe('stopsOnDay', () => {
+  const item = (
+    partial: Partial<TripPlaceItem> & Pick<TripPlaceItem, 'id'>
+  ): TripPlaceItem => ({
+    tripId: 'trip-1',
+    placeId: null,
+    status: 'planned',
+    travelCategory: 'food',
+    title: partial.id,
+    lat: null,
+    lng: null,
+    sourceUrl: null,
+    note: '',
+    dayNumber: 1,
+    timeSlot: null,
+    sortOrder: 0,
+    votes: {},
+    addedBy: null,
+    createdAt: 0,
+    ...partial,
+  });
+
+  it('runs the day in order and ignores other days', () => {
+    const items = [
+      item({ id: 'tối', timeSlot: 'evening' }),
+      item({ id: 'sáng', timeSlot: 'morning' }),
+      item({ id: 'ngày 2', timeSlot: 'morning', dayNumber: 2 }),
+      item({ id: 'trưa', timeSlot: 'noon' }),
+    ];
+    expect(stopsOnDay(items, 1).map((i) => i.id)).toEqual(['sáng', 'trưa', 'tối']);
+  });
+
+  it('puts a stop with no slot at the end, then follows sortOrder', () => {
+    const items = [
+      item({ id: 'chưa rõ B', sortOrder: 2 }),
+      item({ id: 'chưa rõ A', sortOrder: 1 }),
+      item({ id: 'sáng', timeSlot: 'morning' }),
+    ];
+    expect(stopsOnDay(items, 1).map((i) => i.id)).toEqual(['sáng', 'chưa rõ A', 'chưa rõ B']);
+  });
+
+  it('leaves out anything still waiting in the inbox', () => {
+    const items = [item({ id: 'đã chốt' }), item({ id: 'đang gom', status: 'inbox' })];
+    expect(stopsOnDay(items, 1).map((i) => i.id)).toEqual(['đã chốt']);
+  });
+
+  it('has nothing to show outside the trip', () => {
+    expect(stopsOnDay([item({ id: 'a' })], null)).toEqual([]);
   });
 });

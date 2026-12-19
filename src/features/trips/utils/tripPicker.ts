@@ -1,4 +1,5 @@
-import type { Trip } from '@/types';
+import { slotIndex } from '@/lib/timeSlots';
+import type { Trip, TripPlaceItem } from '@/types';
 
 export type TripPhase = 'ongoing' | 'upcoming' | 'past';
 
@@ -64,4 +65,12 @@ export function daysUntil(trip: Trip, today: string): number {
   const now = Date.parse(`${today}T00:00:00Z`);
   if (Number.isNaN(start) || Number.isNaN(now)) return 0;
   return Math.max(0, Math.round((start - now) / 86_400_000));
+}
+
+/** The stops planned for one day, in the order the day runs. */
+export function stopsOnDay(items: TripPlaceItem[], dayNumber: number | null): TripPlaceItem[] {
+  if (dayNumber === null) return [];
+  return items
+    .filter((item) => item.status === 'planned' && item.dayNumber === dayNumber)
+    .sort((a, b) => slotIndex(a.timeSlot) - slotIndex(b.timeSlot) || a.sortOrder - b.sortOrder);
 }

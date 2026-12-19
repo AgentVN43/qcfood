@@ -4,6 +4,7 @@ import { CalendarDays, Check, Copy, ExternalLink, MapPin, Users } from 'lucide-r
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { travelCategory } from '@/lib/travelCategories';
+import { slotLabel } from '@/lib/timeSlots';
 import { longDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { getMyProfile } from '@/services/profileService';
@@ -15,13 +16,6 @@ import {
   type SharedTrip,
 } from '../services/shareService';
 import { itineraryToText } from '../utils/itineraryText';
-
-const SLOT_LABEL: Record<string, string> = {
-  morning: 'Sáng',
-  noon: 'Trưa',
-  afternoon: 'Chiều',
-  evening: 'Tối',
-};
 
 /**
  * The public face of a trip: opens with no account, shows the itinerary as a
@@ -195,7 +189,7 @@ export function SharedTripPage() {
                       <span className="block text-sm font-semibold">
                         {stop.timeSlot && (
                           <span className="mr-1.5 text-muted-foreground">
-                            {SLOT_LABEL[stop.timeSlot] ?? ''}
+                            {slotLabel(stop.timeSlot)}
                           </span>
                         )}
                         {stop.name || 'Chưa đặt tên'}

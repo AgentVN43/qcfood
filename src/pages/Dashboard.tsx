@@ -1,14 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Search, UtensilsCrossed } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NoteCard } from '@/components/NoteCard';
 import { CardDestinations } from '@/components/CardDestinations';
+
+const CurrentTripSection = lazy(() =>
+  import('@/features/trips/components/CurrentTripSection').then((m) => ({
+    default: m.CurrentTripSection,
+  }))
+);
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import { cn } from '@/lib/utils';
-import { isNoteFailed, isNotePending, type Category, type FoodNote, type LocationAlbum, type RatingSummary } from '@/types';
+import {
+  isNoteFailed,
+  isNotePending,
+  type Category,
+  type FoodNote,
+  type LocationAlbum,
+  type RatingSummary,
+} from '@/types';
 
 type FilterKey = 'all' | 'not_visited' | 'visited' | 'pending' | 'failed';
 
@@ -45,6 +58,7 @@ export function DashboardPage() {
     setVisiblePlaces(visible);
     setSummaries(await reviews.getRatingSummaries(mine.map((n) => n.id)));
   }, []);
+
 
   useEffect(() => {
     void reload();
@@ -92,6 +106,11 @@ export function DashboardPage() {
           <Plus className="h-5 w-5" />
         </Link>
       </div>
+
+      {/* Lazy: the trip code must not weigh on the first screen's bundle. */}
+      <Suspense fallback={null}>
+        <CurrentTripSection places={visiblePlaces} destinations={destinations} />
+      </Suspense>
 
       {featuredDestinations.length > 0 && (
         <section className="space-y-2">

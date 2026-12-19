@@ -4,18 +4,11 @@ import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
 import { shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { SLOT_LABEL, SLOT_ORDER, slotIndex } from '@/lib/timeSlots';
 import type { TimeSlot, TripPlaceItem } from '@/types';
 import { dayRouteUrl, directionsUrl, routeLengthKm } from '../utils/directions';
 import { distanceKm } from '../utils/geoCluster';
 
-const SLOT_LABEL: Record<TimeSlot, string> = {
-  morning: 'Sáng',
-  noon: 'Trưa',
-  afternoon: 'Chiều',
-  evening: 'Tối',
-};
-
-const SLOT_ORDER: readonly TimeSlot[] = ['morning', 'noon', 'afternoon', 'evening'];
 
 export interface ItineraryBoardProps {
   items: TripPlaceItem[];
@@ -51,8 +44,8 @@ export function ItineraryBoard({
         const dayNumber = index + 1;
         const ofDay = items.filter((i) => i.dayNumber === dayNumber);
         const ordered = [...ofDay].sort((a, b) => {
-          const sa = a.timeSlot ? SLOT_ORDER.indexOf(a.timeSlot) : SLOT_ORDER.length;
-          const sb = b.timeSlot ? SLOT_ORDER.indexOf(b.timeSlot) : SLOT_ORDER.length;
+          const sa = slotIndex(a.timeSlot);
+          const sb = slotIndex(b.timeSlot);
           return sa - sb || a.sortOrder - b.sortOrder || a.createdAt - b.createdAt;
         });
         const stops = ordered.map((i) =>

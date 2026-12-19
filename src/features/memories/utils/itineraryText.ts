@@ -1,12 +1,5 @@
-import type { TimeSlot } from '@/types';
+import { SLOT_LABEL } from '@/lib/timeSlots';
 import type { SharedStop } from '../services/shareService';
-
-const SLOT_LABEL: Record<TimeSlot, string> = {
-  morning: 'Sáng',
-  noon: 'Trưa',
-  afternoon: 'Chiều',
-  evening: 'Tối',
-};
 
 /** 'YYYY-MM-DD' + n days → 'dd/MM'. Returns '' for a bad date. */
 function dayLabel(startDate: string, dayNumber: number): string {
