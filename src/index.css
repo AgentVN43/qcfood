@@ -2,20 +2,63 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens — Travel Companion.
+ * Values come from the project profile (F:\REDCODE\PROJECT\uxui\profiles\qcfood-travel.md);
+ * docs/DESIGN_SYSTEM.md mirrors them. Every pair here was contrast-checked for WCAG AA,
+ * so pick a different step rather than nudging a value when something looks off.
+ * Only `light` is declared — dark mode needs a full second set, not derived values.
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 24 10% 10%;
-    --primary: 24 95% 53%;
+    /* Surfaces (warm sand canvas, white cards) */
+    --background: 36 33% 97%;
+    --surface: 0 0% 100%;
+    --surface-subtle: 34 25% 94%;
+    /* Kept as an alias of surface-subtle so pre-Phase-0 `bg-muted` still reads right. */
+    --muted: 34 25% 94%;
+
+    /* Ink */
+    --foreground: 210 24% 14%;
+    --foreground-soft: 215 19% 35%;
+    --muted-foreground: 215 14% 46%;
+
+    /* Brand — Coastal Teal */
+    --primary: 175 77% 26%;
+    --primary-hover: 176 68% 22%;
     --primary-foreground: 0 0% 100%;
-    --muted: 30 20% 96%;
-    --muted-foreground: 25 5% 45%;
-    --destructive: 0 84% 60%;
+    --primary-soft: 173 58% 93%;
+
+    /* Accent — Warm Terracotta. `accent` carries white text; `accent-fill` never does. */
+    --accent: 17 88% 40%;
+    --accent-foreground: 0 0% 100%;
+    --accent-fill: 18 80% 55%;
+
+    /* Borders */
+    --border: 32 20% 89%;
+    --border-strong: 35 13% 55%;
+    --border-muted: 34 20% 79%;
+
+    /* Status — text steps are the dark ones; `-fill` is for decorative blocks only. */
+    --success: 143 64% 24%;
+    --success-soft: 150 55% 93%;
+    --warning: 26 90% 37%;
+    --warning-fill: 38 92% 50%;
+    --warning-soft: 42 95% 92%;
+    --destructive: 0 74% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 25 15% 88%;
+    --destructive-soft: 0 85% 95%;
+    --info: 201 96% 32%;
+    --info-soft: 204 85% 94%;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv11';
+  }
+
+  /* Currency, dates and distances line up in columns. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 }

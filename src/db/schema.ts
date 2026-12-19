@@ -9,7 +9,7 @@ import type {
 } from '@/types';
 
 export const DB_NAME = 'food-notebook-db';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export interface FoodNotebookDB extends DBSchema {
   notes: {
@@ -41,6 +41,28 @@ export interface FoodNotebookDB extends DBSchema {
     key: string;
     value: Tombstone;
   };
+  /**
+   * Read-only snapshot of one trip, so the itinerary, expenses and notes still
+   * open in a valley with no signal. Written after every successful load; never
+   * a source of truth, and never written back to Supabase.
+   */
+  trip_cache: {
+    key: string;
+    value: TripSnapshot;
+  };
+}
+
+/** One trip as it was the last time the device could reach the server. */
+export interface TripSnapshot {
+  tripId: string;
+  savedAt: number;
+  /** Shapes are the app's own domain types; `unknown` would need casting anyway. */
+  trip: unknown;
+  members: unknown[];
+  items: unknown[];
+  expenses: unknown[];
+  places: unknown[];
+  destinations: unknown[];
 }
 
 const SEED_TIME = 0;

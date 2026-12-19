@@ -14,6 +14,7 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_LOCATION_ALBUMS,
   type FoodNotebookDB,
+  type TripSnapshot,
 } from './schema';
 
 let dbPromise: Promise<IDBPDatabase<FoodNotebookDB>> | null = null;
@@ -40,6 +41,9 @@ function open(): Promise<IDBPDatabase<FoodNotebookDB>> {
         }
         if (oldVersion < 2) {
           db.createObjectStore('tombstones', { keyPath: 'key' });
+        }
+        if (oldVersion < 3) {
+          db.createObjectStore('trip_cache', { keyPath: 'tripId' });
         }
       },
     });
@@ -201,7 +205,7 @@ export async function deleteTombstone(store: SyncedStoreName, id: string): Promi
 export async function clearAllLocalData(): Promise<void> {
   const db = await open();
   const tx = db.transaction(
-    ['notes', 'categories', 'location_albums', 'local_images', 'tombstones'],
+    ['notes', 'categories', 'location_albums', 'local_images', 'tombstones', 'trip_cache'],
     'readwrite'
   );
   await tx.objectStore('notes').clear();
@@ -211,6 +215,9 @@ export async function clearAllLocalData(): Promise<void> {
   // Clearing local data is local-only: no tombstones, cloud data is untouched
   // and will resurrect on the next sync.
   await tx.objectStore('tombstones').clear();
+  // Offline trip snapshots are a cache: clearing local data must take them too,
+  // otherwise "xoá dữ liệu" leaves someone else's trip readable on the device.
+  await tx.objectStore('trip_cache').clear();
   await tx.done;
   // Restore seeded defaults so the app stays usable.
   await init();
@@ -223,4 +230,37 @@ export async function closeForTests(): Promise<void> {
     db.close();
     dbPromise = null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Trip cache (offline reading)
+// ---------------------------------------------------------------------------
+
+/** How long a snapshot is shown without an apology, in ms. */
+export const TRIP_CACHE_FRESH_MS = 24 * 60 * 60 * 1000;
+
+export async function saveTripSnapshot(snapshot: TripSnapshot): Promise<void> {
+  const db = await open();
+  await db.put('trip_cache', snapshot);
+}
+
+export async function getTripSnapshot(tripId: string): Promise<TripSnapshot | undefined> {
+  const db = await open();
+  return db.get('trip_cache', tripId);
+}
+
+export async function deleteTripSnapshot(tripId: string): Promise<void> {
+  const db = await open();
+  await db.delete('trip_cache', tripId);
+}
+
+/**
+ * Drops snapshots the user is unlikely to want back, newest `keep` kept. Called
+ * after a save so a year of trips doesn't sit in storage forever.
+ */
+export async function pruneTripSnapshots(keep = 5): Promise<void> {
+  const db = await open();
+  const all = await db.getAll('trip_cache');
+  const stale = all.sort((a, b) => b.savedAt - a.savedAt).slice(keep);
+  for (const snapshot of stale) await db.delete('trip_cache', snapshot.tripId);
 }

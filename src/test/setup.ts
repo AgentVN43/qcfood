@@ -1,6 +1,37 @@
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 
+// Node 22+ declares `localStorage`/`sessionStorage` on globalThis (a getter that
+// returns undefined unless `--localstorage-file` is passed). Vitest's jsdom
+// environment therefore treats them as already-present Node globals and skips
+// copying jsdom's own Storage over, leaving them undefined in tests. Re-attach
+// jsdom's real (per-file) Storage so components using them work.
+const jsdomWindow = (globalThis as { jsdom?: { window: Window } }).jsdom?.window;
+for (const key of ['localStorage', 'sessionStorage'] as const) {
+  if (globalThis[key]) continue;
+  const storage = jsdomWindow?.[key];
+  Object.defineProperty(globalThis, key, {
+    value: storage ?? createMemoryStorage(),
+    configurable: true,
+    writable: true,
+  });
+}
+
+/** Last-resort in-memory Storage when jsdom's own is unreachable. */
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    key: (index: number) => [...map.keys()][index] ?? null,
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, String(v)),
+    removeItem: (k: string) => void map.delete(k),
+    clear: () => map.clear(),
+  };
+}
+
 // jsdom does not implement object URLs; previews only need stable strings.
 if (typeof URL.createObjectURL !== 'function') {
   let counter = 0;

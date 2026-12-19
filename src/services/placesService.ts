@@ -187,6 +187,8 @@ interface DestinationRow {
   image_url?: string | null;
   is_active?: boolean;
   sort_order?: number;
+  created_at?: number;
+  updated_at?: number;
 }
 
 export async function getLocationAlbums(): Promise<LocationAlbum[]> {
@@ -194,7 +196,7 @@ export async function getLocationAlbums(): Promise<LocationAlbum[]> {
   if (!ctx) return db.getAllLocationAlbums();
   const { data, error } = await ctx.client
     .from('destinations')
-    .select('id,name,image_url,is_active,sort_order')
+    .select('id,name,image_url,is_active,sort_order,created_at,updated_at')
     .eq('is_active', true)
     .order('sort_order', { ascending: true });
   if (error) throw new Error(error.message);
@@ -204,8 +206,8 @@ export async function getLocationAlbums(): Promise<LocationAlbum[]> {
         id: row.id,
         name: row.name,
         ...(row.image_url ? { imageUrl: row.image_url } : {}),
-        createdAt: 0,
-        updatedAt: 0,
+        createdAt: (row.created_at as number) ?? 0,
+        updatedAt: (row.updated_at as number) ?? 0,
       }) satisfies LocationAlbum
   );
   for (const location of locations) await db.saveLocationAlbum(location);
@@ -221,6 +223,9 @@ export async function saveLocationAlbum(location: LocationAlbum): Promise<void> 
     id: location.id,
     name: location.name,
     image_url: location.imageUrl ?? null,
+    // sort_order is staff-curated in the DB only — never overwrite it from here.
+    created_at: location.createdAt,
+    updated_at: location.updatedAt,
   });
   if (error) throw new Error(error.message);
 }

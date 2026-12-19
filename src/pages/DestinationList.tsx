@@ -104,7 +104,7 @@ export function DestinationListPage() {
                   <h3 className="text-sm font-bold leading-tight group-hover:text-primary-foreground">
                     {destination.name}
                   </h3>
-                  <p className="mt-0.5 text-xs text-zinc-300">
+                  <p className="mt-0.5 text-xs text-white/80">
                     {count > 0 ? `${count} quán ăn` : 'Chưa có quán'}
                   </p>
                 </div>

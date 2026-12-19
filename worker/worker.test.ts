@@ -124,3 +124,162 @@ describe('worker /resolve', () => {
     expect(res.status).toBe(400);
   });
 });
+
+// ---------------------------------------------------------------------------
+// /extract
+// ---------------------------------------------------------------------------
+
+const AI_ENV: Env = {
+  IMAGEKIT_PRIVATE_KEY: 'private_test_key',
+  GEMINI_API_KEY: 'gemini_test_key',
+  SUPABASE_URL: 'https://project.supabase.co',
+  SUPABASE_ANON_KEY: 'anon_test_key',
+};
+
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUg==';
+
+function extract(
+  body: unknown,
+  { token = 'valid-token', env = AI_ENV }: { token?: string | null; env?: Env } = {}
+): Promise<Response> {
+  const headers = new Headers({ Origin: 'https://food.example.com' });
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  return worker.fetch(
+    new Request('https://worker.test/extract', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    }),
+    env
+  );
+}
+
+/** Supabase says yes for 'valid-token', Gemini returns the given fields. */
+function mockUpstream(fields: unknown, { geminiOk = true } = {}) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes('/auth/v1/user')) {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      const auth =
+        input instanceof Request
+          ? (input.headers.get('Authorization') ?? '')
+          : (headers['Authorization'] ?? '');
+      return auth.includes('valid-token')
+        ? new Response(JSON.stringify({ id: 'user-1' }), { status: 200 })
+        : new Response('{}', { status: 401 });
+    }
+    if (url.includes('generativelanguage.googleapis.com')) {
+      if (!geminiOk) return new Response('quota exceeded for key AIza-secret', { status: 429 });
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(fields) }] } }],
+        }),
+        { status: 200 }
+      );
+    }
+    throw new Error(`unexpected fetch to ${url}`);
+  });
+}
+
+describe('worker /extract', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const good = { kind: 'place', image: TINY_PNG, mimeType: 'image/png' };
+
+  it('refuses a caller with no token, without calling the AI', async () => {
+    const fetchSpy = mockUpstream({});
+    const res = await extract(good, { token: null });
+    expect(res.status).toBe(401);
+    expect(
+      fetchSpy.mock.calls.some((c) => String(c[0]).includes('generativelanguage'))
+    ).toBe(false);
+  });
+
+  it('refuses a token Supabase does not recognise', async () => {
+    mockUpstream({});
+    expect((await extract(good, { token: 'forged' })).status).toBe(401);
+  });
+
+  it('answers 503 when no API key is configured, so the app can fall back', async () => {
+    const res = await extract(good, { env: { IMAGEKIT_PRIVATE_KEY: 'k' } });
+    expect(res.status).toBe(503);
+  });
+
+  it('rejects anything but POST', async () => {
+    const res = await worker.fetch(
+      new Request('https://worker.test/extract', { method: 'GET' }),
+      AI_ENV
+    );
+    expect(res.status).toBe(405);
+  });
+
+  it('rejects an oversized image before spending a call', async () => {
+    const fetchSpy = mockUpstream({});
+    const res = await extract({ ...good, image: 'A'.repeat(4_000_001) });
+    expect(res.status).toBe(413);
+    expect(
+      fetchSpy.mock.calls.some((c) => String(c[0]).includes('generativelanguage'))
+    ).toBe(false);
+  });
+
+  it('rejects a file type that is not an image', async () => {
+    mockUpstream({});
+    expect((await extract({ ...good, mimeType: 'application/pdf' })).status).toBe(415);
+  });
+
+  it('rejects an unknown kind', async () => {
+    mockUpstream({});
+    expect((await extract({ ...good, kind: 'anything' })).status).toBe(400);
+  });
+
+  it('returns the extracted fields for a screenshot', async () => {
+    mockUpstream({ placeName: 'Bánh căn Nhà Chung', travelCategory: 'food' });
+    const res = await extract(good);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { kind: string; fields: { placeName: string } };
+    expect(body.kind).toBe('place');
+    expect(body.fields.placeName).toBe('Bánh căn Nhà Chung');
+  });
+
+  it('strips a data: prefix from the image', async () => {
+    const fetchSpy = mockUpstream({ placeName: 'X' });
+    await extract({ ...good, image: `data:image/png;base64,${TINY_PNG}` });
+    const call = fetchSpy.mock.calls.find((c) => String(c[0]).includes('generativelanguage'));
+    const sent = JSON.parse(String(call![1]!.body)) as {
+      contents: { parts: { inline_data?: { data: string } }[] }[];
+    };
+    expect(sent.contents[0]!.parts[1]!.inline_data!.data).toBe(TINY_PNG);
+  });
+
+  it('never leaks the provider error body to the client', async () => {
+    mockUpstream({}, { geminiOk: false });
+    const res = await extract(good);
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain('AIza');
+  });
+
+  it('sends the key as a header, never in the URL', async () => {
+    const fetchSpy = mockUpstream({ placeName: 'X' });
+    await extract(good);
+    const call = fetchSpy.mock.calls.find((c) => String(c[0]).includes('generativelanguage'));
+    expect(String(call![0])).not.toContain('gemini_test_key');
+    expect((call![1]!.headers as Record<string, string>)['x-goog-api-key']).toBe(
+      'gemini_test_key'
+    );
+  });
+
+  it('stops a user who burns through the hourly limit', async () => {
+    mockUpstream({ placeName: 'X' });
+    const kv = new Map<string, string>();
+    const env: Env = {
+      ...AI_ENV,
+      RATE_LIMIT: {
+        get: async (key) => kv.get(key) ?? null,
+        put: async (key, value) => void kv.set(key, value),
+      },
+    };
+    let lastStatus = 0;
+    for (let i = 0; i < 31; i++) lastStatus = (await extract(good, { env })).status;
+    expect(lastStatus).toBe(429);
+  });
+});

@@ -17,8 +17,8 @@ export default defineConfig({
         name: 'Sổ tay Ăn uống',
         short_name: 'FoodNotebook',
         description: 'Sổ tay lưu quán ăn từ Google Maps, ghi chú và ảnh món ăn.',
-        theme_color: '#f97316',
-        background_color: '#ffffff',
+        theme_color: '#0F766E',
+        background_color: '#FAF8F5',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -43,11 +43,35 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}'],
+        // Leaflet is lazy-loaded by the trip map only; precaching its 150 kB
+        // would charge every install for a screen most sessions never open,
+        // and map tiles need the network anyway. It is cached at runtime below.
+        // Same for exifr (~75 kB), loaded only when someone imports photos.
+        globIgnores: ['**/leaflet-src-*.js', '**/leaflet-*.css', '**/full.esm-*.js'],
         navigateFallback: '/index.html',
         // Never serve the app shell for the Worker auth endpoint or
         // ImageKit API calls, and never precache-route them.
         navigateFallbackDenylist: [/^\/auth/],
         runtimeCaching: [
+          {
+            // Lazy-loaded libraries (map, EXIF reader): fetched once, then cached.
+            urlPattern: /\/assets\/(?:leaflet-|full\.esm-)[^/]*\.(?:js|css)$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'leaflet-lib',
+              expiration: { maxEntries: 6, maxAgeSeconds: 60 * 60 * 24 * 90 },
+            },
+          },
+          {
+            // OSM tiles: cached briefly so panning back doesn't refetch, with a
+            // hard cap because tiles are many and small.
+            urlPattern: /^https:\/\/tile\.openstreetmap\.org\/.*/,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'osm-tiles',
+              expiration: { maxEntries: 300, maxAgeSeconds: 60 * 60 * 24 * 14 },
+            },
+          },
           {
             urlPattern: /^https:\/\/ik\.imagekit\.io\/.*/,
             handler: 'StaleWhileRevalidate',

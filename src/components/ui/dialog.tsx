@@ -35,7 +35,7 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
         aria-modal="true"
         aria-label={title}
         className={cn(
-          'max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-background p-4 shadow-xl sm:rounded-2xl',
+          'max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface p-4 shadow-float sm:rounded-2xl',
           className
         )}
         onClick={(event) => event.stopPropagation()}

@@ -35,7 +35,7 @@ export function NoteCard({
       <button
         type="button"
         onClick={() => onOpen(note)}
-        className="flex flex-col w-full overflow-hidden rounded-xl border border-border bg-background text-left shadow-sm transition-all hover:bg-muted/50 hover:shadow-md"
+        className="flex flex-col w-full overflow-hidden rounded-2xl border border-border/70 bg-surface text-left shadow-card transition-transform active:scale-[0.99] motion-reduce:active:scale-100"
         data-testid="note-card"
       >
         <div className="relative aspect-video w-full overflow-hidden bg-muted shrink-0">
@@ -53,7 +53,7 @@ export function NoteCard({
           )}
           {(pending || failed) && (
             <span
-              className={`absolute top-2 right-2 rounded-full bg-background/90 p-1 shadow-sm ${failed ? 'text-destructive' : 'text-amber-500'
+              className={`absolute top-2 right-2 rounded-full bg-surface/90 p-1 shadow-sm ${failed ? 'text-destructive' : 'text-warning'
                 }`}
               title={failed ? 'Có ảnh upload lỗi' : 'Có ảnh chờ upload'}
               data-testid={failed ? 'note-failed-indicator' : 'note-pending-indicator'}
@@ -92,7 +92,7 @@ export function NoteCard({
     <button
       type="button"
       onClick={() => onOpen(note)}
-      className="flex w-full gap-3 rounded-xl border border-border bg-background p-3 text-left shadow-sm transition-colors hover:bg-muted/50"
+      className="flex w-full gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 text-left shadow-card transition-transform active:scale-[0.99] motion-reduce:active:scale-100"
       data-testid="note-card"
     >
       <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-muted">
@@ -109,7 +109,7 @@ export function NoteCard({
           <h3 className="truncate font-semibold">{note.placeName}</h3>
           {(pending || failed) && (
             <span
-              className={failed ? 'text-destructive' : 'text-amber-500'}
+              className={failed ? 'text-destructive' : 'text-warning'}
               title={failed ? 'Có ảnh upload lỗi' : 'Có ảnh chờ upload'}
               data-testid={failed ? 'note-failed-indicator' : 'note-pending-indicator'}
             >

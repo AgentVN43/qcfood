@@ -136,7 +136,7 @@ export function DashboardPage() {
                 'whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium',
                 filter === key
                   ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-background text-muted-foreground'
+                  : 'border-border bg-surface text-muted-foreground'
               )}
             >
               {label}

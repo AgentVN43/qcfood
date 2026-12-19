@@ -1,0 +1,182 @@
+import { useMemo, useState } from 'react';
+import { Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/EmptyState';
+import { cn } from '@/lib/utils';
+import type { FoodNote, TimeSlot, TripPlaceItem, VoteValue } from '@/types';
+import { InboxItemCard } from './InboxItemCard';
+import { ItineraryBoard } from './ItineraryBoard';
+import { ClusterMap, type MapPin } from './ClusterMap';
+import { suggestDays } from '../utils/geoCluster';
+
+export interface ItineraryTabProps {
+  items: TripPlaceItem[];
+  savedPlaces: FoodNote[];
+  dayDates: string[];
+  memberCount: number;
+  myUserId: string | null;
+  onAdd: () => void;
+  onVote: (item: TripPlaceItem, vote: VoteValue | null) => void;
+  onConfirm: (item: TripPlaceItem) => void;
+  onRemove: (item: TripPlaceItem) => void;
+  onMove: (item: TripPlaceItem, dayNumber: number | null, slot: TimeSlot | null) => void;
+  onAutoRoute: (assignments: { itemId: string; dayNumber: number }[]) => void;
+}
+
+/** Shared Inbox on top, the agreed board (and its map) below. */
+export function ItineraryTab({
+  items,
+  savedPlaces,
+  dayDates,
+  memberCount,
+  myUserId,
+  onAdd,
+  onVote,
+  onConfirm,
+  onRemove,
+  onMove,
+  onAutoRoute,
+}: ItineraryTabProps) {
+  const [showMap, setShowMap] = useState(false);
+
+  const placeNames = useMemo(
+    () => new Map(savedPlaces.map((p) => [p.id, p.placeName])),
+    [savedPlaces]
+  );
+  const nameOf = (item: TripPlaceItem) =>
+    (item.placeId ? placeNames.get(item.placeId) : undefined) || item.title || 'Địa điểm';
+
+  const inbox = items.filter((i) => i.status === 'inbox');
+  const planned = items.filter((i) => i.status === 'planned');
+
+  const coords = useMemo(
+    () =>
+      planned
+        .filter((i) => i.lat != null && i.lng != null)
+        .map((i) => ({ id: i.id, lat: i.lat as number, lng: i.lng as number })),
+    [planned]
+  );
+
+  const pins: MapPin[] = useMemo(
+    () =>
+      coords.map((c, index) => {
+        const item = planned.find((i) => i.id === c.id)!;
+        return {
+          id: c.id,
+          lat: c.lat,
+          lng: c.lng,
+          label: nameOf(item),
+          travelCategory: item.travelCategory,
+          dayNumber: item.dayNumber,
+          badge: item.dayNumber ? `N${item.dayNumber}` : String(index + 1),
+        };
+      }),
+    // nameOf closes over placeNames, which is memoised with savedPlaces.
+    [coords, planned, placeNames] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const autoRoute = () => {
+    const suggestion = suggestDays(coords, Math.max(1, dayDates.length));
+    onAutoRoute(
+      suggestion.flatMap(({ dayNumber, items: dayItems }) =>
+        dayItems.map((i) => ({ itemId: i.id, dayNumber }))
+      )
+    );
+  };
+
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        icon={Inbox}
+        title="Hộp gom còn trống"
+        description="Dán link Google Maps hoặc chọn quán đã lưu — cả nhóm cùng bỏ phiếu rồi mới chốt vào lịch trình."
+        action={<Button onClick={onAdd}>Thêm địa điểm</Button>}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {inbox.length > 0 && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-base font-semibold tracking-tight">
+              <Inbox className="h-4 w-4 text-primary" aria-hidden="true" />
+              Hộp gom ({inbox.length})
+            </h3>
+            <Button variant="ghost" size="sm" onClick={onAdd}>
+              Thêm
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Ai cũng thêm và bỏ phiếu được. Chốt khi đã đủ người đồng ý.
+          </p>
+          <div className="space-y-2">
+            {inbox.map((item) => (
+              <InboxItemCard
+                key={item.id}
+                item={item}
+                {...(item.placeId && placeNames.get(item.placeId)
+                  ? { placeName: placeNames.get(item.placeId)! }
+                  : {})}
+                myUserId={myUserId}
+                memberCount={memberCount}
+                canConfirm
+                onVote={(vote) => onVote(item, vote)}
+                onConfirm={() => onConfirm(item)}
+                onRemove={() => onRemove(item)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-semibold tracking-tight">Lịch trình ({planned.length})</h3>
+          <div className="flex gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={showMap}
+              className={cn(showMap && 'border-primary text-primary')}
+              onClick={() => setShowMap((v) => !v)}
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              Bản đồ
+            </Button>
+            {coords.length > 1 && (
+              <Button variant="accent" size="sm" onClick={autoRoute}>
+                <Sparkles className="h-3.5 w-3.5" />
+                Gợi ý xếp ngày
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {showMap && <ClusterMap pins={pins} drawRoute />}
+
+        {planned.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-6 text-center text-sm text-muted-foreground">
+            Chưa chốt điểm nào. Bỏ phiếu ở hộp gom rồi bấm “Chốt vào lịch trình”.
+          </p>
+        ) : (
+          <ItineraryBoard
+            items={planned}
+            placeName={(placeId) => placeNames.get(placeId)}
+            dayDates={dayDates}
+            onMove={onMove}
+            onUnschedule={(item) => onMove(item, null, null)}
+          />
+        )}
+
+        {coords.length > 1 && (
+          <p className="text-xs text-muted-foreground">
+            “Gợi ý xếp ngày” nhóm các điểm gần nhau (trong ~2 km) vào cùng một ngày — chỉ áp dụng
+            cho {coords.length} điểm có toạ độ.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

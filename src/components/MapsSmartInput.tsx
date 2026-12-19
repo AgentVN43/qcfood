@@ -106,7 +106,7 @@ export function MapsSmartInput({
         onChange={(event) => handleChange(event.target.value)}
       />
       {warning && (
-        <p className="flex items-start gap-1 text-xs text-amber-600" role="alert">
+        <p className="flex items-start gap-1 text-xs text-warning" role="alert">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {warning}
         </p>

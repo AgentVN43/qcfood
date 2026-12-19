@@ -25,6 +25,7 @@ import { useToast } from '@/components/Toast';
 import * as db from '@/db/database';
 import * as places from '@/services/placesService';
 import { useAuth } from '@/hooks/useAuth';
+import * as profile from '@/services/profileService';
 import type { Category, LocationAlbum, Tag } from '@/types';
 
 interface NamedItem {
@@ -328,7 +329,7 @@ function ImageKitDiagnostics() {
           <li key={name} className="flex items-center justify-between gap-2">
             <code>{name}</code>
             {value ? (
-              <span className="text-green-700">✓ {mask(value)}</span>
+              <span className="text-success">✓ {mask(value)}</span>
             ) : (
               <span className="font-medium text-destructive">✗ thiếu trong bundle</span>
             )}
@@ -339,6 +340,101 @@ function ImageKitDiagnostics() {
         {checking ? 'Đang kiểm tra…' : 'Kiểm tra kết nối Worker'}
       </Button> */}
     </section>
+  );
+}
+
+/**
+ * The username is how friends find you when they add you to a trip, so it is
+ * claimed here once and shown read-only afterwards until "Đổi" is pressed.
+ */
+function UsernameField() {
+  const { toast } = useToast();
+  const [current, setCurrent] = useState<string | null | undefined>(undefined);
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const me = await profile.getMyProfile();
+        setCurrent(me?.username ?? null);
+      } catch {
+        setCurrent(null);
+      }
+    })();
+  }, []);
+
+  if (current === undefined) return null;
+
+  const save = async () => {
+    const problem = profile.validateUsername(draft);
+    if (problem) return toast(problem, 'error');
+    setSaving(true);
+    try {
+      const next = draft.trim().toLowerCase();
+      await profile.setMyUsername(next);
+      setCurrent(next);
+      setEditing(false);
+      toast('Đã lưu tên đăng nhập.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm">
+          Tên đăng nhập:{' '}
+          {current ? (
+            <strong>@{current}</strong>
+          ) : (
+            <span className="text-muted-foreground">chưa đặt — bạn bè chưa tìm được bạn</span>
+          )}
+        </p>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setDraft(current ?? '');
+            setEditing(true);
+          }}
+        >
+          {current ? 'Đổi' : 'Đặt tên'}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <label className="text-sm font-medium" htmlFor="username">
+        Tên đăng nhập
+      </label>
+      <Input
+        id="username"
+        value={draft}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        placeholder="vd: an_nk"
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <p className="text-xs text-muted-foreground">
+        3–20 ký tự, chỉ chữ thường, số và dấu gạch dưới.
+      </p>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={saving} onClick={() => void save()}>
+          {saving ? 'Đang lưu…' : 'Lưu'}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>
+          Hủy
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -371,7 +467,7 @@ function AccountPanel() {
     <section className="space-y-2">
       {header}
       <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-        <p className="text-green-700">
+        <p className="text-success">
           Đang đăng nhập: <strong>{user.email}</strong>
           {role && role !== 'user' && (
             <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
@@ -382,6 +478,7 @@ function AccountPanel() {
         <p className="text-xs text-muted-foreground">
           Dữ liệu được lưu trên đám mây và đồng bộ tự động giữa các thiết bị.
         </p>
+        <UsernameField />
         <Button variant="ghost" onClick={() => void signOut()}>
           Đăng xuất
         </Button>

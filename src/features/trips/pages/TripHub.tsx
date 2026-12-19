@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { CloudOff, NotebookPen } from 'lucide-react';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Tabs } from '@/components/ui/tabs';
+import { useToast } from '@/components/Toast';
+import * as places from '@/services/placesService';
+import * as trips from '@/services/tripsService';
+import * as tripMembers from '../services/tripMembersService';
+import * as tripPlaces from '../services/tripPlacesService';
+import { getAuthContext } from '@/services/supabase';
+import * as expensesService from '@/features/expenses/services/expensesService';
+import { ExpensesTab } from '@/features/expenses/components/ExpensesTab';
+import { ExpenseFormDrawer } from '@/features/expenses/components/ExpenseFormDrawer';
+import { TripHero } from '../components/TripHero';
+import { TravelFab } from '../components/TravelFab';
+import { QuickAddDrawer } from '../components/QuickAddDrawer';
+import { ItineraryTab } from '../components/ItineraryTab';
+import { MemoriesTab } from '@/features/memories/components/MemoriesTab';
+import { PhotoImportDrawer } from '@/features/memories/components/PhotoImportDrawer';
+import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
+import * as memories from '@/features/memories/services/memoriesService';
+import * as share from '@/features/memories/services/shareService';
+import { travelCategory } from '@/lib/travelCategories';
+import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
+import type { TravelCategoryId } from '@/lib/travelCategories';
+import type {
+  FoodNote,
+  LocationAlbum,
+  TimeSlot,
+  Trip,
+  TripExpense,
+  TripMember,
+  TripPlaceItem,
+  VoteValue,
+} from '@/types';
+
+type TabValue = 'itinerary' | 'expenses' | 'memories' | 'notes';
+
+const TABS = [
+  { value: 'itinerary', label: 'Lịch trình' },
+  { value: 'expenses', label: 'Chi tiêu' },
+  { value: 'memories', label: 'Kỷ niệm' },
+  { value: 'notes', label: 'Ghi chú' },
+];
+
+/**
+ * Trip Hub: one trip, four tabs, a context FAB. The open tab lives in the URL so
+ * a reload or a shared link lands on the same place; everything else (drawers,
+ * the FAB dial) is component state and never touches the server.
+ */
+export function TripHubPage() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { toast } = useToast();
+  const [searchParams] = useSearchParams();
+
+  const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
+  const [members, setMembers] = useState<TripMember[]>([]);
+  const [expenses, setExpenses] = useState<TripExpense[]>([]);
+  const [allPlaces, setAllPlaces] = useState<FoodNote[]>([]);
+  const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
+  const [tripItems, setTripItems] = useState<TripPlaceItem[]>([]);
+  const [tripMemories, setTripMemories] = useState<memories.TripMemory[]>([]);
+  const [myUserId, setMyUserId] = useState<string | null>(null);
+
+  const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
+  const [expenseDrawer, setExpenseDrawer] = useState(false);
+  const [quickAdd, setQuickAdd] = useState(false);
+  const [photoImport, setPhotoImport] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  /** Set when the screen is showing a snapshot instead of live data. */
+  const [offlineSince, setOfflineSince] = useState<number | null>(null);
+  const [fabCategory, setFabCategory] = useState<TravelCategoryId | undefined>(undefined);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNotes, setSavingNotes] = useState(false);
+
+  const reload = useCallback(async () => {
+    // Paint from the snapshot first: on a weak connection the trip is readable
+    // immediately, and if the network never answers it stays readable.
+    const cached = await readCachedTrip(id);
+    if (cached) {
+      setTrip(cached.trip);
+      setMembers(cached.members);
+      setExpenses(cached.expenses);
+      setTripItems(cached.items);
+      setAllPlaces(cached.places);
+      setDestinations(cached.destinations);
+      setNotesDraft(cached.trip.notes ?? '');
+      setOfflineSince(cached.savedAt);
+    }
+
+    try {
+      const [found, roster, tripExpenses, items, photos, visible, dests, ctx] = await Promise.all([
+        trips.getTrip(id),
+        tripMembers.getTripMembers(id),
+        expensesService.getTripExpenses(id),
+        tripPlaces.getTripPlaces(id),
+        memories.getTripMemories(id),
+        places.getVisiblePlaces(),
+        places.getLocationAlbums(),
+        getAuthContext(),
+      ]);
+      setTrip(found);
+      setMembers(roster);
+      setExpenses(tripExpenses);
+      setTripItems(items);
+      setTripMemories(photos);
+      setAllPlaces(visible);
+      setDestinations(dests);
+      setMyUserId(ctx?.userId ?? null);
+      setNotesDraft(found?.notes ?? '');
+      setOfflineSince(null);
+      if (found) {
+        void cacheTrip(id, {
+          trip: found,
+          members: roster,
+          items,
+          expenses: tripExpenses,
+          places: visible,
+          destinations: dests,
+        });
+      }
+    } catch {
+      // No network. Keep whatever the snapshot gave us; only a trip we have
+      // never opened before is a dead end.
+      if (!cached) setTrip(null);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  // A free-and-easy trip opens on expenses; a planned one on the itinerary.
+  const defaultTab: TabValue = trip?.mode === 'free' ? 'expenses' : 'itinerary';
+  const tab = (searchParams.get('tab') as TabValue | null) ?? defaultTab;
+
+  /** ISO date of each day of the trip, so the board can label them. */
+  const dayDates = useMemo(() => {
+    if (!trip) return [];
+    const start = new Date(`${trip.startDate}T00:00:00`);
+    const end = new Date(`${trip.endDate}T00:00:00`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
+    const out: string[] = [];
+    // Guard against a corrupt range: 60 days matches the DB's day_number check.
+    for (let d = new Date(start); d <= end && out.length < 60; d.setDate(d.getDate() + 1)) {
+      out.push(d.toISOString().slice(0, 10));
+    }
+    return out;
+  }, [trip]);
+
+  const spent = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
+
+  // Every itinerary write refetches: several people edit the same trip, so the
+  // server's version is the one worth showing.
+  const refreshItems = async () => setTripItems(await tripPlaces.getTripPlaces(id));
+
+  const vote = async (item: TripPlaceItem, value: VoteValue | null) => {
+    try {
+      await tripPlaces.voteTripPlace(item.id, value);
+      await refreshItems();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không ghi được lá phiếu.', 'error');
+    }
+  };
+
+  const confirmItem = async (item: TripPlaceItem) => {
+    try {
+      await tripPlaces.updateTripPlace(item.id, { status: 'planned' });
+      await refreshItems();
+      toast('Đã chốt vào lịch trình.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không chốt được.', 'error');
+    }
+  };
+
+  const removeItem = async (item: TripPlaceItem) => {
+    try {
+      await tripPlaces.removeTripPlace(item.id);
+      await refreshItems();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không xoá được.', 'error');
+    }
+  };
+
+  const moveItem = async (
+    item: TripPlaceItem,
+    dayNumber: number | null,
+    slot: TimeSlot | null
+  ) => {
+    // Optimistic: the selects must feel instant, and a failure refetches anyway.
+    setTripItems((current) =>
+      current.map((i) => (i.id === item.id ? { ...i, dayNumber, timeSlot: slot } : i))
+    );
+    try {
+      await tripPlaces.updateTripPlace(item.id, { dayNumber, timeSlot: slot });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được lịch.', 'error');
+      await refreshItems();
+    }
+  };
+
+  const applyAutoRoute = async (assignments: { itemId: string; dayNumber: number }[]) => {
+    try {
+      for (const { itemId, dayNumber } of assignments) {
+        await tripPlaces.updateTripPlace(itemId, { dayNumber });
+      }
+      await refreshItems();
+      toast('Đã xếp các điểm gần nhau vào cùng ngày.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không xếp được.', 'error');
+      await refreshItems();
+    }
+  };
+
+  const saveNotes = async () => {
+    if (!trip) return;
+    setSavingNotes(true);
+    try {
+      await trips.updateTripNotes(trip.id, notesDraft);
+      setTrip({ ...trip, notes: notesDraft });
+      toast('Đã lưu ghi chú.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được ghi chú.', 'error');
+    } finally {
+      setSavingNotes(false);
+    }
+  };
+
+  const openExpense = (expense: TripExpense | null, category?: TravelCategoryId) => {
+    setEditingExpense(expense);
+    setFabCategory(category);
+    setExpenseDrawer(true);
+  };
+
+  /** Name for a stop, used by the photo matcher and the memories grid. */
+  const stopLabel = useCallback(
+    (tripPlaceId: string) => {
+      const item = tripItems.find((i) => i.id === tripPlaceId);
+      if (!item) return undefined;
+      if (item.placeId) {
+        const place = allPlaces.find((p) => p.id === item.placeId);
+        if (place) return place.placeName;
+      }
+      return item.title || travelCategory(item.travelCategory).label;
+    },
+    [tripItems, allPlaces]
+  );
+
+  /** The planned stops, in the shape the share link and text copy expect. */
+  const sharedStops = useMemo(
+    () =>
+      tripItems
+        .filter((i) => i.status === 'planned')
+        .map((item) => ({
+          dayNumber: item.dayNumber,
+          timeSlot: item.timeSlot,
+          category: item.travelCategory,
+          name: stopLabel(item.id) ?? '',
+          note: item.note,
+          lat: item.lat,
+          lng: item.lng,
+          mapsUrl: item.sourceUrl,
+        })),
+    [tripItems, stopLabel]
+  );
+
+  const importPhotos = async (
+    items: memories.NewMemory[],
+    onProgress: (done: number) => void
+  ) => {
+    // One at a time: a phone on hotel wifi uploading 20 photos at once mostly
+    // produces timeouts, and this way a failure keeps what already went up.
+    let done = 0;
+    for (const item of items) {
+      await memories.addMemory(item);
+      onProgress(++done);
+    }
+    setTripMemories(await memories.getTripMemories(id));
+    toast(`Đã nhập ${done} ảnh.`, 'success');
+  };
+
+  const removeMemory = async (memory: memories.TripMemory) => {
+    try {
+      await memories.removeMemory(memory.id);
+      setTripMemories(await memories.getTripMemories(id));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không xoá được ảnh.', 'error');
+    }
+  };
+
+  const toggleShare = async (next: boolean) => {
+    const code = await share.setTripSharing(id, next);
+    setTrip((current) =>
+      current ? { ...current, isShared: next, ...(code ? { shareCode: code } : {}) } : current
+    );
+    toast(next ? 'Đã bật chia sẻ.' : 'Đã tắt chia sẻ.', 'success');
+  };
+
+  if (trip === undefined) return <p className="text-sm text-muted-foreground">Đang tải…</p>;
+  if (trip === null) {
+    return (
+      <div>
+        <ScreenHeader title="Không tìm thấy" fallback="/trips" />
+        <p className="text-sm text-muted-foreground">Chuyến này không tồn tại hoặc đã bị xoá.</p>
+      </div>
+    );
+  }
+
+  const destination = destinations.find((d) => d.id === trip.destinationId);
+
+  return (
+    <div className="space-y-4">
+      <TripHero
+        trip={trip}
+        members={members}
+        spent={spent}
+        {...(destination?.name ? { destinationName: destination.name } : {})}
+        {...(destination?.imageUrl ? { imageUrl: destination.imageUrl } : {})}
+        onShare={() => setShareOpen(true)}
+      />
+
+      <Tabs items={TABS} />
+
+      {offlineSince !== null && (
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning"
+        >
+          <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          Đang xem bản lưu offline ({cacheAgeLabel(offlineSince)}). Thay đổi sẽ không lưu được cho
+          tới khi có mạng.
+        </p>
+      )}
+
+      {tab === 'itinerary' && (
+        <ItineraryTab
+          items={tripItems}
+          savedPlaces={allPlaces}
+          dayDates={dayDates}
+          memberCount={members.length}
+          myUserId={myUserId}
+          onAdd={() => {
+            setFabCategory(undefined);
+            setQuickAdd(true);
+          }}
+          onVote={(item, value) => void vote(item, value)}
+          onConfirm={(item) => void confirmItem(item)}
+          onRemove={(item) => void removeItem(item)}
+          onMove={(item, day, slot) => void moveItem(item, day, slot)}
+          onAutoRoute={(assignments) => void applyAutoRoute(assignments)}
+        />
+      )}
+
+      {tab === 'expenses' && (
+        <ExpensesTab
+          expenses={expenses}
+          members={members}
+          budget={trip.budget}
+          onAdd={() => openExpense(null)}
+          onEdit={(expense) => openExpense(expense)}
+        />
+      )}
+
+      {tab === 'memories' && (
+        <MemoriesTab
+          memories={tripMemories}
+          stopName={stopLabel}
+          myUserId={myUserId}
+          onImport={() => setPhotoImport(true)}
+          onRemove={(memory) => void removeMemory(memory)}
+        />
+      )}
+
+      {tab === 'notes' && (
+        <section className="space-y-2">
+          <label className="text-base font-semibold tracking-tight" htmlFor="trip-notes">
+            Ghi chú chung
+          </label>
+          <Textarea
+            id="trip-notes"
+            value={notesDraft}
+            rows={10}
+            placeholder={'Cần mang gì, đặt bàn lúc mấy giờ, ai lo vé…'}
+            onChange={(e) => setNotesDraft(e.target.value)}
+          />
+          <div className="flex items-center gap-2">
+            <Button disabled={savingNotes || notesDraft === trip.notes} onClick={() => void saveNotes()}>
+              <NotebookPen className="h-4 w-4" />
+              {savingNotes ? 'Đang lưu…' : 'Lưu ghi chú'}
+            </Button>
+            {notesDraft !== trip.notes && (
+              <span className="text-xs text-muted-foreground">Có thay đổi chưa lưu</span>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* The dial follows the open tab: a place on the itinerary, money on expenses. */}
+      <TravelFab
+        label={
+          tab === 'expenses'
+            ? 'Thêm khoản chi'
+            : tab === 'memories'
+              ? 'Nhập ảnh'
+              : 'Thêm địa điểm'
+        }
+        onPick={(category) => {
+          if (tab === 'expenses') {
+            openExpense(null, category);
+            return;
+          }
+          if (tab === 'memories') {
+            setPhotoImport(true);
+            return;
+          }
+          setFabCategory(category);
+          setQuickAdd(true);
+        }}
+      />
+
+      <QuickAddDrawer
+        open={quickAdd}
+        onOpenChange={setQuickAdd}
+        tripId={trip.id}
+        savedPlaces={allPlaces}
+        usedPlaceIds={tripItems
+          .filter((i) => i.status === 'inbox' && i.placeId)
+          .map((i) => i.placeId as string)}
+        {...(fabCategory ? { defaultCategory: fabCategory } : {})}
+        onAdd={async (input) => {
+          await tripPlaces.addTripPlace(input);
+          await refreshItems();
+          toast('Đã thêm vào hộp gom.', 'success');
+        }}
+      />
+
+      <PhotoImportDrawer
+        open={photoImport}
+        onOpenChange={setPhotoImport}
+        tripId={trip.id}
+        startDate={trip.startDate}
+        endDate={trip.endDate}
+        targets={tripItems
+          .filter((i) => i.status === 'planned')
+          .map((i) => ({
+            id: i.id,
+            name: stopLabel(i.id) ?? 'Điểm trong chuyến',
+            lat: i.lat,
+            lng: i.lng,
+          }))}
+        onImport={importPhotos}
+      />
+
+      <ShareDrawer
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        tripName={trip.name}
+        startDate={trip.startDate}
+        endDate={trip.endDate}
+        stops={sharedStops}
+        shareCode={trip.shareCode ?? null}
+        isOwner={myUserId !== null && myUserId === trip.ownerId}
+        onToggleShare={toggleShare}
+      />
+
+      <ExpenseFormDrawer
+        open={expenseDrawer}
+        onOpenChange={setExpenseDrawer}
+        tripId={trip.id}
+        members={members}
+        expense={editingExpense}
+        {...(fabCategory ? { defaultCategory: fabCategory } : {})}
+        onSave={async (input) => {
+          await expensesService.saveExpense(input);
+          setExpenses(await expensesService.getTripExpenses(trip.id));
+          toast('Đã lưu khoản chi.', 'success');
+        }}
+      />
+    </div>
+  );
+}

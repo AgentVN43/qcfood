@@ -22,7 +22,7 @@ function chipClass(active: boolean) {
     'whitespace-nowrap rounded-full border px-3 py-1 text-sm font-medium',
     active
       ? 'border-primary bg-primary text-primary-foreground'
-      : 'border-border bg-background text-muted-foreground'
+      : 'border-border bg-surface text-muted-foreground'
   );
 }
 
@@ -234,7 +234,7 @@ export function PlaceListPage() {
         <button
           type="button"
           onClick={() => navigate(`/destination/${id}/search`)}
-          className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-muted-foreground"
+          className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground"
           aria-label={`Tìm quán ở ${destinationName}`}
         >
           <Search className="h-4 w-4" />

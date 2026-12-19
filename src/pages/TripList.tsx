@@ -89,7 +89,7 @@ function TripTimeline({ stops, onOpen }: { stops: RouteStop[]; onOpen: (p: FoodN
           <button
             type="button"
             onClick={() => onOpen(stop.place)}
-            className="mb-2 flex flex-1 gap-3 rounded-xl border border-border bg-background p-2 text-left transition-colors hover:bg-muted/50"
+            className="mb-2 flex flex-1 gap-3 rounded-2xl border border-border/70 bg-surface p-2.5 text-left shadow-card transition-transform active:scale-[0.99] motion-reduce:active:scale-100"
           >
             {stop.place.images[0] ? (
               <ImageTile image={stop.place.images[0]} alt={stop.place.placeName} className="h-14 w-14 shrink-0" />
@@ -385,7 +385,7 @@ export function TripListPage() {
               key={trip.id}
               type="button"
               onClick={() => navigate(`/trips/${trip.id}`)}
-              className="flex w-full items-center gap-3 rounded-xl border border-border bg-background p-3 text-left transition-colors hover:bg-muted/50"
+              className="flex w-full items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:bg-muted/50"
             >
               <CalendarDays className="h-5 w-5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">

@@ -1,8 +1,24 @@
-# Cloudflare Worker: ImageKit auth (/auth) + Google Maps short-link resolve (/resolve).
+# Cloudflare Worker: ImageKit auth (/auth), Google Maps short-link resolve (/resolve)
+# and Gemini Vision extraction (/extract).
 # Optional — only if you deploy via wrangler instead of pasting in the dashboard.
 # name must match your existing worker so the URL stays the same.
-# Secret:  npx wrangler secret put IMAGEKIT_PRIVATE_KEY
+# Secrets: npx wrangler secret put IMAGEKIT_PRIVATE_KEY
+#          npx wrangler secret put GEMINI_API_KEY      (bỏ qua => /extract trả 503)
+#          npx wrangler secret put SUPABASE_URL
+#          npx wrangler secret put SUPABASE_ANON_KEY
+# /extract đòi access token của Supabase và giới hạn 30 lượt/người/giờ.
+# Giới hạn đó dùng KV nếu có binding RATE_LIMIT, không thì đếm trong bộ nhớ isolate:
+#   npx wrangler kv namespace create EXTRACT_RATE_LIMIT
+#   rồi bỏ comment khối [[kv_namespaces]] bên dưới và điền id.
 # CORS allows any origin (no ALLOWED_ORIGIN needed) — same as the original worker.
 name = "blue-frost-1e9d"
 main = "worker.ts"
 compatibility_date = "2025-01-01"
+
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT"
+# id = "<kv-namespace-id>"
+
+# Model mặc định gemini-2.5-flash; đổi bằng biến môi trường, không phải sửa code.
+# [vars]
+# GEMINI_MODEL = "gemini-2.5-flash"

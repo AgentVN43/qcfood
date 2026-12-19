@@ -217,7 +217,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
           </label>
           <select
             id="category"
-            className="flex h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+            className="flex h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm"
             value={categoryId}
             onChange={(event) => handleCategoryChange(event.target.value)}
           >
@@ -265,7 +265,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
                     'rounded-full border px-3 py-1 text-xs font-medium',
                     active
                       ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-background text-muted-foreground'
+                      : 'border-border bg-surface text-muted-foreground'
                   )}
                 >
                   {tag.name}
@@ -291,7 +291,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
                   'rounded-full border px-3 py-1 text-xs font-medium',
                   active
                     ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border bg-background text-muted-foreground'
+                    : 'border-border bg-surface text-muted-foreground'
                 )}
               >
                 {meal.label}

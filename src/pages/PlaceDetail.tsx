@@ -98,7 +98,7 @@ function PlaceHero({
           onClick={onToggleFavorite}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60"
         >
-          <Heart className={favorited ? 'h-5 w-5 fill-red-500 text-red-500' : 'h-5 w-5'} />
+          <Heart className={favorited ? 'h-5 w-5 fill-accent text-accent' : 'h-5 w-5'} />
         </button>
       )}
       {images.length > 1 && (
@@ -276,7 +276,7 @@ export function PlaceDetailPage() {
               aria-pressed={favorited}
               onClick={() => void toggleFavorite()}
             >
-              <Heart className={favorited ? 'h-5 w-5 fill-red-500 text-red-500' : 'h-5 w-5'} />
+              <Heart className={favorited ? 'h-5 w-5 fill-accent text-accent' : 'h-5 w-5'} />
             </Button>
           )}
         </ScreenHeader>

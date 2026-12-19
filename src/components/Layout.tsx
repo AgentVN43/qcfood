@@ -1,14 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Bookmark, Home, PlusCircle, Settings, WifiOff } from 'lucide-react';
+import { Compass, Map, PlusCircle, Settings, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { InstallBanner } from '@/components/InstallBanner';
 
+/**
+ * Four destinations, trips first — the app is trip-centric now (R-03 caps a bottom
+ * bar at four). "Khám phá" keeps living at `/` so old links and the share target
+ * still land where they always did.
+ */
 const navItems = [
-  { to: '/', label: 'Trang chủ', icon: Home },
-  { to: '/trips', label: 'Chuyến', icon: Bookmark },
-  { to: '/add', label: 'Thêm quán', icon: PlusCircle },
+  { to: '/trips', label: 'Chuyến đi', icon: Map },
+  { to: '/', label: 'Khám phá', icon: Compass },
+  { to: '/add', label: 'Thêm nhanh', icon: PlusCircle },
   { to: '/settings', label: 'Cài đặt', icon: Settings },
 ];
 
@@ -24,15 +29,18 @@ export function Layout() {
   }, [pathname]);
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col">
+    <div className="mx-auto flex min-h-screen w-full max-w-lg flex-col">
       <InstallBanner />
       {!online && (
-        <div className="flex items-center justify-center gap-2 bg-amber-500 px-4 py-1.5 text-xs font-medium text-white">
-          <WifiOff className="h-3.5 w-3.5" />
-          Đang offline — ghi chú vẫn được lưu trên máy
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-xs font-medium text-white"
+        >
+          <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+          Đang offline — đang xem bản đã lưu trên máy
         </div>
       )}
-      <main ref={mainRef} className="flex-1 px-4 pb-24 pt-4">
+      <main ref={mainRef} className="flex-1 px-4 pb-28 pt-4">
         {/* Re-key by route so each screen plays a subtle enter animation. */}
         <div
           key={pathname}
@@ -41,8 +49,8 @@ export function Layout() {
           <Outlet />
         </div>
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background">
-        <div className="mx-auto flex max-w-2xl items-stretch justify-around">
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
+        <div className="mx-auto flex max-w-lg items-stretch justify-around">
           {navItems.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -50,13 +58,24 @@ export function Layout() {
               end={to === '/'}
               className={({ isActive }) =>
                 cn(
-                  'flex flex-1 flex-col items-center gap-0.5 py-2 text-xs transition-colors',
+                  'flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition-colors',
                   isActive ? 'text-primary' : 'text-muted-foreground'
                 )
               }
             >
-              <Icon className="h-5 w-5" />
-              {label}
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={cn(
+                      'flex h-7 w-12 items-center justify-center rounded-full transition-colors',
+                      isActive && 'bg-primary-soft'
+                    )}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  {label}
+                </>
+              )}
             </NavLink>
           ))}
         </div>

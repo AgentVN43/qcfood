@@ -11,3 +11,5 @@ playwright-report/
 *.md
 *.txt
 *.sql
+dist-e2e/
+dist-e2e-cloud/

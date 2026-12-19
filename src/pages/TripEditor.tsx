@@ -1,73 +1,83 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { format } from 'date-fns';
-import { Save, Trash2 } from 'lucide-react';
+import { Save, Trash2, UserMinus } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/Toast';
+import { cn } from '@/lib/utils';
+import { formatAmount, parseAmount } from '@/lib/format';
 import * as places from '@/services/placesService';
 import * as trips from '@/services/tripsService';
-import type { LocationAlbum } from '@/types';
+import * as tripMembers from '@/features/trips/services/tripMembersService';
+import { MemberPicker, type DraftMember } from '@/features/trips/components/MemberPicker';
+import type { LocationAlbum, TripMember, TripMode } from '@/types';
 
 /**
- * Create or edit a trip's metadata: destination, date range, name. Places are
- * added later from the "Muốn đi" tab, not here.
+ * Edit a trip: name, destination, dates, mode, budget and who is on it.
+ * Creating happens in the wizard at /trips/new, which collects the same fields
+ * step by step — this screen is for changing them afterwards.
  */
 export function TripEditorPage() {
   const { id } = useParams<{ id: string }>();
-  const editing = Boolean(id);
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const today = format(new Date(), 'yyyy-MM-dd');
   const [name, setName] = useState('');
   const [destinationId, setDestinationId] = useState('');
-  const [startDate, setStartDate] = useState(today);
-  const [endDate, setEndDate] = useState(today);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [mode, setMode] = useState<TripMode>('planned');
+  const [budget, setBudget] = useState('');
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
+  const [members, setMembers] = useState<TripMember[]>([]);
+  const [isOwner, setIsOwner] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removing, setRemoving] = useState<TripMember | null>(null);
 
   const load = useCallback(async () => {
-    const [dests, myTrips] = await Promise.all([
+    if (!id) return;
+    const [dests, trip, roster] = await Promise.all([
       places.getLocationAlbums(),
-      editing ? trips.getMyTrips() : Promise.resolve([]),
+      trips.getTrip(id),
+      tripMembers.getTripMembers(id),
     ]);
     setDestinations(dests);
-    const trip = editing ? myTrips.find((t) => t.id === id) : undefined;
+    setMembers(roster);
     if (trip) {
       setName(trip.name);
       setDestinationId(trip.destinationId ?? '');
       setStartDate(trip.startDate);
       setEndDate(trip.endDate);
+      setMode(trip.mode);
+      setBudget(trip.budget ? formatAmount(trip.budget) : '');
+      // Only the owner may delete the trip or remove people; RLS enforces it too.
+      setIsOwner(roster.some((m) => m.role === 'owner' && m.userId === trip.ownerId));
     }
     setLoading(false);
-  }, [editing, id]);
+  }, [id]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   const handleSave = async () => {
-    if (endDate < startDate) {
-      toast('Ngày về phải bằng hoặc sau ngày đi.', 'error');
-      return;
-    }
+    if (!id) return;
     setSaving(true);
     try {
-      const payload = {
+      await trips.updateTrip(id, {
         name: name.trim(),
         destinationId: destinationId || null,
         startDate,
         endDate,
-      };
-      if (editing && id) await trips.updateTrip(id, payload);
-      else await trips.createTrip(payload);
-      toast(editing ? 'Đã cập nhật chuyến.' : 'Đã tạo chuyến.', 'success');
-      navigate('/trips');
+        mode,
+        budget: budget ? parseAmount(budget) : null,
+      });
+      toast('Đã cập nhật chuyến.', 'success');
+      navigate(`/trips/${id}`);
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được chuyến.', 'error');
     } finally {
@@ -83,9 +93,38 @@ export function TripEditorPage() {
     navigate('/trips');
   };
 
+  const addMembers = async (drafts: DraftMember[]) => {
+    if (!id) return;
+    const latest = drafts[drafts.length - 1];
+    if (!latest) return;
+    try {
+      await tripMembers.addTripMember(id, latest);
+      setMembers(await tripMembers.getTripMembers(id));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không thêm được.', 'error');
+    }
+  };
+
+  const confirmRemove = async () => {
+    if (!removing) return;
+    const result = await tripMembers.removeTripMember(removing.id);
+    setRemoving(null);
+    if (!result.ok) {
+      toast(
+        result.reason === 'owner'
+          ? 'Không thể bỏ chủ chuyến.'
+          : 'Người này đang có trong khoản chi — đổi người trả hoặc xoá khoản chi trước.',
+        'error'
+      );
+      return;
+    }
+    if (id) setMembers(await tripMembers.getTripMembers(id));
+    toast('Đã bỏ khỏi chuyến.', 'success');
+  };
+
   return (
     <div className="space-y-4">
-      <ScreenHeader title={editing ? 'Sửa chuyến' : 'Tạo chuyến'} fallback="/trips" />
+      <ScreenHeader title="Sửa chuyến" fallback="/trips" />
 
       {loading ? (
         <p className="text-sm text-muted-foreground">Đang tải…</p>
@@ -109,7 +148,7 @@ export function TripEditorPage() {
             </label>
             <select
               id="trip-dest"
-              className="flex h-10 w-full rounded-lg border border-border bg-background px-3 text-sm"
+              className="flex h-11 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm"
               value={destinationId}
               onChange={(e) => setDestinationId(e.target.value)}
             >
@@ -127,26 +166,103 @@ export function TripEditorPage() {
               <label htmlFor="start" className="text-sm font-medium">
                 Ngày đi
               </label>
-              <Input id="start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              <Input
+                id="start"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <label htmlFor="end" className="text-sm font-medium">
                 Ngày về
               </label>
-              <Input id="end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              <Input
+                id="end"
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
             </div>
           </div>
 
-          <p className="text-xs text-muted-foreground">
-            Thêm quán cho chuyến từ tab “Muốn đi” sau khi tạo.
-          </p>
+          <fieldset className="space-y-1">
+            <legend className="text-sm font-medium">Chế độ</legend>
+            <div className="flex gap-2">
+              {(['planned', 'free'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  aria-pressed={mode === value}
+                  className={cn(
+                    'flex-1 rounded-xl border px-3 py-2 text-sm font-medium',
+                    mode === value
+                      ? 'border-primary bg-primary-soft text-primary'
+                      : 'border-border bg-surface text-muted-foreground'
+                  )}
+                >
+                  {value === 'planned' ? 'Có plan' : 'Đi tự do'}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="space-y-1">
+            <label htmlFor="trip-budget" className="text-sm font-medium">
+              Ngân sách dự kiến
+            </label>
+            <Input
+              id="trip-budget"
+              inputMode="numeric"
+              value={budget}
+              placeholder="Bỏ trống nếu chưa tính"
+              onChange={(e) => {
+                const parsed = parseAmount(e.target.value);
+                setBudget(parsed ? formatAmount(parsed) : '');
+              }}
+            />
+          </div>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold tracking-tight">Thành viên</h2>
+            <ul className="space-y-1.5">
+              {members.map((m) => (
+                <li
+                  key={m.id}
+                  className="flex items-center justify-between rounded-xl bg-surface-subtle px-3 py-2 text-sm"
+                >
+                  <span>
+                    {m.displayName}
+                    {m.role === 'owner' && (
+                      <span className="ml-1 text-muted-foreground">(chủ chuyến)</span>
+                    )}
+                    {!m.userId && m.role !== 'owner' && (
+                      <span className="ml-1 text-muted-foreground">(khách)</span>
+                    )}
+                  </span>
+                  {isOwner && m.role !== 'owner' && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Bỏ ${m.displayName} khỏi chuyến`}
+                      onClick={() => setRemoving(m)}
+                    >
+                      <UserMinus className="h-4 w-4" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <MemberPicker members={[]} onChange={(drafts) => void addMembers(drafts)} ownerName="" />
+          </section>
 
           <Button className="w-full" size="lg" disabled={saving} onClick={() => void handleSave()}>
             <Save className="h-4 w-4" />
-            {saving ? 'Đang lưu…' : editing ? 'Cập nhật chuyến' : 'Tạo chuyến'}
+            {saving ? 'Đang lưu…' : 'Cập nhật chuyến'}
           </Button>
 
-          {editing && (
+          {isOwner && (
             <Button variant="destructive" className="w-full" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="h-4 w-4" /> Xoá chuyến
             </Button>
@@ -157,10 +273,19 @@ export function TripEditorPage() {
       <ConfirmDialog
         open={confirmDelete}
         title="Xoá chuyến?"
-        description="Xoá chuyến này (không xoá quán hay check-in)."
+        description="Xoá chuyến này cùng mọi khoản chi của nó (không xoá quán hay check-in)."
         confirmLabel="Xoá"
         onConfirm={() => void handleDelete()}
         onCancel={() => setConfirmDelete(false)}
+      />
+
+      <ConfirmDialog
+        open={removing !== null}
+        title="Bỏ khỏi chuyến?"
+        description={`${removing?.displayName ?? ''} sẽ không còn xem được chuyến này.`}
+        confirmLabel="Bỏ"
+        onConfirm={() => void confirmRemove()}
+        onCancel={() => setRemoving(null)}
       />
     </div>
   );

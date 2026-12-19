@@ -97,8 +97,61 @@ export interface Trip {
   endDate: string;
   /** Curated place ids — added from the wishlist, may span destinations. */
   placeIds: string[];
+  /**
+   * 'planned' opens on the itinerary, 'free' on memories/expenses. One entity,
+   * two reading orders — not two kinds of trip.
+   */
+  mode: TripMode;
+  /** Planned budget in VND. null = no budget set (no warnings shown). */
+  budget: number | null;
+  /** Shared free-text notes / checklist for the trip. */
+  notes: string;
+  /** Short code behind /t/:shareCode. Present only once sharing is switched on. */
+  shareCode?: string | null;
+  isShared: boolean;
+  /** Owner (Supabase auth uid) — only they can delete the trip. */
+  ownerId?: string;
   createdAt: number;
   updatedAt: number;
+}
+
+export type TripMode = 'planned' | 'free';
+export type TripMemberRole = 'owner' | 'editor';
+
+/** Someone on the trip. `userId` is null for a guest who has no account yet. */
+export interface TripMember {
+  id: string;
+  tripId: string;
+  userId: string | null;
+  displayName: string;
+  role: TripMemberRole;
+  createdAt: number;
+}
+
+/** One payment made during the trip, split between some of its members. */
+export interface TripExpense {
+  id: string;
+  tripId: string;
+  /** VND, always > 0. */
+  amount: number;
+  description: string;
+  /** One of the six travel groups (TravelCategoryId). */
+  category: string;
+  /** Local calendar date, 'YYYY-MM-DD'. */
+  expenseDate: string;
+  paidByMemberId: string;
+  receiptImage?: UploadedImage | null;
+  createdBy?: string | null;
+  /** Who owes what for this expense. Shares sum to `amount`. */
+  splits: ExpenseSplit[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ExpenseSplit {
+  memberId: string;
+  /** VND owed by this member for the expense. */
+  shareAmount: number;
 }
 
 /** A review of a place by another user (rating + comment + photos). */
@@ -162,4 +215,38 @@ export interface Tombstone {
   store: SyncedStoreName;
   id: string;
   deletedAt: number;
+}
+
+/** Where an item sits in the group's decision flow. */
+export type TripPlaceStatus = 'inbox' | 'planned' | 'rejected';
+
+/** Coarse part of the day an item is scheduled for. */
+export type TimeSlot = 'morning' | 'noon' | 'afternoon' | 'evening';
+
+export type VoteValue = 'yes' | 'no';
+
+/**
+ * One line in a trip's Shared Inbox or itinerary. It either points at a saved
+ * place (`placeId`) or stands on its own (a pasted Google Maps link), which is
+ * why the title and coordinates live here rather than only on `places`.
+ */
+export interface TripPlaceItem {
+  id: string;
+  tripId: string;
+  placeId: string | null;
+  status: TripPlaceStatus;
+  travelCategory: string;
+  /** Own title; for a saved place this may be empty and the place's name wins. */
+  title: string;
+  lat: number | null;
+  lng: number | null;
+  sourceUrl: string | null;
+  note: string;
+  dayNumber: number | null;
+  timeSlot: TimeSlot | null;
+  sortOrder: number;
+  /** userId → vote. Only the voter's own key is ever written. */
+  votes: Record<string, VoteValue>;
+  addedBy: string | null;
+  createdAt: number;
 }
