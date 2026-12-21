@@ -1,8 +1,6 @@
 node_modules/
 dist/
 dev-dist/
-test-results/
-playwright-report/
 .env
 .env.local
 .env.development
@@ -11,5 +9,3 @@ playwright-report/
 *.md
 *.txt
 *.sql
-dist-e2e/
-dist-e2e-cloud/
