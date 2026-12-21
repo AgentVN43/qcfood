@@ -7,7 +7,7 @@ import { TRAVEL_CATEGORY_IDS } from '@/lib/travelCategories';
  * so an expense and its shares land in one transaction — the browser has none,
  * and a half-saved expense would corrupt the settlement.
  *
- * Tables, RLS and the RPC ship in supabase-expenses.sql.
+ * Tables, RLS and the RPC ship in 13-expenses.sql.
  */
 
 interface ExpenseRow {

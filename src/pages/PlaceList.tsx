@@ -67,6 +67,26 @@ function FilterDrawer({
           <DrawerTitle>Bộ lọc</DrawerTitle>
         </DrawerHeader>
         <div className="space-y-4 px-4">
+          {tags.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Món</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setDraftTag('all')} className={chipClass(draftTag === 'all')}>
+                  Tất cả
+                </button>
+                {tags.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setDraftTag(t.id)}
+                    className={chipClass(draftTag === t.id)}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="space-y-2">
             <p className="text-sm font-medium">Loại quán</p>
             <div className="flex flex-wrap gap-2">
@@ -103,26 +123,6 @@ function FilterDrawer({
               ))}
             </div>
           </div>
-          {tags.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Loại hình</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setDraftTag('all')} className={chipClass(draftTag === 'all')}>
-                  Tất cả
-                </button>
-                {tags.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setDraftTag(t.id)}
-                    className={chipClass(draftTag === t.id)}
-                  >
-                    {t.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
         <DrawerFooter>
           <Button

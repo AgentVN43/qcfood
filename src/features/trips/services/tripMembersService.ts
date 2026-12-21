@@ -4,7 +4,7 @@ import type { TripMember, TripMemberRole } from '@/types';
 /**
  * People on a trip. Two kinds in one table: an account (`userId` set, found by
  * username) and a guest (`userId` null, just a name someone typed). Both can pay
- * for things and be charged a share. RLS lives in supabase-trip-hub.sql.
+ * for things and be charged a share. RLS lives in 12-trip-hub.sql.
  */
 
 interface MemberRow {

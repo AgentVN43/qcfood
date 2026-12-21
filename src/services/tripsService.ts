@@ -4,7 +4,7 @@ import type { Trip, TripMode } from '@/types';
 /**
  * Explicit trips (cloud-only). A trip is a date-bounded plan: its `placeIds` are
  * curated from the "Muốn đi" wishlist, its members share expenses and notes.
- * Tables + RLS ship in supabase-trips.sql and supabase-trip-hub.sql.
+ * Tables + RLS ship in 11-trips.sql and 12-trip-hub.sql.
  *
  * Reads return every trip the signed-in user can see — their own and the ones
  * they were invited to — because RLS, not a `user_id` filter, decides that.

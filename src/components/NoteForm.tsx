@@ -61,15 +61,6 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       current.includes(tagId) ? current.filter((t) => t !== tagId) : [...current, tagId]
     );
 
-  // Tags belonging to the chosen category.
-  const categoryTags = allTags.filter((t) => t.categoryId === categoryId);
-
-  const handleCategoryChange = (nextCategoryId: string) => {
-    setCategoryId(nextCategoryId);
-    // Drop tags that no longer belong to the new category.
-    const valid = new Set(allTags.filter((t) => t.categoryId === nextCategoryId).map((t) => t.id));
-    setTags((current) => current.filter((t) => valid.has(t)));
-  };
   const [personalNote, setPersonalNote] = useState(existingNote?.personalNote ?? '');
   const [revisitScore, setRevisitScore] = useState<RevisitScore | null>(
     existingNote?.revisitScore ?? null
@@ -219,7 +210,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
             id="category"
             className="flex h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm"
             value={categoryId}
-            onChange={(event) => handleCategoryChange(event.target.value)}
+            onChange={(event) => setCategoryId(event.target.value)}
           >
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
@@ -249,11 +240,13 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         </div>
       </div>
 
-      {categoryTags.length > 0 && (
+      {allTags.length > 0 && (
         <div className="space-y-1">
-          <span className="text-sm font-medium">Loại hình (theo phân loại)</span>
+          <span className="text-sm font-medium">
+            Món <span className="font-normal text-muted-foreground">— chọn nhiều được</span>
+          </span>
           <div className="flex flex-wrap gap-2">
-            {categoryTags.map((tag) => {
+            {allTags.map((tag) => {
               const active = tags.includes(tag.id);
               return (
                 <button

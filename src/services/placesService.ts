@@ -138,20 +138,19 @@ export async function deleteCategory(
   return result;
 }
 
-// ---- Tags (global, staff-managed, scoped by category) ----
+// ---- Tags = "loại món" (global, staff-managed, flat since migration 18) ----
 
 export async function getTags(): Promise<Tag[]> {
   const ctx = await activeCtx();
   if (!ctx) return [];
   const { data, error } = await ctx.client
     .from('tags')
-    .select('id,category_id,name,created_at,updated_at')
+    .select('id,name,created_at,updated_at')
     .eq('is_active', true)
     .order('sort_order', { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []).map((r) => ({
     id: r.id as string,
-    categoryId: r.category_id as string,
     name: r.name as string,
     createdAt: (r.created_at as number) ?? 0,
     updatedAt: (r.updated_at as number) ?? 0,
@@ -164,7 +163,8 @@ export async function saveTag(tag: Tag): Promise<void> {
   if (!ctx) return;
   const { error } = await ctx.client.from('tags').upsert({
     id: tag.id,
-    category_id: tag.categoryId,
+    // category_id is left alone: migration 18 made it nullable and unused, and
+    // writing it would re-create the nesting this axis exists to be free of.
     name: tag.name,
     created_at: tag.createdAt,
     updated_at: tag.updatedAt,
@@ -172,11 +172,25 @@ export async function saveTag(tag: Tag): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function deleteTag(id: string): Promise<void> {
+/**
+ * Staff-only. Refuses while any place still carries the tag: `places.tags` is a
+ * plain text[] with no foreign key, so deleting a tag in use would leave dead
+ * ids in those arrays — the place keeps a dish nobody can see or filter by.
+ */
+export async function deleteTag(
+  id: string
+): Promise<{ ok: true } | { ok: false; reason: 'in_use' }> {
   const ctx = await activeCtx();
-  if (!ctx) return;
+  if (!ctx) return { ok: true };
+  const { count, error: countError } = await ctx.client
+    .from('places')
+    .select('id', { count: 'exact', head: true })
+    .contains('tags', [id]);
+  if (countError) throw new Error(countError.message);
+  if ((count ?? 0) > 0) return { ok: false, reason: 'in_use' };
   const { error } = await ctx.client.from('tags').delete().match({ id });
   if (error) throw new Error(error.message);
+  return { ok: true };
 }
 
 // ---- Destinations (global, staff-managed; domain name kept as LocationAlbum) ----

@@ -3,7 +3,7 @@ import { getAuthContext } from './supabase';
 /**
  * Per-user "Muốn đi" wishlist — places saved to try on a trip. Separate from
  * ❤️ favorites (permanent bookmark). The `wishlist` table + RLS ship in
- * supabase-wishlist.sql.
+ * 10-wishlist.sql.
  */
 
 export async function getMyWishlistIds(): Promise<Set<string>> {

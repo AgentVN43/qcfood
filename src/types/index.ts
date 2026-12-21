@@ -19,9 +19,12 @@ export interface LocationAlbum {
 }
 
 /** A sub-type tag nested under a category (e.g. "Quán bún" under "Quán ăn địa phương"). */
+/**
+ * "Loại món" — a flat axis (Bún-Phở-Mỳ, Cơm-Xôi…), not a sub-kind of a venue
+ * format. A place holds many of these in `places.tags`. See migration 18.
+ */
 export interface Tag {
   id: string;
-  categoryId: string;
   name: string;
   createdAt: number;
   updatedAt: number;

@@ -1,6 +1,6 @@
 import { getAuthContext } from './supabase';
 
-/** Per-user favourites. The `favorites` table + RLS ship in supabase-setup.sql. */
+/** Per-user favourites. The `favorites` table + RLS ship in 01-setup.sql. */
 
 export async function getMyFavoriteIds(): Promise<Set<string>> {
   const ctx = await getAuthContext();
