@@ -145,6 +145,7 @@ export function TripHubPage() {
   const defaultTab: TabValue = trip?.mode === 'free' ? 'expenses' : 'itinerary';
   /** Showing a snapshot: every write would fail, so none is offered. */
   const offline = offlineSince !== null;
+  const destinationName = destinations.find((d) => d.id === trip?.destinationId)?.name;
   const tab = (searchParams.get('tab') as TabValue | null) ?? defaultTab;
 
   /** ISO date of each day of the trip, so the board can label them. */
@@ -475,6 +476,8 @@ export function TripHubPage() {
         onOpenChange={setQuickAdd}
         tripId={trip.id}
         savedPlaces={allPlaces}
+        destinationId={trip.destinationId}
+        {...(destinationName ? { destinationName } : {})}
         usedPlaceIds={tripItems
           .filter((i) => i.status === 'inbox' && i.placeId)
           .map((i) => i.placeId as string)}

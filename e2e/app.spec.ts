@@ -45,7 +45,7 @@ async function createNote(
   if (page.url() === 'about:blank') {
     await page.goto('/');
   }
-  await page.getByRole('link', { name: 'Thêm nhanh', exact: true }).click();
+  await page.getByRole('link', { name: 'Thêm quán mới', exact: true }).click();
   await page.getByLabel(/Tên quán/).fill(name);
   if (options.visited) {
     await page.getByRole('switch').check();

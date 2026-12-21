@@ -1,19 +1,20 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Compass, Map, PlusCircle, Settings, WifiOff } from 'lucide-react';
+import { Compass, Map, Settings, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { InstallBanner } from '@/components/InstallBanner';
 
 /**
- * Four destinations, trips first — the app is trip-centric now (R-03 caps a bottom
- * bar at four). "Khám phá" keeps living at `/` so old links and the share target
- * still land where they always did.
+ * Three destinations, trips first — the app is trip-centric now. Adding a place
+ * is not one of them: "Khám phá" already carries a + button, and sharing from
+ * Google Maps lands on /add directly, so a tab for it only split the same job
+ * across two places. "Khám phá" keeps living at `/` so old links and the share
+ * target still land where they always did.
  */
 const navItems = [
   { to: '/trips', label: 'Chuyến đi', icon: Map },
   { to: '/', label: 'Khám phá', icon: Compass },
-  { to: '/add', label: 'Thêm nhanh', icon: PlusCircle },
   { to: '/settings', label: 'Cài đặt', icon: Settings },
 ];
 

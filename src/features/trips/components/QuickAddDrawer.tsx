@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link2, Loader2, MapPin, Search } from 'lucide-react';
+import { MapPin, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { MapsSmartInput } from '@/components/MapsSmartInput';
+import { CategoryChips } from '@/components/CategoryChips';
 import {
   Drawer,
   DrawerContent,
@@ -10,15 +12,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
-import { TRAVEL_CATEGORIES, type TravelCategoryId } from '@/lib/travelCategories';
+import { type TravelCategoryId } from '@/lib/travelCategories';
 import { cn } from '@/lib/utils';
-import {
-  extractFirstUrl,
-  isGoogleMapsUrl,
-  isShortMapsUrl,
-  parseGoogleMapsUrl,
-} from '@/services/mapsParser';
-import { resolveMapsShortUrl } from '@/services/mapsResolve';
+import { extractFirstUrl } from '@/services/mapsParser';
 import { ScanButton } from '@/features/ai/components/ScanButton';
 import { toPlaceDraft } from '@/features/ai/services/aiFields';
 import { mealTimeLabel } from '@/types';
@@ -32,6 +28,9 @@ export interface QuickAddDrawerProps {
   defaultCategory?: TravelCategoryId;
   /** Places already saved in the app, offered as one-tap picks. */
   savedPlaces: FoodNote[];
+  /** The trip's destination; saved places are narrowed to it by default. */
+  destinationId?: string | null;
+  destinationName?: string;
   /** Place ids already in this trip, so nothing is offered twice. */
   usedPlaceIds: readonly string[];
   onAdd: (input: NewTripPlace) => Promise<void>;
@@ -49,6 +48,8 @@ export function QuickAddDrawer({
   tripId,
   defaultCategory,
   savedPlaces,
+  destinationId = null,
+  destinationName,
   usedPlaceIds,
   onAdd,
 }: QuickAddDrawerProps) {
@@ -59,8 +60,9 @@ export function QuickAddDrawer({
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [resolving, setResolving] = useState(false);
   const [hint, setHint] = useState('');
+  /** Saved places are shown for this trip's destination unless asked otherwise. */
+  const [allDestinations, setAllDestinations] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   /** What the AI read, kept so the user can see what was filled for them. */
@@ -77,63 +79,30 @@ export function QuickAddDrawer({
     setCoords(null);
     setPlaceId(null);
     setQuery('');
+    setAllDestinations(false);
     setHint('');
     setError('');
     setScanned(null);
   }, [open, defaultCategory]);
 
-  const readLink = async (raw: string) => {
-    setLink(raw);
-    setPlaceId(null);
-    const url = extractFirstUrl(raw) ?? raw.trim();
-    if (!url) {
-      setHint('');
-      setCoords(null);
-      return;
-    }
-    if (!isGoogleMapsUrl(url)) {
-      setHint('Không nhận ra link Google Maps — bạn vẫn có thể tự nhập tên.');
-      return;
-    }
-    const parsed = parseGoogleMapsUrl(url);
-    if (parsed.coordinates) setCoords(parsed.coordinates);
-    if (parsed.placeName) {
-      setTitle(parsed.placeName);
-      setHint('Đã đọc tên từ link.');
-      return;
-    }
-    if (isShortMapsUrl(url)) {
-      setResolving(true);
-      setHint('Đang mở link rút gọn…');
-      try {
-        const resolved = await resolveMapsShortUrl(url);
-        if (resolved) {
-          const full = parseGoogleMapsUrl(resolved);
-          if (full.coordinates) setCoords(full.coordinates);
-          if (full.placeName) {
-            setTitle(full.placeName);
-            setHint('Đã đọc tên từ link rút gọn.');
-            return;
-          }
-        }
-        setHint('Chưa lấy được tên từ link này — nhập tên giúp mình nhé.');
-      } finally {
-        setResolving(false);
-      }
-      return;
-    }
-    setHint('Link không chứa tên — nhập tên giúp mình nhé.');
-  };
-
-  const matches = query.trim()
-    ? savedPlaces
-        .filter(
-          (p) =>
-            !usedPlaceIds.includes(p.id) &&
-            p.placeName.toLowerCase().includes(query.trim().toLowerCase())
-        )
-        .slice(0, 6)
-    : [];
+  /**
+   * Saved places on offer. Adding to a trip means adding somewhere you are
+   * going, so the trip's own destination comes first and the rest is behind a
+   * toggle — a stopover on the way is a real case, just not the common one.
+   */
+  const inDestination =
+    destinationId === null
+      ? savedPlaces
+      : savedPlaces.filter((p) => p.locationAlbumId === destinationId);
+  const pool = allDestinations || inDestination.length === 0 ? savedPlaces : inDestination;
+  const needle = query.trim().toLowerCase();
+  const matches = pool
+    .filter(
+      (p) => !usedPlaceIds.includes(p.id) && (!needle || p.placeName.toLowerCase().includes(needle))
+    )
+    .slice(0, 6);
+  /** Nothing saved here yet is worth saying plainly, rather than an empty list. */
+  const noneInDestination = destinationId !== null && inDestination.length === 0;
 
   const submit = async () => {
     setError('');
@@ -170,28 +139,7 @@ export function QuickAddDrawer({
         </DrawerHeader>
 
         <div className="space-y-4 overflow-y-auto px-4 pb-2">
-          <fieldset className="space-y-1.5">
-            <legend className="text-sm font-medium">Nhóm</legend>
-            <div className="flex flex-wrap gap-1.5">
-              {TRAVEL_CATEGORIES.map(({ id, label, icon: Icon, text, soft }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setCategory(id)}
-                  aria-pressed={category === id}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium',
-                    category === id
-                      ? cn(soft, text, 'ring-1 ring-current')
-                      : 'bg-surface-subtle text-muted-foreground'
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <CategoryChips value={category} onChange={setCategory} />
 
           <ScanButton
             kind="place"
@@ -226,32 +174,18 @@ export function QuickAddDrawer({
             </ul>
           )}
 
+          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+
           <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="quick-link">
-              Dán link Google Maps
-            </label>
-            <div className="relative">
-              <Link2
-                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                id="quick-link"
-                value={link}
-                placeholder="https://maps.app.goo.gl/…"
-                className="pl-9"
-                autoCapitalize="none"
-                autoCorrect="off"
-                onChange={(e) => void readLink(e.target.value)}
-              />
-              {resolving && (
-                <Loader2
-                  className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              )}
-            </div>
-            {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+            <MapsSmartInput
+              value={link}
+              onChange={(raw) => {
+                setLink(raw);
+                setPlaceId(null);
+              }}
+              onPlaceNameParsed={(name) => setTitle(name)}
+              onCoordinatesParsed={(parsed) => setCoords(parsed)}
+            />
             {coords && (
               <p className="tabular flex items-center gap-1 text-xs text-success">
                 <MapPin className="h-3 w-3" aria-hidden="true" />
@@ -278,6 +212,9 @@ export function QuickAddDrawer({
           <div className="space-y-1.5">
             <label className="text-sm font-medium" htmlFor="quick-search">
               Hoặc chọn quán đã lưu
+              {!allDestinations && destinationName && !noneInDestination && (
+                <span className="font-normal text-muted-foreground"> ở {destinationName}</span>
+              )}
             </label>
             <div className="relative">
               <Search
@@ -292,6 +229,11 @@ export function QuickAddDrawer({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
+            {noneInDestination && (
+              <p className="text-xs text-muted-foreground">
+                Chưa có quán nào đã lưu ở {destinationName ?? 'điểm đến này'} — đang hiện tất cả.
+              </p>
+            )}
             {matches.length > 0 && (
               <ul className="space-y-1">
                 {matches.map((p) => (
@@ -317,6 +259,20 @@ export function QuickAddDrawer({
                   </li>
                 ))}
               </ul>
+            )}
+            {matches.length === 0 && needle !== '' && (
+              <p className="text-xs text-muted-foreground">Không tìm thấy quán nào khớp.</p>
+            )}
+            {destinationId !== null && !noneInDestination && (
+              <button
+                type="button"
+                onClick={() => setAllDestinations((v) => !v)}
+                className="text-xs text-primary underline underline-offset-2"
+              >
+                {allDestinations
+                  ? `Chỉ hiện quán ở ${destinationName ?? 'điểm đến này'}`
+                  : 'Tìm ở tất cả điểm đến'}
+              </button>
             )}
           </div>
 

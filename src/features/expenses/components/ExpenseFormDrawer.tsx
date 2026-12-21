@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import { CategoryChips } from '@/components/CategoryChips';
 import { Input } from '@/components/ui/input';
 import {
   Drawer,
@@ -10,12 +11,11 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
-import { TRAVEL_CATEGORIES, type TravelCategoryId } from '@/lib/travelCategories';
+import { type TravelCategoryId } from '@/lib/travelCategories';
 import { ScanButton } from '@/features/ai/components/ScanButton';
 import { toReceiptDraft } from '@/features/ai/services/aiFields';
 import { uploadImage } from '@/services/imageUpload';
 import { formatAmount, formatVnd, parseAmount, todayIso } from '@/lib/format';
-import { cn } from '@/lib/utils';
 import type { TripExpense, TripMember } from '@/types';
 import { splitEvenly } from '../utils/splitCalculator';
 import type { ExpenseInput } from '../services/expensesService';
@@ -255,26 +255,7 @@ export function ExpenseFormDrawer({
             />
           </div>
 
-          <fieldset className="space-y-1.5">
-            <legend className="text-sm font-medium">Nhóm</legend>
-            <div className="flex flex-wrap gap-1.5">
-              {TRAVEL_CATEGORIES.map(({ id, label, icon: Icon, text, soft }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setCategory(id)}
-                  aria-pressed={category === id}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium',
-                    category === id ? cn(soft, text, 'ring-1 ring-current') : 'bg-surface-subtle text-muted-foreground'
-                  )}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <CategoryChips value={category} onChange={setCategory} />
 
           <div className="space-y-1.5">
             <label className="text-sm font-medium" htmlFor="expense-date">
