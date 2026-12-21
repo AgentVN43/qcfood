@@ -26,11 +26,13 @@ import { PhotoImportDrawer } from '@/features/memories/components/PhotoImportDra
 import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
 import * as memories from '@/features/memories/services/memoriesService';
 import * as share from '@/features/memories/services/shareService';
+import * as reviews from '@/services/reviewsService';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
 import type { TravelCategoryId } from '@/lib/travelCategories';
 import type {
   FoodNote,
+  RatingSummary,
   LocationAlbum,
   TimeSlot,
   Trip,
@@ -64,6 +66,8 @@ export function TripHubPage() {
   const [expenses, setExpenses] = useState<TripExpense[]>([]);
   const [settlements, setSettlements] = useState<settlementsService.Settlement[]>([]);
   const [allPlaces, setAllPlaces] = useState<FoodNote[]>([]);
+  const [ratings, setRatings] = useState<Record<string, RatingSummary>>({});
+  const [tagNames, setTagNames] = useState<Record<string, string>>({});
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [tripItems, setTripItems] = useState<TripPlaceItem[]>([]);
   const [tripMemories, setTripMemories] = useState<memories.TripMemory[]>([]);
@@ -97,7 +101,7 @@ export function TripHubPage() {
     }
 
     try {
-      const [found, roster, tripExpenses, paid, items, photos, visible, dests, ctx] =
+      const [found, roster, tripExpenses, paid, items, photos, visible, dests, dishTags, ctx] =
         await Promise.all([
         trips.getTrip(id),
         tripMembers.getTripMembers(id),
@@ -107,6 +111,7 @@ export function TripHubPage() {
         memories.getTripMemories(id),
         places.getVisiblePlaces(),
         places.getLocationAlbums(),
+        places.getTags(),
         getAuthContext(),
       ]);
       setTrip(found);
@@ -117,6 +122,13 @@ export function TripHubPage() {
       setTripMemories(photos);
       setAllPlaces(visible);
       setDestinations(dests);
+      setTagNames(Object.fromEntries(dishTags.map((t) => [t.id, t.name])));
+      // Ratings need the place ids, so this one query waits for the rest. The
+      // picker renders without it and fills the scores in when it lands.
+      void reviews
+        .getRatingSummaries(visible.map((p) => p.id))
+        .then(setRatings)
+        .catch(() => setRatings({}));
       setMyUserId(ctx?.userId ?? null);
       setNotesDraft(found?.notes ?? '');
       setOfflineSince(null);
@@ -480,6 +492,8 @@ export function TripHubPage() {
         onOpenChange={setQuickAdd}
         tripId={trip.id}
         savedPlaces={allPlaces}
+        ratings={ratings}
+        tagNames={tagNames}
         destinationId={trip.destinationId}
         slots={slots}
         {...(destinationName ? { destinationName } : {})}

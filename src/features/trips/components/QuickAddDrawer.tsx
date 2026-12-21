@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Search } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
 import { CategoryChips } from '@/components/CategoryChips';
-import { suggestSlot, type DaySlot } from '@/lib/dayRhythms';
+import { slotForMeal, suggestSlot, type DaySlot } from '@/lib/dayRhythms';
 import {
   Drawer,
   DrawerContent,
@@ -14,8 +14,9 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { type TravelCategoryId } from '@/lib/travelCategories';
-import { cn } from '@/lib/utils';
 import { extractFirstUrl } from '@/services/mapsParser';
+import { SavedPlacePicker } from './SavedPlacePicker';
+import type { Rating } from '../utils/placePicker';
 import { ScanButton } from '@/features/ai/components/ScanButton';
 import { toPlaceDraft } from '@/features/ai/services/aiFields';
 import { mealTimeLabel } from '@/types';
@@ -34,6 +35,10 @@ export interface QuickAddDrawerProps {
   destinationName?: string;
   /** The trip's day slots, so a place's meal times can suggest one. */
   slots: readonly DaySlot[];
+  /** Community revisit scores, used to order the saved-place list. */
+  ratings?: Readonly<Record<string, Rating>>;
+  /** Dish names by tag id. */
+  tagNames?: Readonly<Record<string, string>>;
   /** Place ids already in this trip, so nothing is offered twice. */
   usedPlaceIds: readonly string[];
   onAdd: (input: NewTripPlace) => Promise<void>;
@@ -54,6 +59,8 @@ export function QuickAddDrawer({
   destinationId = null,
   destinationName,
   slots,
+  ratings = {},
+  tagNames,
   usedPlaceIds,
   onAdd,
 }: QuickAddDrawerProps) {
@@ -65,10 +72,8 @@ export function QuickAddDrawer({
   const [placeId, setPlaceId] = useState<string | null>(null);
   /** Suggested from the chosen place's meal times; the user can clear it. */
   const [timeSlot, setTimeSlot] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
   const [hint, setHint] = useState('');
   /** Saved places are shown for this trip's destination unless asked otherwise. */
-  const [allDestinations, setAllDestinations] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   /** What the AI read, kept so the user can see what was filled for them. */
@@ -85,31 +90,40 @@ export function QuickAddDrawer({
     setCoords(null);
     setPlaceId(null);
     setTimeSlot(null);
-    setQuery('');
-    setAllDestinations(false);
     setHint('');
     setError('');
     setScanned(null);
   }, [open, defaultCategory]);
 
   /**
-   * Saved places on offer. Adding to a trip means adding somewhere you are
-   * going, so the trip's own destination comes first and the rest is behind a
-   * toggle — a stopover on the way is a real case, just not the common one.
+   * One tap on a saved place writes it straight to the inbox. The form below is
+   * for a place that is not saved yet; making someone fill it in for a place the
+   * app already knows was the long way round.
    */
-  const inDestination =
-    destinationId === null
-      ? savedPlaces
-      : savedPlaces.filter((p) => p.locationAlbumId === destinationId);
-  const pool = allDestinations || inDestination.length === 0 ? savedPlaces : inDestination;
-  const needle = query.trim().toLowerCase();
-  const matches = pool
-    .filter(
-      (p) => !usedPlaceIds.includes(p.id) && (!needle || p.placeName.toLowerCase().includes(needle))
-    )
-    .slice(0, 6);
-  /** Nothing saved here yet is worth saying plainly, rather than an empty list. */
-  const noneInDestination = destinationId !== null && inDestination.length === 0;
+  const pickSaved = async (p: FoodNote, mealId: string | null) => {
+    setError('');
+    setSaving(true);
+    try {
+      await onAdd({
+        tripId,
+        placeId: p.id,
+        travelCategory: category,
+        title: p.placeName,
+        lat: p.lat ?? null,
+        lng: p.lng ?? null,
+        sourceUrl: p.mapsUrl,
+        note: '',
+        // The group it was tapped in is the clearest statement of intent; fall
+        // back to whatever the place's own meal times suggest.
+        timeSlot: (mealId ? slotForMeal(mealId, slots) : null) ?? suggestSlot(p.mealTimes, slots),
+      });
+      onOpenChange(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không thêm được.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const submit = async () => {
     setError('');
@@ -218,78 +232,22 @@ export function QuickAddDrawer({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="quick-search">
+            <span className="text-sm font-medium">
               Hoặc chọn quán đã lưu
-              {!allDestinations && destinationName && !noneInDestination && (
-                <span className="font-normal text-muted-foreground"> ở {destinationName}</span>
-              )}
-            </label>
-            <div className="relative">
-              <Search
-                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <Input
-                id="quick-search"
-                value={query}
-                placeholder="Tìm trong quán đã lưu"
-                className="pl-9"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
-            {noneInDestination && (
-              <p className="text-xs text-muted-foreground">
-                Chưa có quán nào đã lưu ở {destinationName ?? 'điểm đến này'} — đang hiện tất cả.
-              </p>
-            )}
-            {matches.length > 0 && (
-              <ul className="space-y-1">
-                {matches.map((p) => (
-                  <li key={p.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPlaceId(p.id);
-                        setTitle(p.placeName);
-                        setQuery(p.placeName);
-                        if (p.lat != null && p.lng != null) setCoords({ lat: p.lat, lng: p.lng });
-                        // The place already says which meals it suits — do not
-                        // make the user tell the trip the same thing again.
-                        setTimeSlot(suggestSlot(p.mealTimes, slots));
-                      }}
-                      aria-pressed={placeId === p.id}
-                      className={cn(
-                        'w-full rounded-xl border px-3 py-2 text-left text-sm',
-                        placeId === p.id
-                          ? 'border-primary bg-primary-soft'
-                          : 'border-border/70 bg-surface'
-                      )}
-                    >
-                      {p.placeName}
-                      {p.mealTimes.length > 0 && (
-                        <span className="block text-xs text-muted-foreground">
-                          hợp {p.mealTimes.map(mealTimeLabel).join(', ')}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {matches.length === 0 && needle !== '' && (
-              <p className="text-xs text-muted-foreground">Không tìm thấy quán nào khớp.</p>
-            )}
-            {destinationId !== null && !noneInDestination && (
-              <button
-                type="button"
-                onClick={() => setAllDestinations((v) => !v)}
-                className="text-xs text-primary underline underline-offset-2"
-              >
-                {allDestinations
-                  ? `Chỉ hiện quán ở ${destinationName ?? 'điểm đến này'}`
-                  : 'Tìm ở tất cả điểm đến'}
-              </button>
-            )}
+              <span className="font-normal text-muted-foreground">
+                {' '}— chạm một cái là thêm luôn
+              </span>
+            </span>
+            <SavedPlacePicker
+              places={savedPlaces}
+              ratings={ratings}
+              tagNames={tagNames}
+              usedPlaceIds={usedPlaceIds}
+              destinationId={destinationId}
+              destinationName={destinationName}
+              disabled={saving}
+              onPick={pickSaved}
+            />
           </div>
 
           <div className="space-y-1.5">
