@@ -24,8 +24,9 @@ interface ItemRow {
   created_at: number;
 }
 
-const SLOTS: readonly TimeSlot[] = ['morning', 'noon', 'afternoon', 'evening'];
 const STATUSES: readonly TripPlaceStatus[] = ['inbox', 'planned', 'rejected'];
+/** Matches the trip_places_slot_len_check constraint in the database. */
+const MAX_SLOT_LEN = 40;
 
 function toItem(row: ItemRow): TripPlaceItem {
   // Only keep votes we understand: the column is jsonb and a future value
@@ -48,7 +49,9 @@ function toItem(row: ItemRow): TripPlaceItem {
     sourceUrl: row.source_url,
     note: row.note ?? '',
     dayNumber: row.day_number,
-    timeSlot: SLOTS.includes(row.time_slot as TimeSlot) ? (row.time_slot as TimeSlot) : null,
+    // Any slot id the trip's own rhythm defines; an id from a rhythm the trip
+    // has since left still reads back, and sorts last rather than vanishing.
+    timeSlot: row.time_slot && row.time_slot.length <= MAX_SLOT_LEN ? row.time_slot : null,
     sortOrder: row.sort_order ?? 0,
     votes,
     addedBy: row.added_by,
@@ -81,6 +84,11 @@ function assertValid(input: NewTripPlace): void {
   }
   if (input.dayNumber != null && (!Number.isInteger(input.dayNumber) || input.dayNumber < 1)) {
     throw new Error('Ngày không hợp lệ.');
+  }
+  // The set of slots belongs to the trip's rhythm, so there is no list to check
+  // against here; the length bound is what the database also enforces.
+  if (input.timeSlot != null && input.timeSlot.length > MAX_SLOT_LEN) {
+    throw new Error('Buổi không hợp lệ.');
   }
   const { lat, lng } = input;
   if ((lat == null) !== (lng == null)) throw new Error('Toạ độ thiếu một nửa.');

@@ -1,4 +1,4 @@
-import { SLOT_LABEL } from '@/lib/timeSlots';
+import { slotLabel } from '@/lib/dayRhythms';
 import type { SharedStop } from '../services/shareService';
 
 /** 'YYYY-MM-DD' + n days → 'dd/MM'. Returns '' for a bad date. */
@@ -51,7 +51,7 @@ export function itineraryToText({
     const label = dayLabel(startDate, day);
     lines.push(`NGÀY ${day}${label ? ` (${label})` : ''}`);
     for (const stop of scheduled.filter((s) => s.dayNumber === day)) {
-      const slot = stop.timeSlot ? `${SLOT_LABEL[stop.timeSlot]}: ` : '';
+      const slot = stop.timeSlot ? `${slotLabel(stop.timeSlot)}: ` : '';
       lines.push(`- ${slot}${stop.name || 'Chưa đặt tên'}`);
       if (stop.note) lines.push(`  (${stop.note})`);
       const link = mapsLink(stop);

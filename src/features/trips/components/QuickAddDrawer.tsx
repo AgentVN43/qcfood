@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
 import { CategoryChips } from '@/components/CategoryChips';
+import { suggestSlot, type DaySlot } from '@/lib/dayRhythms';
 import {
   Drawer,
   DrawerContent,
@@ -31,6 +32,8 @@ export interface QuickAddDrawerProps {
   /** The trip's destination; saved places are narrowed to it by default. */
   destinationId?: string | null;
   destinationName?: string;
+  /** The trip's day slots, so a place's meal times can suggest one. */
+  slots: readonly DaySlot[];
   /** Place ids already in this trip, so nothing is offered twice. */
   usedPlaceIds: readonly string[];
   onAdd: (input: NewTripPlace) => Promise<void>;
@@ -50,6 +53,7 @@ export function QuickAddDrawer({
   savedPlaces,
   destinationId = null,
   destinationName,
+  slots,
   usedPlaceIds,
   onAdd,
 }: QuickAddDrawerProps) {
@@ -59,6 +63,8 @@ export function QuickAddDrawer({
   const [link, setLink] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
+  /** Suggested from the chosen place's meal times; the user can clear it. */
+  const [timeSlot, setTimeSlot] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [hint, setHint] = useState('');
   /** Saved places are shown for this trip's destination unless asked otherwise. */
@@ -78,6 +84,7 @@ export function QuickAddDrawer({
     setLink('');
     setCoords(null);
     setPlaceId(null);
+    setTimeSlot(null);
     setQuery('');
     setAllDestinations(false);
     setHint('');
@@ -121,6 +128,7 @@ export function QuickAddDrawer({
         lng: coords?.lng ?? null,
         sourceUrl: extractFirstUrl(link) ?? (link.trim() || null),
         note,
+        timeSlot,
         status: 'inbox',
       });
       onOpenChange(false);
@@ -245,6 +253,9 @@ export function QuickAddDrawer({
                         setTitle(p.placeName);
                         setQuery(p.placeName);
                         if (p.lat != null && p.lng != null) setCoords({ lat: p.lat, lng: p.lng });
+                        // The place already says which meals it suits — do not
+                        // make the user tell the trip the same thing again.
+                        setTimeSlot(suggestSlot(p.mealTimes, slots));
                       }}
                       aria-pressed={placeId === p.id}
                       className={cn(
@@ -255,6 +266,11 @@ export function QuickAddDrawer({
                       )}
                     >
                       {p.placeName}
+                      {p.mealTimes.length > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          hợp {p.mealTimes.map(mealTimeLabel).join(', ')}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -274,6 +290,26 @@ export function QuickAddDrawer({
                   : 'Tìm ở tất cả điểm đến'}
               </button>
             )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="quick-slot">
+              Buổi trong ngày
+              <span className="font-normal text-muted-foreground"> — để trống cũng được</span>
+            </label>
+            <select
+              id="quick-slot"
+              value={timeSlot ?? ''}
+              onChange={(e) => setTimeSlot(e.target.value || null)}
+              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm"
+            >
+              <option value="">Chưa rõ buổi</option>
+              {slots.map((slot) => (
+                <option key={slot.id} value={slot.id}>
+                  {slot.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-1.5">

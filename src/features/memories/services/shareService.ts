@@ -18,6 +18,8 @@ export interface SharedTrip {
   startDate: string;
   endDate: string;
   mode: string;
+  /** The trip's day slots, so the public page labels its rows the same way. */
+  slots?: string[] | null;
   destinationName: string | null;
   destinationImage: string | null;
   memberNames: string[];

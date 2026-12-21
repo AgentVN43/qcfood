@@ -1,6 +1,7 @@
 import { Check, Clock, ExternalLink, MapPin, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
+import { slotLabel } from '@/lib/dayRhythms';
 import { cn } from '@/lib/utils';
 import type { TripMember, TripPlaceItem, VoteValue } from '@/types';
 
@@ -95,6 +96,9 @@ export function InboxItemCard({
           <h4 className="truncate text-sm font-semibold">{name}</h4>
           <p className="text-xs text-muted-foreground">
             {category.label}
+            {item.timeSlot && (
+              <span className="ml-1 text-primary">· {slotLabel(item.timeSlot)}</span>
+            )}
             {item.lat != null && item.lng != null && (
               <span className="ml-1 inline-flex items-center gap-0.5">
                 <MapPin className="h-3 w-3" aria-hidden="true" /> có toạ độ

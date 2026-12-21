@@ -1,4 +1,4 @@
-import { slotIndex } from '@/lib/timeSlots';
+import { slotIndex, slotsOf, type DaySlot } from '@/lib/dayRhythms';
 import type { Trip, TripPlaceItem } from '@/types';
 
 export type TripPhase = 'ongoing' | 'upcoming' | 'past';
@@ -67,10 +67,21 @@ export function daysUntil(trip: Trip, today: string): number {
   return Math.max(0, Math.round((start - now) / 86_400_000));
 }
 
-/** The stops planned for one day, in the order the day runs. */
-export function stopsOnDay(items: TripPlaceItem[], dayNumber: number | null): TripPlaceItem[] {
+/**
+ * The stops planned for one day, in the order that day runs. `slots` is the
+ * trip's own rhythm; left out, the standard four are assumed.
+ */
+export function stopsOnDay(
+  items: TripPlaceItem[],
+  dayNumber: number | null,
+  slots?: readonly DaySlot[]
+): TripPlaceItem[] {
   if (dayNumber === null) return [];
+  const order = slots ?? slotsOf(null);
   return items
     .filter((item) => item.status === 'planned' && item.dayNumber === dayNumber)
-    .sort((a, b) => slotIndex(a.timeSlot) - slotIndex(b.timeSlot) || a.sortOrder - b.sortOrder);
+    .sort(
+      (a, b) =>
+        slotIndex(a.timeSlot, order) - slotIndex(b.timeSlot, order) || a.sortOrder - b.sortOrder
+    );
 }

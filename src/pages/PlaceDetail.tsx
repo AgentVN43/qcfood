@@ -14,6 +14,7 @@ import * as wishlist from '@/services/wishlistService';
 import * as trips from '@/services/tripsService';
 import * as tripPlaces from '@/features/trips/services/tripPlacesService';
 import { AddToTripDrawer } from '@/features/trips/components/AddToTripDrawer';
+import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import {
@@ -269,12 +270,17 @@ export function PlaceDetailPage() {
   };
 
   const addToTrip = async (tripId: string) => {
+    // The trip's own rhythm decides which slot a meal time maps to, so read it
+    // from the trip we are adding to rather than assuming the standard four.
+    const target = myTrips.find((t) => t.id === tripId);
+    const slot = suggestSlot(note.mealTimes, slotsOf(target?.slots));
     await tripPlaces.addTripPlace({
       tripId,
       placeId: note.id,
       status: 'inbox',
       travelCategory: 'food',
       title: note.placeName,
+      ...(slot ? { timeSlot: slot } : {}),
       ...(note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : {}),
     });
     setTripIdsWithPlace((current) => new Set(current).add(tripId));

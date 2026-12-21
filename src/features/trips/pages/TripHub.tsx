@@ -11,6 +11,7 @@ import * as trips from '@/services/tripsService';
 import * as tripMembers from '../services/tripMembersService';
 import * as tripPlaces from '../services/tripPlacesService';
 import { getAuthContext } from '@/services/supabase';
+import { slotsOf } from '@/lib/dayRhythms';
 import * as expensesService from '@/features/expenses/services/expensesService';
 import * as settlementsService from '@/features/expenses/services/settlementsService';
 import { ExpensesTab } from '@/features/expenses/components/ExpensesTab';
@@ -146,6 +147,8 @@ export function TripHubPage() {
   /** Showing a snapshot: every write would fail, so none is offered. */
   const offline = offlineSince !== null;
   const destinationName = destinations.find((d) => d.id === trip?.destinationId)?.name;
+  /** The trip's rhythm: how its days are divided. */
+  const slots = useMemo(() => slotsOf(trip?.slots), [trip?.slots]);
   const tab = (searchParams.get('tab') as TabValue | null) ?? defaultTab;
 
   /** ISO date of each day of the trip, so the board can label them. */
@@ -385,6 +388,7 @@ export function TripHubPage() {
             setFabCategory(undefined);
             setQuickAdd(true);
           }}
+          slots={slots}
           readOnly={offline}
           onVote={(item, value) => void vote(item, value)}
           onConfirm={(item) => void confirmItem(item)}
@@ -477,6 +481,7 @@ export function TripHubPage() {
         tripId={trip.id}
         savedPlaces={allPlaces}
         destinationId={trip.destinationId}
+        slots={slots}
         {...(destinationName ? { destinationName } : {})}
         usedPlaceIds={tripItems
           .filter((i) => i.status === 'inbox' && i.placeId)

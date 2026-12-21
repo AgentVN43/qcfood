@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { CalendarDays, ChevronRight, MapPin } from 'lucide-react';
 import { travelCategory } from '@/lib/travelCategories';
-import { slotLabel } from '@/lib/timeSlots';
+import { slotLabel, slotsOf } from '@/lib/dayRhythms';
 import { shortDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Trip, TripPlaceItem } from '@/types';
@@ -30,7 +30,7 @@ export function CurrentTripCard({
 }: CurrentTripCardProps) {
   const today = todayIso();
   const day = dayNumberOn(trip, today);
-  const stops = stopsOnDay(items, day);
+  const stops = stopsOnDay(items, day, slotsOf(trip.slots));
   const until = daysUntil(trip, today);
 
   const nameOf = (item: TripPlaceItem): string =>

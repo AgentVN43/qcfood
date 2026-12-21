@@ -8,6 +8,7 @@ import { InboxItemCard } from './InboxItemCard';
 import { ItineraryBoard } from './ItineraryBoard';
 import { ClusterMap, type MapPin } from './ClusterMap';
 import { suggestDays } from '../utils/geoCluster';
+import type { DaySlot } from '@/lib/dayRhythms';
 
 export interface ItineraryTabProps {
   items: TripPlaceItem[];
@@ -15,6 +16,8 @@ export interface ItineraryTabProps {
   dayDates: string[];
   /** The roster, so each card can show who has voted. */
   members: TripMember[];
+  /** The trip's own day slots, in order. */
+  slots: readonly DaySlot[];
   /** Offline: the plan still reads, but nothing can be changed. */
   readOnly?: boolean;
   myUserId: string | null;
@@ -32,6 +35,7 @@ export function ItineraryTab({
   savedPlaces,
   dayDates,
   members,
+  slots,
   readOnly = false,
   myUserId,
   onAdd,
@@ -174,6 +178,7 @@ export function ItineraryTab({
             items={planned}
             placeName={(placeId) => placeNames.get(placeId)}
             dayDates={dayDates}
+            slots={slots}
             onMove={onMove}
             onUnschedule={(item) => onMove(item, null, null)}
             readOnly={readOnly}

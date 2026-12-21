@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { useToast } from '@/components/Toast';
 import { cn } from '@/lib/utils';
+import { DAY_RHYTHMS } from '@/lib/dayRhythms';
 import { formatAmount, parseAmount } from '@/lib/format';
 import * as places from '@/services/placesService';
 import * as trips from '@/services/tripsService';
@@ -29,6 +30,8 @@ export function TripEditorPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [mode, setMode] = useState<TripMode>('planned');
+  /** The trip's stored slot ids; '' means it still uses the standard four. */
+  const [slotKey, setSlotKey] = useState<string>('');
   const [budget, setBudget] = useState('');
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [members, setMembers] = useState<TripMember[]>([]);
@@ -53,6 +56,7 @@ export function TripEditorPage() {
       setStartDate(trip.startDate);
       setEndDate(trip.endDate);
       setMode(trip.mode);
+      setSlotKey(trip.slots.join(','));
       setBudget(trip.budget ? formatAmount(trip.budget) : '');
       // Only the owner may delete the trip or remove people; RLS enforces it too.
       setIsOwner(roster.some((m) => m.role === 'owner' && m.userId === trip.ownerId));
@@ -74,6 +78,7 @@ export function TripEditorPage() {
         startDate,
         endDate,
         mode,
+        slots: slotKey ? slotKey.split(',') : [],
         budget: budget ? parseAmount(budget) : null,
       });
       toast('Đã cập nhật chuyến.', 'success');
@@ -207,6 +212,40 @@ export function TripEditorPage() {
               ))}
             </div>
           </fieldset>
+
+          {mode === 'planned' && (
+            <fieldset className="space-y-1">
+              <legend className="text-sm font-medium">Một ngày chia làm mấy buổi?</legend>
+              <p className="text-xs text-muted-foreground">
+                Đổi nhịp không xoá điểm đã xếp; điểm thuộc buổi cũ sẽ nằm cuối ngày cho tới khi
+                bạn xếp lại.
+              </p>
+              <div className="grid gap-2 pt-1">
+                {DAY_RHYTHMS.map((r) => {
+                  const key = r.slots.map((slot) => slot.id).join(',');
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setSlotKey(key)}
+                      aria-pressed={slotKey === key}
+                      className={cn(
+                        'rounded-xl border px-3 py-2 text-left',
+                        slotKey === key
+                          ? 'border-primary bg-primary-soft'
+                          : 'border-border bg-surface'
+                      )}
+                    >
+                      <span className="block text-sm font-medium">{r.label}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {r.slots.map((slot) => slot.label).join(' · ')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
 
           <div className="space-y-1">
             <label htmlFor="trip-budget" className="text-sm font-medium">

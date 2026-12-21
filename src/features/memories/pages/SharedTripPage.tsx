@@ -4,7 +4,7 @@ import { CalendarDays, Check, Copy, ExternalLink, MapPin, Users } from 'lucide-r
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { travelCategory } from '@/lib/travelCategories';
-import { slotLabel } from '@/lib/timeSlots';
+import { slotLabel } from '@/lib/dayRhythms';
 import { longDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { getMyProfile } from '@/services/profileService';

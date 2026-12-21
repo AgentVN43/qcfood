@@ -11,7 +11,7 @@ import type { Trip, TripMode } from '@/types';
  */
 
 const COLUMNS =
-  'id,user_id,name,destination_id,start_date,end_date,mode,budget,notes,share_code,is_shared,created_at,updated_at';
+  'id,user_id,name,destination_id,start_date,end_date,mode,slots,budget,notes,share_code,is_shared,created_at,updated_at';
 
 interface TripRow {
   id: string;
@@ -21,6 +21,7 @@ interface TripRow {
   start_date: string;
   end_date: string;
   mode: string;
+  slots: string[] | null;
   budget: number | null;
   notes: string | null;
   share_code: string | null;
@@ -35,6 +36,8 @@ export interface TripInput {
   startDate: string;
   endDate: string;
   mode: TripMode;
+  /** The trip's day slots, in order. Omit to keep the app's standard four. */
+  slots?: string[];
   budget: number | null;
   notes?: string;
 }
@@ -48,6 +51,7 @@ function toTrip(row: TripRow, placeIds: string[]): Trip {
     endDate: row.end_date,
     placeIds,
     mode: row.mode === 'free' ? 'free' : 'planned',
+    slots: Array.isArray(row.slots) ? row.slots : [],
     budget: row.budget ?? null,
     notes: row.notes ?? '',
     shareCode: row.share_code,
@@ -125,6 +129,7 @@ export async function createTrip(input: TripInput, ownerName: string): Promise<s
       start_date: input.startDate,
       end_date: input.endDate,
       mode: input.mode,
+      slots: input.slots ?? [],
       budget: input.budget,
       notes: input.notes ?? '',
       created_at: now,
@@ -160,6 +165,7 @@ export async function updateTrip(tripId: string, input: TripInput): Promise<void
       start_date: input.startDate,
       end_date: input.endDate,
       mode: input.mode,
+      ...(input.slots === undefined ? {} : { slots: input.slots }),
       budget: input.budget,
       ...(input.notes === undefined ? {} : { notes: input.notes }),
       updated_at: Date.now(),

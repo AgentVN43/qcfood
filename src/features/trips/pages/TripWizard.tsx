@@ -13,6 +13,7 @@ import * as trips from '@/services/tripsService';
 import * as members from '../services/tripMembersService';
 import { getMyProfile } from '@/services/profileService';
 import { MemberPicker, type DraftMember } from '../components/MemberPicker';
+import { DAY_RHYTHMS, DEFAULT_RHYTHM_ID, rhythmById } from '@/lib/dayRhythms';
 import type { LocationAlbum, TripMode } from '@/types';
 
 type Step = 1 | 2 | 3;
@@ -35,6 +36,7 @@ export function TripWizardPage() {
   const [name, setName] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [mode, setMode] = useState<TripMode>('planned');
+  const [rhythmId, setRhythmId] = useState<string>(DEFAULT_RHYTHM_ID);
   const [budget, setBudget] = useState('');
   const [invited, setInvited] = useState<DraftMember[]>([]);
   const [ownerName, setOwnerName] = useState('Tôi');
@@ -74,6 +76,9 @@ export function TripWizardPage() {
           startDate: range.start,
           endDate: range.end,
           mode,
+          // The resolved slot ids, not the rhythm's id: editing a rhythm later
+          // must never re-label a plan that already exists.
+          slots: rhythmById(rhythmId).slots.map((slot) => slot.id),
           budget: budget ? parseAmount(budget) : null,
         },
         ownerName
@@ -230,6 +235,42 @@ export function TripWizardPage() {
             </div>
           </section>
 
+          {mode === 'planned' && (
+            <section className="space-y-2">
+              <h2 className="text-base font-semibold tracking-tight">Một ngày chia làm mấy buổi?</h2>
+              <p className="text-xs text-muted-foreground">
+                Quyết định các ô trống trong lịch trình. Đổi được sau.
+              </p>
+              <div className="grid gap-2">
+                {DAY_RHYTHMS.map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setRhythmId(r.id)}
+                    aria-pressed={rhythmId === r.id}
+                    className={cn(
+                      'rounded-2xl border p-3.5 text-left',
+                      rhythmId === r.id ? 'border-primary bg-primary-soft' : 'border-border/70 bg-surface'
+                    )}
+                  >
+                    <span className="block text-sm font-semibold">{r.label}</span>
+                    <span className="block text-xs text-muted-foreground">{r.hint}</span>
+                    <span className="mt-1.5 flex flex-wrap gap-1">
+                      {r.slots.map((slot) => (
+                        <span
+                          key={slot.id}
+                          className="rounded-full bg-surface-subtle px-2 py-0.5 text-[11px] text-muted-foreground"
+                        >
+                          {slot.label}
+                        </span>
+                      ))}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="space-y-2">
             <label className="text-base font-semibold tracking-tight" htmlFor="budget">
               Ngân sách dự kiến
@@ -299,6 +340,7 @@ export function TripWizardPage() {
               <p className="text-sm text-muted-foreground">
                 {mode === 'planned' ? 'Tour có plan' : 'Đi tự do'} ·{' '}
                 {invited.length + 1} người
+                {mode === 'planned' && ` · nhịp ${rhythmById(rhythmId).label}`}
               </p>
               <ul className="flex flex-wrap gap-1.5 pt-1">
                 {[ownerName, ...invited.map((m) => m.displayName)].map((label, i) => (

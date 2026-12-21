@@ -15,6 +15,7 @@ function trip(partial: Partial<Trip> & Pick<Trip, 'id' | 'startDate' | 'endDate'
     destinationId: 'dalat',
     placeIds: [],
     mode: 'planned',
+    slots: [],
     budget: null,
     notes: '',
     shareCode: null,

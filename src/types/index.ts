@@ -102,6 +102,8 @@ export interface Trip {
    * two reading orders — not two kinds of trip.
    */
   mode: TripMode;
+  /** The trip's day slots, in order. Empty = the app's standard four. */
+  slots: string[];
   /** Planned budget in VND. null = no budget set (no warnings shown). */
   budget: number | null;
   /** Shared free-text notes / checklist for the trip. */
@@ -221,7 +223,12 @@ export interface Tombstone {
 export type TripPlaceStatus = 'inbox' | 'planned' | 'rejected';
 
 /** Coarse part of the day an item is scheduled for. */
-export type TimeSlot = 'morning' | 'noon' | 'afternoon' | 'evening';
+/**
+ * A slot id within a trip's day. Open on purpose: the set of slots belongs to
+ * the trip's rhythm (see `lib/dayRhythms.ts`), not to a global union — a food
+ * tour's day has six eating slots. Labels resolve through `slotLabel()`.
+ */
+export type TimeSlot = string;
 
 export type VoteValue = 'yes' | 'no';
 

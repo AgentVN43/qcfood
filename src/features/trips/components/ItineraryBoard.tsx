@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
 import { shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { SLOT_LABEL, SLOT_ORDER, slotIndex } from '@/lib/timeSlots';
+import { emptySlots, slotIndex, type DaySlot } from '@/lib/dayRhythms';
 import type { TimeSlot, TripPlaceItem } from '@/types';
 import { dayRouteUrl, directionsUrl, routeLengthKm } from '../utils/directions';
 import { distanceKm } from '../utils/geoCluster';
@@ -16,6 +16,8 @@ export interface ItineraryBoardProps {
   placeName: (placeId: string) => string | undefined;
   /** ISO date of each day, index 0 = day 1. */
   dayDates: string[];
+  /** The trip's own day slots, in order. */
+  slots: readonly DaySlot[];
   onMove: (item: TripPlaceItem, dayNumber: number | null, slot: TimeSlot | null) => void;
   onUnschedule: (item: TripPlaceItem) => void;
   /** Offline: the plan reads, but the day and slot cannot be changed. */
@@ -31,6 +33,7 @@ export function ItineraryBoard({
   items,
   placeName,
   dayDates,
+  slots,
   onMove,
   onUnschedule,
   readOnly = false,
@@ -44,8 +47,8 @@ export function ItineraryBoard({
         const dayNumber = index + 1;
         const ofDay = items.filter((i) => i.dayNumber === dayNumber);
         const ordered = [...ofDay].sort((a, b) => {
-          const sa = slotIndex(a.timeSlot);
-          const sb = slotIndex(b.timeSlot);
+          const sa = slotIndex(a.timeSlot, slots);
+          const sb = slotIndex(b.timeSlot, slots);
           return sa - sb || a.sortOrder - b.sortOrder || a.createdAt - b.createdAt;
         });
         const stops = ordered.map((i) =>
@@ -57,10 +60,11 @@ export function ItineraryBoard({
           date: dayDates[index],
           ordered,
           route,
+          free: emptySlots(ordered, slots),
           km: routeLengthKm(stops, distanceKm),
         };
       }),
-    [items, dayCount, dayDates]
+    [items, dayCount, dayDates, slots]
   );
 
   const nameOf = (item: TripPlaceItem) =>
@@ -113,9 +117,9 @@ export function ItineraryBoard({
           className="h-9 shrink-0 rounded-lg border border-border bg-surface px-2 text-xs"
         >
           <option value="">Chưa rõ buổi</option>
-          {SLOT_ORDER.map((slot) => (
-            <option key={slot} value={slot}>
-              {SLOT_LABEL[slot]}
+          {slots.map((slot) => (
+            <option key={slot.id} value={slot.id}>
+              {slot.label}
             </option>
           ))}
         </select>
@@ -155,7 +159,7 @@ export function ItineraryBoard({
         </section>
       )}
 
-      {days.map(({ dayNumber, date, ordered, route, km }) => (
+      {days.map(({ dayNumber, date, ordered, route, free, km }) => (
         <section key={dayNumber} className="rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card">
           <div className="flex items-center justify-between gap-2">
             <h4 className="text-sm font-semibold tracking-tight">
@@ -174,6 +178,11 @@ export function ItineraryBoard({
           ) : (
             <>
               <ul className="divide-y divide-border/60">{ordered.map(row)}</ul>
+              {free.length > 0 && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Còn trống: {free.map((slot) => slot.label).join(' · ')}
+                </p>
+              )}
               <div className="mt-2 flex items-center gap-2">
                 {route.url && (
                   // A link, not a Button: our button has no asChild (no Radix Slot),
