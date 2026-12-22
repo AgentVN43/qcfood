@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
+import { Check, Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { cn } from '@/lib/utils';
@@ -8,6 +8,7 @@ import { InboxItemCard } from './InboxItemCard';
 import { ItineraryBoard } from './ItineraryBoard';
 import { ClusterMap, type MapPin } from './ClusterMap';
 import { suggestDays } from '../utils/geoCluster';
+import { tallyMemberVotes, voteOutcome } from '../utils/voteOutcome';
 import type { DaySlot } from '@/lib/dayRhythms';
 
 export interface ItineraryTabProps {
@@ -21,9 +22,15 @@ export interface ItineraryTabProps {
   /** Offline: the plan still reads, but nothing can be changed. */
   readOnly?: boolean;
   myUserId: string | null;
+  /** Only the trip's owner breaks a tie; see `voteOutcome`. */
+  isOwner: boolean;
   onAdd: () => void;
   onVote: (item: TripPlaceItem, vote: VoteValue | null) => void;
   onConfirm: (item: TripPlaceItem) => void;
+  /** Promotes everything the group has already agreed on, in one go. */
+  onConfirmAgreed: (items: TripPlaceItem[]) => void;
+  /** Sends an agreed item back to the inbox, votes intact, so a plan can be redone. */
+  onReturnToInbox: (item: TripPlaceItem) => void;
   onRemove: (item: TripPlaceItem) => void;
   onMove: (item: TripPlaceItem, dayNumber: number | null, slot: TimeSlot | null) => void;
   onAutoRoute: (assignments: { itemId: string; dayNumber: number }[]) => void;
@@ -38,9 +45,12 @@ export function ItineraryTab({
   slots,
   readOnly = false,
   myUserId,
+  isOwner,
   onAdd,
   onVote,
   onConfirm,
+  onConfirmAgreed,
+  onReturnToInbox,
   onRemove,
   onMove,
   onAutoRoute,
@@ -58,6 +68,15 @@ export function ItineraryTab({
   const nameOf = (item: TripPlaceItem) => placeOf(item)?.placeName || item.title || 'Địa điểm';
 
   const inbox = items.filter((i) => i.status === 'inbox');
+  /** The one button promotes exactly these: a real majority, nothing borderline. */
+  const agreed = useMemo(
+    () =>
+      inbox.filter((item) => {
+        const { yes, no, eligible } = tallyMemberVotes(members, item.votes);
+        return voteOutcome(yes, no, eligible) === 'agreed';
+      }),
+    [inbox, members]
+  );
   const planned = items.filter((i) => i.status === 'planned');
 
   const coords = useMemo(
@@ -124,8 +143,21 @@ export function ItineraryTab({
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Ai cũng thêm và bỏ phiếu được. Chốt khi đã đủ người đồng ý.
+            Ai cũng thêm và bỏ phiếu được. Quá bán số người bỏ phiếu là chốt được; hoà phiếu thì
+            chủ chuyến quyết.
           </p>
+
+          {agreed.length > 0 && (
+            <Button
+              variant="accent"
+              className="w-full"
+              disabled={readOnly}
+              onClick={() => onConfirmAgreed(agreed)}
+            >
+              <Check className="h-4 w-4" />
+              Chốt {agreed.length} điểm cả nhóm đã đồng ý
+            </Button>
+          )}
           <div className="space-y-2">
             {inbox.map((item) => (
               <InboxItemCard
@@ -134,7 +166,7 @@ export function ItineraryTab({
                 {...(placeOf(item) ? { place: placeOf(item)! } : {})}
                 myUserId={myUserId}
                 members={members}
-                canConfirm={!readOnly}
+                canBreakTie={isOwner}
                 readOnly={readOnly}
                 onVote={(vote) => onVote(item, vote)}
                 onConfirm={() => onConfirm(item)}
@@ -172,7 +204,7 @@ export function ItineraryTab({
 
         {planned.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-6 text-center text-sm text-muted-foreground">
-            Chưa chốt điểm nào. Bỏ phiếu ở hộp gom rồi bấm “Chốt vào lịch trình”.
+            Chưa chốt điểm nào. Bỏ phiếu ở hộp gom, rồi chốt những điểm cả nhóm đã đồng ý.
           </p>
         ) : (
           <ItineraryBoard
@@ -182,6 +214,7 @@ export function ItineraryTab({
             slots={slots}
             onMove={onMove}
             onUnschedule={(item) => onMove(item, null, null)}
+            onReturnToInbox={onReturnToInbox}
             readOnly={readOnly}
           />
         )}

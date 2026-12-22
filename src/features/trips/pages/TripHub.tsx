@@ -221,6 +221,42 @@ export function TripHubPage() {
     }
   };
 
+  /** One tap for everything the group already agreed on. */
+  const confirmAgreed = async (list: TripPlaceItem[]) => {
+    try {
+      for (const item of list) {
+        await tripPlaces.updateTripPlace(item.id, { status: 'planned' });
+      }
+      await refreshItems();
+      toast(`Đã chốt ${list.length} điểm vào lịch trình.`, 'success');
+    } catch (error) {
+      // Some may already be through; the refetch shows exactly how far it got.
+      await refreshItems();
+      toast(error instanceof Error ? error.message : 'Không chốt được hết.', 'error');
+    }
+  };
+
+  /**
+   * Back to the inbox, day and slot cleared, votes untouched.
+   *
+   * Confirming used to be one-way: a place on the itinerary could only be
+   * deleted, so a plan settled by mistake had to be rebuilt from nothing. The
+   * votes stay so the group does not have to decide all over again.
+   */
+  const returnToInbox = async (item: TripPlaceItem) => {
+    try {
+      await tripPlaces.updateTripPlace(item.id, {
+        status: 'inbox',
+        dayNumber: null,
+        timeSlot: null,
+      });
+      await refreshItems();
+      toast('Đã trả về hộp gom.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không trả về được.', 'error');
+    }
+  };
+
   const removeItem = async (item: TripPlaceItem) => {
     try {
       await tripPlaces.removeTripPlace(item.id);
@@ -416,6 +452,7 @@ export function TripHubPage() {
           dayDates={dayDates}
           members={members}
           myUserId={myUserId}
+          isOwner={myUserId !== null && myUserId === trip.ownerId}
           onAdd={() => {
             setFabCategory(undefined);
             setQuickAdd(true);
@@ -423,6 +460,8 @@ export function TripHubPage() {
           slots={slots}
           readOnly={offline}
           onVote={(item, value) => void vote(item, value)}
+          onConfirmAgreed={(list) => void confirmAgreed(list)}
+          onReturnToInbox={(item) => void returnToInbox(item)}
           onConfirm={(item) => void confirmItem(item)}
           onRemove={(item) => void removeItem(item)}
           onMove={(item, day, slot) => void moveItem(item, day, slot)}

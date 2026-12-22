@@ -4,6 +4,7 @@ import { travelCategory } from '@/lib/travelCategories';
 import { slotLabel } from '@/lib/dayRhythms';
 import { cn } from '@/lib/utils';
 import { PlaceThumb } from '@/components/PlaceThumb';
+import { outcomeLabel, tallyMemberVotes, voteOutcome } from '../utils/voteOutcome';
 import type { FoodNote, TripMember, TripPlaceItem, VoteValue } from '@/types';
 
 export interface InboxItemCardProps {
@@ -15,7 +16,12 @@ export interface InboxItemCardProps {
   myUserId: string | null;
   /** The roster, so the card can say who has voted and who is still missing. */
   members: TripMember[];
-  canConfirm: boolean;
+  /**
+   * Whether this person may break a tie. Only the owner sees the per-item
+   * confirm, and only on a tie: everything with a real majority is promoted by
+   * the one button at the top of the inbox, not card by card.
+   */
+  canBreakTie: boolean;
   /** Offline: votes and removals cannot be written. */
   readOnly?: boolean;
   onVote: (vote: VoteValue | null) => void;
@@ -52,33 +58,23 @@ export function voteRoster(
     });
 }
 
-/** Counts a vote tally without trusting unknown values in the jsonb column. */
-export function tallyVotes(votes: Record<string, VoteValue>): { yes: number; no: number } {
-  let yes = 0;
-  let no = 0;
-  for (const vote of Object.values(votes)) {
-    if (vote === 'yes') yes++;
-    else if (vote === 'no') no++;
-  }
-  return { yes, no };
-}
-
 /** One suggestion in the Shared Inbox: who likes it, and the two ways out. */
 export function InboxItemCard({
   item,
   place,
   myUserId,
   members,
-  canConfirm,
+  canBreakTie,
   readOnly = false,
   onVote,
   onConfirm,
   onRemove,
 }: InboxItemCardProps) {
   const category = travelCategory(item.travelCategory);
-  const { yes, no } = tallyVotes(item.votes);
+  const { yes, no, eligible } = tallyMemberVotes(members, item.votes);
   const myVote = myUserId ? (item.votes[myUserId] ?? null) : null;
   const voters = voteRoster(members, item.votes, myUserId);
+  const outcome = voteOutcome(yes, no, eligible);
   const waiting = voters.filter((v) => v.vote === null);
   const name = place?.placeName || item.title || category.label;
 
@@ -192,10 +188,31 @@ export function InboxItemCard({
         </p>
       )}
 
-      {canConfirm && (
-        <Button variant="accent" size="sm" className="mt-2 w-full" onClick={onConfirm}>
+      <p
+        className={cn(
+          'mt-1.5 text-xs font-medium',
+          outcome === 'agreed'
+            ? 'text-success'
+            : outcome === 'rejected'
+              ? 'text-destructive'
+              : outcome === 'tie'
+                ? 'text-warning'
+                : 'text-muted-foreground'
+        )}
+      >
+        {outcomeLabel(outcome)}
+      </p>
+
+      {canBreakTie && outcome === 'tie' && (
+        <Button
+          variant="accent"
+          size="sm"
+          className="mt-2 w-full"
+          disabled={readOnly}
+          onClick={onConfirm}
+        >
           <Check className="h-4 w-4" />
-          Chốt vào lịch trình
+          Quyết: vẫn đi
         </Button>
       )}
     </article>

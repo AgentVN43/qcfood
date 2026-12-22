@@ -23,6 +23,37 @@ function isValid(p: LatLng | null | undefined): p is LatLng {
 const coord = (p: LatLng) => `${p.lat},${p.lng}`;
 
 /**
+ * The Google Maps page for one place, which is what "mở Google Maps" means:
+ * look at the place. Directions are a different button, and a coordinate
+ * `dir/` link opens turn-by-turn navigation instead of the place.
+ */
+export function placeUrl(point: LatLng): string | null {
+  if (!isValid(point)) return null;
+  const params = new URLSearchParams({ api: '1', query: coord(point) });
+  return `https://www.google.com/maps/search/?${params.toString()}`;
+}
+
+/**
+ * The best link to open a place with.
+ *
+ * The link saved on the place itself wins: it is the one a person pasted from
+ * Google Maps, so it carries the real listing — name, photos, reviews, opening
+ * hours. Coordinates only ever produce a pin on a map, which is why the
+ * itinerary used to open a bare dot instead of the quán.
+ */
+export function openMapsUrl(
+  savedLink: string | null | undefined,
+  pastedLink: string | null | undefined,
+  point: LatLng | null | undefined
+): string | null {
+  const saved = savedLink?.trim();
+  if (saved) return saved;
+  const pasted = pastedLink?.trim();
+  if (pasted) return pasted;
+  return point ? placeUrl(point) : null;
+}
+
+/**
  * Directions to one place. With no origin Google uses the device's location,
  * which is what someone standing on the street wants.
  */

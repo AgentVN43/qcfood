@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayRouteUrl, directionsUrl, MAX_WAYPOINTS, routeLengthKm } from './directions';
+import { dayRouteUrl, directionsUrl, MAX_WAYPOINTS, routeLengthKm, openMapsUrl, placeUrl } from './directions';
 import { distanceKm } from './geoCluster';
 
 const A = { lat: 11.9404, lng: 108.4404 };
@@ -76,5 +76,47 @@ describe('routeLengthKm', () => {
   it('is zero when there is nothing to walk', () => {
     expect(routeLengthKm([A], distanceKm)).toBe(0);
     expect(routeLengthKm([null, undefined], distanceKm)).toBe(0);
+  });
+});
+
+
+describe('placeUrl', () => {
+  it('points at the place, not at navigation', () => {
+    const url = placeUrl({ lat: 11.9434, lng: 108.4378 })!;
+    expect(url).toContain('/maps/search/');
+    expect(url).toContain('query=11.9434%2C108.4378');
+  });
+
+  it('refuses a point that is not a point', () => {
+    expect(placeUrl({ lat: 999, lng: 0 })).toBeNull();
+  });
+});
+
+describe('openMapsUrl', () => {
+  const point = { lat: 11.9434, lng: 108.4378 };
+
+  it('prefers the link saved on the place', () => {
+    // That link carries the real listing; coordinates carry a dot.
+    expect(openMapsUrl('https://maps.app.goo.gl/abc', 'https://other', point)).toBe(
+      'https://maps.app.goo.gl/abc'
+    );
+  });
+
+  it('falls back to the link pasted into the trip', () => {
+    expect(openMapsUrl(null, 'https://maps.app.goo.gl/xyz', point)).toBe(
+      'https://maps.app.goo.gl/xyz'
+    );
+  });
+
+  it('falls back to coordinates when there is no link at all', () => {
+    expect(openMapsUrl(null, null, point)).toContain('/maps/search/');
+  });
+
+  it('treats a blank link as no link', () => {
+    expect(openMapsUrl('   ', null, point)).toContain('/maps/search/');
+  });
+
+  it('has nothing to open with neither a link nor a point', () => {
+    expect(openMapsUrl(null, null, null)).toBeNull();
   });
 });

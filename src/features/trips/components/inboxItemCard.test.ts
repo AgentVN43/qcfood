@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TripMember, VoteValue } from '@/types';
-import { tallyVotes, voteRoster } from './InboxItemCard';
+import { voteRoster } from './InboxItemCard';
 
 function member(partial: Partial<TripMember> & Pick<TripMember, 'id'>): TripMember {
   return {
@@ -41,15 +41,5 @@ describe('voteRoster', () => {
 
   it('marks nobody as me when signed out', () => {
     expect(voteRoster(roster, {}, null).every((v) => !v.isMe)).toBe(true);
-  });
-});
-
-describe('tallyVotes', () => {
-  it('counts each side and ignores anything else', () => {
-    const votes = { a: 'yes', b: 'yes', c: 'no', d: 'maybe' } as unknown as Record<
-      string,
-      VoteValue
-    >;
-    expect(tallyVotes(votes)).toEqual({ yes: 2, no: 1 });
   });
 });
