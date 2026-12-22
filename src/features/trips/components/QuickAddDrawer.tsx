@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
-import { MapPin } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Camera, Link2, LocateFixed, MapPin, Pencil, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
 import { CategoryChips } from '@/components/CategoryChips';
+import { NearbyMatches } from '@/components/NearbyMatches';
+import { useCurrentPosition } from '@/hooks/useCurrentPosition';
+import { findNearby } from '@/lib/nearby';
 import { slotForMeal, suggestSlot, type DaySlot } from '@/lib/dayRhythms';
 import {
   Drawer,
@@ -20,6 +23,7 @@ import type { Rating } from '../utils/placePicker';
 import { ScanButton } from '@/features/ai/components/ScanButton';
 import { toPlaceDraft } from '@/features/ai/services/aiFields';
 import { mealTimeLabel } from '@/types';
+import { cn } from '@/lib/utils';
 import type { FoodNote } from '@/types';
 import type { NewTripPlace } from '../services/tripPlacesService';
 
@@ -44,11 +48,28 @@ export interface QuickAddDrawerProps {
   onAdd: (input: NewTripPlace) => Promise<void>;
 }
 
+/** Where the new place's identity comes from. */
+type Source = 'maps' | 'gps' | 'scan' | 'manual';
+
+type Step = 'saved' | 'identify' | 'details';
+
+const SOURCES: { id: Source; label: string; hint: string; icon: typeof Link2 }[] = [
+  { id: 'maps', label: 'Dán link Google Maps', hint: 'Có sẵn tên và toạ độ', icon: Link2 },
+  { id: 'gps', label: 'Lấy vị trí hiện tại', hint: 'Đang đứng ngay tại quán', icon: LocateFixed },
+  { id: 'scan', label: 'Quét ảnh chụp màn hình', hint: 'Từ bài review, story', icon: Camera },
+  { id: 'manual', label: 'Nhập tay', hint: 'Chỉ cần cái tên', icon: Pencil },
+];
+
 /**
- * Drops something into the trip's Shared Inbox in a few seconds: paste a Google
- * Maps link, pick a place already saved in the app, or just type a name. The
- * link is parsed in the browser; only a short link needs the Worker, and when
- * that is down the name can still be typed by hand.
+ * Drops something into the trip's Shared Inbox, in as few taps as the case allows.
+ *
+ * Laid out as steps rather than one scroll, because the sheet was really two
+ * different jobs stacked on top of each other: picking a place the app already
+ * knows, and describing one it does not. Mixed together, every user scrolled
+ * past the half that was not theirs.
+ *
+ * Step one is the saved-place picker itself, not a menu of what you could do,
+ * so the common case stays exactly one tap: open, tap the place, done.
  */
 export function QuickAddDrawer({
   open,
@@ -64,6 +85,8 @@ export function QuickAddDrawer({
   usedPlaceIds,
   onAdd,
 }: QuickAddDrawerProps) {
+  const [step, setStep] = useState<Step>('saved');
+  const [source, setSource] = useState<Source | null>(null);
   const [category, setCategory] = useState<TravelCategoryId>('food');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
@@ -73,16 +96,20 @@ export function QuickAddDrawer({
   /** Suggested from the chosen place's meal times; the user can clear it. */
   const [timeSlot, setTimeSlot] = useState<string | null>(null);
   const [hint, setHint] = useState('');
-  /** Saved places are shown for this trip's destination unless asked otherwise. */
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  /** Cleared once the user says the nearby places are not the one they mean. */
+  const [dupeDismissed, setDupeDismissed] = useState(false);
   /** What the AI read, kept so the user can see what was filled for them. */
   const [scanned, setScanned] = useState<{ address: string; price: string; meals: string[] } | null>(
     null
   );
+  const position = useCurrentPosition();
 
   useEffect(() => {
     if (!open) return;
+    setStep('saved');
+    setSource(null);
     setCategory(defaultCategory ?? 'food');
     setTitle('');
     setNote('');
@@ -92,13 +119,28 @@ export function QuickAddDrawer({
     setTimeSlot(null);
     setHint('');
     setError('');
+    setDupeDismissed(false);
     setScanned(null);
+    position.reset();
+    // `position` is a stable set of callbacks; re-running on it would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultCategory]);
 
+  // A fix straight from the phone is the one case where we hold coordinates the
+  // user never saw, so it is also the one case worth checking for a duplicate.
+  useEffect(() => {
+    if (position.coords) setCoords(position.coords);
+  }, [position.coords]);
+
+  const nearby = useMemo(
+    () => (coords && !dupeDismissed ? findNearby(savedPlaces, coords) : []),
+    [coords, dupeDismissed, savedPlaces]
+  );
+
   /**
-   * One tap on a saved place writes it straight to the inbox. The form below is
-   * for a place that is not saved yet; making someone fill it in for a place the
-   * app already knows was the long way round.
+   * One tap on a saved place writes it straight to the inbox. The steps after
+   * this are for a place that is not saved yet; making someone fill them in for
+   * a place the app already knows was the long way round.
    */
   const pickSaved = async (p: FoodNote, mealId: string | null) => {
     setError('');
@@ -125,10 +167,16 @@ export function QuickAddDrawer({
     }
   };
 
+  const chooseSource = (next: Source) => {
+    setSource(next);
+    setError('');
+    if (next === 'gps') position.request();
+  };
+
   const submit = async () => {
     setError('');
     if (!placeId && !title.trim()) {
-      setError('Nhập tên địa điểm, dán link hoặc chọn một quán đã lưu.');
+      setError('Nhập tên địa điểm giúp mình nhé.');
       return;
     }
     setSaving(true);
@@ -153,91 +201,32 @@ export function QuickAddDrawer({
     }
   };
 
+  const stepTitle =
+    step === 'saved' ? 'Thêm vào hộp gom' : step === 'identify' ? 'Địa điểm nào?' : 'Thêm chi tiết';
+
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Thêm vào hộp gom</DrawerTitle>
+          <DrawerTitle>{stepTitle}</DrawerTitle>
         </DrawerHeader>
 
+        {step !== 'saved' && (
+          <ol className="flex items-center gap-2 px-4 pb-3" aria-label="Bước 1 trên 2">
+            {['identify', 'details'].map((s, i) => (
+              <li
+                key={s}
+                className={cn(
+                  'h-1 flex-1 rounded-full',
+                  i === 0 || step === 'details' ? 'bg-primary' : 'bg-surface-subtle'
+                )}
+              />
+            ))}
+          </ol>
+        )}
+
         <div className="space-y-4 overflow-y-auto px-4 pb-2">
-          <CategoryChips value={category} onChange={setCategory} />
-
-          <ScanButton
-            kind="place"
-            label="Quét ảnh chụp màn hình"
-            busyLabel="Đang đọc bài review…"
-            onResult={(fields) => {
-              const draft = toPlaceDraft(fields);
-              // Prefill only; the user still edits and confirms before saving.
-              if (draft.placeName) setTitle(draft.placeName);
-              setCategory(draft.travelCategory);
-              setPlaceId(null);
-              const extras = [draft.address, draft.priceRange, draft.note].filter(Boolean);
-              if (extras.length > 0) setNote(extras.join(' · '));
-              setScanned({
-                address: draft.address,
-                price: draft.priceRange,
-                meals: draft.mealTimes.map(mealTimeLabel),
-              });
-              setHint(
-                draft.placeName
-                  ? 'Đã đọc từ ảnh — kiểm lại giúp mình nhé.'
-                  : 'Không thấy tên quán trong ảnh — nhập tay giúp mình nhé.'
-              );
-            }}
-          />
-
-          {scanned && (scanned.address || scanned.price || scanned.meals.length > 0) && (
-            <ul className="space-y-0.5 rounded-xl bg-surface-subtle px-3 py-2 text-xs text-foreground-soft">
-              {scanned.address && <li>Địa chỉ: {scanned.address}</li>}
-              {scanned.price && <li>Tầm giá: {scanned.price}</li>}
-              {scanned.meals.length > 0 && <li>Hợp bữa: {scanned.meals.join(', ')}</li>}
-            </ul>
-          )}
-
-          {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-
-          <div className="space-y-1.5">
-            <MapsSmartInput
-              value={link}
-              onChange={(raw) => {
-                setLink(raw);
-                setPlaceId(null);
-              }}
-              onPlaceNameParsed={(name) => setTitle(name)}
-              onCoordinatesParsed={(parsed) => setCoords(parsed)}
-            />
-            {coords && (
-              <p className="tabular flex items-center gap-1 text-xs text-success">
-                <MapPin className="h-3 w-3" aria-hidden="true" />
-                {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="quick-title">
-              Tên địa điểm
-            </label>
-            <Input
-              id="quick-title"
-              value={title}
-              placeholder="VD: Bánh căn Nhà Chung"
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setPlaceId(null);
-              }}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <span className="text-sm font-medium">
-              Hoặc chọn quán đã lưu
-              <span className="font-normal text-muted-foreground">
-                {' '}— chạm một cái là thêm luôn
-              </span>
-            </span>
+          {step === 'saved' && (
             <SavedPlacePicker
               places={savedPlaces}
               ratings={ratings}
@@ -248,40 +237,174 @@ export function QuickAddDrawer({
               disabled={saving}
               onPick={pickSaved}
             />
-          </div>
+          )}
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="quick-slot">
-              Buổi trong ngày
-              <span className="font-normal text-muted-foreground"> — để trống cũng được</span>
-            </label>
-            <select
-              id="quick-slot"
-              value={timeSlot ?? ''}
-              onChange={(e) => setTimeSlot(e.target.value || null)}
-              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm"
-            >
-              <option value="">Chưa rõ buổi</option>
-              {slots.map((slot) => (
-                <option key={slot.id} value={slot.id}>
-                  {slot.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {step === 'identify' && (
+            <>
+              <div className="grid gap-2">
+                {SOURCES.map(({ id, label, hint: sourceHint, icon: Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={source === id}
+                    onClick={() => chooseSource(id)}
+                    className={cn(
+                      'flex items-center gap-3 rounded-2xl border px-3 py-2.5 text-left',
+                      source === id ? 'border-primary ring-2 ring-primary' : 'border-border'
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{label}</span>
+                      <span className="block text-xs text-muted-foreground">{sourceHint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="quick-note">
-              Ghi chú cho cả nhóm
-            </label>
-            <Textarea
-              id="quick-note"
-              rows={2}
-              value={note}
-              placeholder="VD: mở tới 22h, nên đặt bàn trước"
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
+              {source === 'maps' && (
+                <MapsSmartInput
+                  value={link}
+                  onChange={(raw) => {
+                    setLink(raw);
+                    setPlaceId(null);
+                  }}
+                  onPlaceNameParsed={(name) => setTitle(name)}
+                  onCoordinatesParsed={(parsed) => setCoords(parsed)}
+                />
+              )}
+
+              {source === 'gps' && (
+                <div className="space-y-1.5">
+                  {position.loading && (
+                    <p className="text-sm text-muted-foreground">Đang lấy vị trí…</p>
+                  )}
+                  {position.error && (
+                    <p className="text-sm text-destructive" role="alert">
+                      {position.error}
+                    </p>
+                  )}
+                  {!position.loading && (
+                    <Button variant="outline" size="sm" onClick={() => position.request()}>
+                      <LocateFixed className="h-4 w-4" />
+                      {position.coords ? 'Lấy lại vị trí' : 'Lấy vị trí'}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {source === 'scan' && (
+                <ScanButton
+                  kind="place"
+                  label="Chọn ảnh để quét"
+                  busyLabel="Đang đọc bài review…"
+                  onResult={(fields) => {
+                    const draft = toPlaceDraft(fields);
+                    // Prefill only; the user still edits and confirms before saving.
+                    if (draft.placeName) setTitle(draft.placeName);
+                    setCategory(draft.travelCategory);
+                    setPlaceId(null);
+                    const extras = [draft.address, draft.priceRange, draft.note].filter(Boolean);
+                    if (extras.length > 0) setNote(extras.join(' · '));
+                    setScanned({
+                      address: draft.address,
+                      price: draft.priceRange,
+                      meals: draft.mealTimes.map(mealTimeLabel),
+                    });
+                    setHint(
+                      draft.placeName
+                        ? 'Đã đọc từ ảnh — kiểm lại giúp mình nhé.'
+                        : 'Không thấy tên quán trong ảnh — nhập tay giúp mình nhé.'
+                    );
+                  }}
+                />
+              )}
+
+              {scanned && (scanned.address || scanned.price || scanned.meals.length > 0) && (
+                <ul className="space-y-0.5 rounded-xl bg-surface-subtle px-3 py-2 text-xs text-foreground-soft">
+                  {scanned.address && <li>Địa chỉ: {scanned.address}</li>}
+                  {scanned.price && <li>Tầm giá: {scanned.price}</li>}
+                  {scanned.meals.length > 0 && <li>Hợp bữa: {scanned.meals.join(', ')}</li>}
+                </ul>
+              )}
+
+              {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+
+              <NearbyMatches
+                matches={nearby}
+                accuracy={position.accuracy}
+                disabled={saving}
+                onPick={(p) => void pickSaved(p, null)}
+                onDismiss={() => setDupeDismissed(true)}
+              />
+
+              {coords && (
+                <p className="tabular flex items-center gap-1 text-xs text-success">
+                  <MapPin className="h-3 w-3" aria-hidden="true" />
+                  {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}
+                </p>
+              )}
+
+              {source && (
+                <div className="space-y-1.5">
+                  <label className="text-sm font-medium" htmlFor="quick-title">
+                    Tên địa điểm
+                  </label>
+                  <Input
+                    id="quick-title"
+                    value={title}
+                    placeholder="VD: Bánh căn Nhà Chung"
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      setPlaceId(null);
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {step === 'details' && (
+            <>
+              <div className="space-y-1.5">
+                <span className="text-sm font-medium">Nhóm</span>
+                <CategoryChips value={category} onChange={setCategory} />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium" htmlFor="quick-slot">
+                  Buổi trong ngày
+                  <span className="font-normal text-muted-foreground"> — để trống cũng được</span>
+                </label>
+                <select
+                  id="quick-slot"
+                  value={timeSlot ?? ''}
+                  onChange={(e) => setTimeSlot(e.target.value || null)}
+                  className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm"
+                >
+                  <option value="">Chưa rõ buổi</option>
+                  {slots.map((slot) => (
+                    <option key={slot.id} value={slot.id}>
+                      {slot.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium" htmlFor="quick-note">
+                  Ghi chú cho cả nhóm
+                </label>
+                <Textarea
+                  id="quick-note"
+                  rows={2}
+                  value={note}
+                  placeholder="VD: mở tới 22h, nên đặt bàn trước"
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </div>
+            </>
+          )}
 
           {error && (
             <p className="text-sm text-destructive" role="alert">
@@ -291,12 +414,41 @@ export function QuickAddDrawer({
         </div>
 
         <DrawerFooter>
-          <Button disabled={saving} onClick={() => void submit()}>
-            {saving ? 'Đang thêm…' : 'Thêm vào hộp gom'}
-          </Button>
-          <Button variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
-            Hủy
-          </Button>
+          {step === 'saved' && (
+            <>
+              <Button variant="outline" onClick={() => setStep('identify')}>
+                <Plus className="h-4 w-4" />
+                Thêm địa điểm mới
+              </Button>
+              <Button variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
+                Đóng
+              </Button>
+            </>
+          )}
+
+          {step === 'identify' && (
+            <>
+              <Button disabled={!title.trim()} onClick={() => setStep('details')}>
+                Tiếp tục
+              </Button>
+              <Button variant="ghost" onClick={() => setStep('saved')}>
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại
+              </Button>
+            </>
+          )}
+
+          {step === 'details' && (
+            <>
+              <Button disabled={saving} onClick={() => void submit()}>
+                {saving ? 'Đang thêm…' : 'Thêm vào hộp gom'}
+              </Button>
+              <Button variant="ghost" disabled={saving} onClick={() => setStep('identify')}>
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại
+              </Button>
+            </>
+          )}
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

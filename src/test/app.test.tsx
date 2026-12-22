@@ -17,6 +17,20 @@ vi.mock('@/services/imageUpload', () => ({
 
 const uploadMock = vi.mocked(uploadImage);
 
+/**
+ * Adding a place is a wizard: first say where the place came from, name it, then
+ * continue to the details. "Nhập tay" is the path for a place with no link and
+ * no fix, which is what these tests exercise.
+ */
+async function startManualAdd(
+  user: ReturnType<typeof userEvent.setup>,
+  placeName: string
+): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: /Nhập tay/ }));
+  await user.type(await screen.findByLabelText(/Tên quán/), placeName);
+  await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+}
+
 function uploadedResult(): UploadedImage {
   return {
     fileId: 'file-1',
@@ -52,7 +66,7 @@ describe('add note flows', () => {
     const user = userEvent.setup();
     renderApp('/add');
 
-    await user.type(await screen.findByLabelText(/Tên quán/), 'Phở Thìn');
+    await startManualAdd(user, 'Phở Thìn');
     await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
 
     await screen.findByText('Phở Thìn');
@@ -73,7 +87,7 @@ describe('add note flows', () => {
     const user = userEvent.setup();
     renderApp('/add');
 
-    await user.type(await screen.findByLabelText(/Tên quán/), 'Quán A');
+    await startManualAdd(user, 'Quán A');
     await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
 
@@ -86,7 +100,7 @@ describe('add note flows', () => {
     const user = userEvent.setup();
     renderApp('/add');
 
-    await user.type(await screen.findByLabelText(/Tên quán/), 'Bún Bò Huế');
+    await startManualAdd(user, 'Bún Bò Huế');
     await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: 'Không quay lại (0)' }));
     await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
@@ -106,7 +120,7 @@ describe('add note flows', () => {
     const user = userEvent.setup();
     renderApp('/add');
 
-    await user.type(await screen.findByLabelText(/Tên quán/), 'Cơm Tấm Đêm');
+    await startManualAdd(user, 'Cơm Tấm Đêm');
     await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: 'Có quay lại' }));
     await user.click(screen.getByRole('button', { name: '70' }));

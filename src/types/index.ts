@@ -73,7 +73,7 @@ export interface FoodNote {
   images: NoteImage[];
   /** Meal occasions this place suits (MealTimeId values). Multi-select. */
   mealTimes: string[];
-  /** Selected sub-type tag ids (scoped to the place's category). Multi-select. */
+  /** Dish tag ids («loại món»). A flat axis since migration 18. Multi-select. */
   tags: string[];
   /** Owner of the place (Supabase auth uid). Absent in local-only mode. */
   ownerId?: string;

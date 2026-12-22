@@ -73,4 +73,35 @@ describe('/add page share handling', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', '/add');
     replaceState.mockRestore();
   });
+
+  it('skips the "where did this come from" step, because the share answered it', async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[
+          '/add?url=' +
+            encodeURIComponent('https://www.google.com/maps/place/Ph%E1%BB%9F+10/@21.0,105.8,17z'),
+        ]}
+      >
+        <App />
+      </MemoryRouter>
+    );
+
+    // The link is already in hand; asking how the user got it would be a tap
+    // spent on a question they have just answered.
+    await screen.findByLabelText(/Link Google Maps/);
+    expect(screen.queryByRole('button', { name: /Nhập tay/ })).not.toBeInTheDocument();
+  });
+
+  it('asks how the place was found when opened with no share data', async () => {
+    render(
+      <MemoryRouter initialEntries={['/add']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('button', { name: /Lấy vị trí hiện tại/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dán link Google Maps/ })).toBeInTheDocument();
+    // The name field belongs to the next step, not this one.
+    expect(screen.queryByLabelText(/Tên quán/)).not.toBeInTheDocument();
+  });
 });

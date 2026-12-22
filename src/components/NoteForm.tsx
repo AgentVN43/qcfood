@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Save } from 'lucide-react';
+import { ArrowLeft, Link2, LocateFixed, MapPin, Pencil, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
+import { NearbyMatches } from '@/components/NearbyMatches';
+import { useCurrentPosition } from '@/hooks/useCurrentPosition';
+import { findNearby } from '@/lib/nearby';
 import { RevisitScoreSelector } from '@/components/RevisitScoreSelector';
 import { ImageUploader, MAX_IMAGES } from '@/components/ImageUploader';
 import { useToast } from '@/components/Toast';
@@ -27,6 +30,27 @@ interface NoteFormProps {
   existingNote?: FoodNote;
   prefill?: SharePrefill;
 }
+
+/** Where a new place's identity comes from. */
+type Source = 'maps' | 'gps' | 'manual';
+
+type Step = 'source' | 'identify' | 'details';
+
+const SOURCES: { id: Source; label: string; hint: string; icon: typeof Link2 }[] = [
+  {
+    id: 'maps',
+    label: 'Dán link Google Maps',
+    hint: 'Có sẵn tên và toạ độ — chính xác nhất',
+    icon: Link2,
+  },
+  {
+    id: 'gps',
+    label: 'Lấy vị trí hiện tại',
+    hint: 'Đang đứng ngay tại quán, chưa có link',
+    icon: LocateFixed,
+  },
+  { id: 'manual', label: 'Nhập tay', hint: 'Chỉ nhớ mỗi cái tên', icon: Pencil },
+];
 
 export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const navigate = useNavigate();
@@ -69,6 +93,25 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
 
+  /**
+   * Adding is a wizard; editing is not. Someone who came back to fix one field
+   * should not be walked through three screens to reach it.
+   *
+   * A share from Google Maps arrives with the link already in hand, so that
+   * answers step one and we drop straight into the details.
+   */
+  const [step, setStep] = useState<Step>(() =>
+    mode === 'edit' ? 'identify' : prefill?.mapsUrl ? 'identify' : 'source'
+  );
+  const [source, setSource] = useState<Source | null>(() =>
+    mode === 'edit' || prefill?.mapsUrl ? 'maps' : null
+  );
+  /** Everything the user can see, compared against a fresh fix to catch duplicates. */
+  const [knownPlaces, setKnownPlaces] = useState<FoodNote[]>([]);
+  /** Cleared once the user says the nearby places are not the one they mean. */
+  const [dupeDismissed, setDupeDismissed] = useState(false);
+  const position = useCurrentPosition();
+
   useEffect(() => {
     places.getCategories().then(setCategories);
     places.getTags().then(setAllTags);
@@ -79,6 +122,27 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       if (current) setProvinceQuery(current.name);
     });
   }, [existingNote?.locationAlbumId]);
+
+  // Only the add flow can create a duplicate, so only it pays for the list.
+  useEffect(() => {
+    if (mode !== 'add') return;
+    places.getVisiblePlaces().then(setKnownPlaces).catch(() => setKnownPlaces([]));
+  }, [mode]);
+
+  useEffect(() => {
+    if (position.coords) setCoordinates(position.coords);
+  }, [position.coords]);
+
+  const nearby = useMemo(
+    () => (coordinates && !dupeDismissed ? findNearby(knownPlaces, coordinates) : []),
+    [coordinates, dupeDismissed, knownPlaces]
+  );
+
+  const chooseSource = (next: Source) => {
+    setSource(next);
+    setStep('identify');
+    if (next === 'gps') position.request();
+  };
 
   const handleProvinceInput = (value: string) => {
     setProvinceQuery(value);
@@ -180,14 +244,47 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <MapsSmartInput
-        value={mapsUrl}
-        onChange={setMapsUrl}
-        onPlaceNameParsed={(name) => setPlaceName((current) => (current ? current : name))}
-        onCoordinatesParsed={setCoordinates}
+  const identityFields = (
+    <>
+      {source === 'maps' && (
+        <MapsSmartInput
+          value={mapsUrl}
+          onChange={setMapsUrl}
+          onPlaceNameParsed={(name) => setPlaceName((current) => (current ? current : name))}
+          onCoordinatesParsed={setCoordinates}
+        />
+      )}
+
+      {source === 'gps' && (
+        <div className="space-y-1.5">
+          {position.loading && <p className="text-sm text-muted-foreground">Đang lấy vị trí…</p>}
+          {position.error && (
+            <p className="text-sm text-destructive" role="alert">
+              {position.error}
+            </p>
+          )}
+          {!position.loading && (
+            <Button variant="outline" size="sm" onClick={() => position.request()}>
+              <LocateFixed className="h-4 w-4" />
+              {position.coords ? 'Lấy lại vị trí' : 'Lấy vị trí'}
+            </Button>
+          )}
+        </div>
+      )}
+
+      <NearbyMatches
+        matches={nearby}
+        accuracy={position.accuracy}
+        onPick={(place) => navigate(`/place/${place.id}`)}
+        onDismiss={() => setDupeDismissed(true)}
       />
+
+      {coordinates && (
+        <p className="tabular flex items-center gap-1 text-xs text-success">
+          <MapPin className="h-3 w-3" aria-hidden="true" />
+          {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
+        </p>
+      )}
 
       <div className="space-y-1">
         <label htmlFor="place-name" className="text-sm font-medium">
@@ -239,7 +336,11 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
           </datalist>
         </div>
       </div>
+    </>
+  );
 
+  const detailFields = (
+    <>
       {allTags.length > 0 && (
         <div className="space-y-1">
           <span className="text-sm font-medium">
@@ -356,11 +457,92 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
           />
         </>
       )}
+    </>
+  );
 
-      <Button className="w-full" size="lg" disabled={saving} onClick={handleSave}>
-        <Save className="h-4 w-4" />
-        {saving ? 'Đang lưu…' : mode === 'add' ? 'Lưu quán' : 'Cập nhật'}
-      </Button>
+  const saveButton = (
+    <Button className="w-full" size="lg" disabled={saving} onClick={handleSave}>
+      <Save className="h-4 w-4" />
+      {saving ? 'Đang lưu…' : mode === 'add' ? 'Lưu quán' : 'Cập nhật'}
+    </Button>
+  );
+
+  if (mode === 'edit') {
+    return (
+      <div className="space-y-4">
+        {identityFields}
+        {detailFields}
+        {saveButton}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {step !== 'source' && (
+        <ol className="flex items-center gap-2" aria-label={`Bước ${step === 'identify' ? 1 : 2} trên 2`}>
+          {['identify', 'details'].map((s, i) => (
+            <li
+              key={s}
+              className={cn(
+                'h-1 flex-1 rounded-full',
+                i === 0 || step === 'details' ? 'bg-primary' : 'bg-surface-subtle'
+              )}
+            />
+          ))}
+        </ol>
+      )}
+
+      {step === 'source' && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">Bạn có gì về quán này?</p>
+          <div className="grid gap-2">
+            {SOURCES.map(({ id, label, hint, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => chooseSource(id)}
+                className="flex items-center gap-3 rounded-2xl border border-border px-3 py-3 text-left"
+              >
+                <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step === 'identify' && (
+        <>
+          {identityFields}
+          <Button
+            className="w-full"
+            size="lg"
+            disabled={!placeName.trim()}
+            onClick={() => setStep('details')}
+          >
+            Tiếp tục
+          </Button>
+          <Button variant="ghost" className="w-full" onClick={() => setStep('source')}>
+            <ArrowLeft className="h-4 w-4" />
+            Chọn cách khác
+          </Button>
+        </>
+      )}
+
+      {step === 'details' && (
+        <>
+          {detailFields}
+          {saveButton}
+          <Button variant="ghost" className="w-full" onClick={() => setStep('identify')}>
+            <ArrowLeft className="h-4 w-4" />
+            Quay lại
+          </Button>
+        </>
+      )}
     </div>
   );
 }
