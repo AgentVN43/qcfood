@@ -18,6 +18,8 @@ import {
 } from '@/components/ui/drawer';
 import { type TravelCategoryId } from '@/lib/travelCategories';
 import { extractFirstUrl } from '@/services/mapsParser';
+import * as places from '@/services/placesService';
+import { becomesSavedPlace, draftPlaceFromTrip } from '../utils/placeFromTrip';
 import { SavedPlacePicker } from './SavedPlacePicker';
 import type { Rating } from '../utils/placePicker';
 import { ScanButton } from '@/features/ai/components/ScanButton';
@@ -48,6 +50,8 @@ export interface QuickAddDrawerProps {
   /** Place ids marked "Muốn đi" — the picker puts them first. */
   wishlistIds?: ReadonlySet<string>;
   onAdd: (input: NewTripPlace) => Promise<void>;
+  /** A new place was saved to the notebook; the hub reloads its list. */
+  onPlaceCreated?: (place: FoodNote) => void;
 }
 
 /** Where the new place's identity comes from. */
@@ -87,6 +91,7 @@ export function QuickAddDrawer({
   usedPlaceIds,
   wishlistIds,
   onAdd,
+  onPlaceCreated,
 }: QuickAddDrawerProps) {
   const [step, setStep] = useState<Step>('saved');
   const [source, setSource] = useState<Source | null>(null);
@@ -184,14 +189,35 @@ export function QuickAddDrawer({
     }
     setSaving(true);
     try {
+      const sourceUrl = extractFirstUrl(link) ?? (link.trim() || null);
+      let linkedPlaceId = placeId;
+
+      // A venue typed here becomes a real place in the notebook, not a record
+      // that exists only inside this trip. Before this, a place added from a
+      // trip was invisible everywhere else in the app — the trip layer was
+      // quietly keeping its own shadow copy of something the notebook owns.
+      if (!linkedPlaceId && becomesSavedPlace(category)) {
+        const draft = draftPlaceFromTrip({
+          placeName: title,
+          mapsUrl: sourceUrl,
+          lat: coords?.lat ?? null,
+          lng: coords?.lng ?? null,
+          destinationId,
+          note,
+        });
+        await places.pushNote(draft);
+        linkedPlaceId = draft.id;
+        onPlaceCreated?.(draft);
+      }
+
       await onAdd({
         tripId,
-        placeId,
+        placeId: linkedPlaceId,
         travelCategory: category,
         title: title.trim(),
         lat: coords?.lat ?? null,
         lng: coords?.lng ?? null,
-        sourceUrl: extractFirstUrl(link) ?? (link.trim() || null),
+        sourceUrl,
         note,
         timeSlot,
         status: 'inbox',
@@ -373,6 +399,13 @@ export function QuickAddDrawer({
               <div className="space-y-1.5">
                 <span className="text-sm font-medium">Nhóm</span>
                 <CategoryChips value={category} onChange={setCategory} />
+                {!placeId && (
+                  <p className="text-xs text-muted-foreground">
+                    {becomesSavedPlace(category)
+                      ? 'Sẽ lưu vào sổ tay của bạn, dùng lại được cho chuyến sau.'
+                      : 'Chỉ nằm trong chuyến này — nhóm này không lưu thành quán.'}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">

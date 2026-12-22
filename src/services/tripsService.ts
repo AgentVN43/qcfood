@@ -185,7 +185,15 @@ export async function updateTripNotes(tripId: string, notes: string): Promise<vo
   if (error) throw new Error(error.message);
 }
 
-/** Adds a single wishlist place to a trip (idempotent). */
+/**
+ * Adds a place straight to a trip's itinerary, skipping the shared inbox.
+ *
+ * NO CALLERS as of 2026-12-22, and new code should not add one: every other
+ * door into a trip goes through the inbox so the group votes first, and this
+ * one also stamps `travel_category: 'other'`, which badges a café as "Khác".
+ * Kept only because a trip created before that change may still hold rows it
+ * wrote. Use `tripPlacesService.addTripPlace` instead.
+ */
 export async function addPlaceToTrip(tripId: string, placeId: string): Promise<void> {
   const ctx = await getAuthContext();
   if (!ctx) throw new Error('Cần đăng nhập.');

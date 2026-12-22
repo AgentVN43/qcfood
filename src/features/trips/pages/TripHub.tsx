@@ -515,6 +515,7 @@ export function TripHubPage() {
         ratings={ratings}
         tagNames={tagNames}
         wishlistIds={wishlistIds}
+        onPlaceCreated={(place) => setAllPlaces((current) => [place, ...current])}
         destinationId={trip.destinationId}
         slots={slots}
         {...(destinationName ? { destinationName } : {})}

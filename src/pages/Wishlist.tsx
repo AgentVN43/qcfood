@@ -13,6 +13,8 @@ import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import * as wishlist from '@/services/wishlistService';
 import * as trips from '@/services/tripsService';
+import * as tripPlaces from '@/features/trips/services/tripPlacesService';
+import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
 import type { Category, FoodNote, LocationAlbum, RatingSummary, Trip } from '@/types';
 
 /** Trips you could still add a place to: anything not already finished. */
@@ -42,6 +44,10 @@ export function WishlistPage() {
   const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
   const [loading, setLoading] = useState(true);
   const [addingPlace, setAddingPlace] = useState<FoodNote | null>(null);
+  /** Trips this place has just been sent to, so the dialog can say so. */
+  const [sentTo, setSentTo] = useState<Set<string>>(new Set());
+  const [sending, setSending] = useState<string | null>(null);
+  const [sendError, setSendError] = useState('');
 
   const today = format(new Date(), 'yyyy-MM-dd');
 
@@ -95,13 +101,39 @@ export function WishlistPage() {
     [myTrips, today]
   );
 
-  const toggleTripPlace = async (trip: Trip, placeId: string) => {
+  /**
+   * Sends the place to the trip's shared inbox — the same door `PlaceDetail`
+   * uses.
+   *
+   * It used to call `trips.addPlaceToTrip`, which inserts straight at
+   * `status: 'planned'` with `travel_category: 'other'`. Two things were wrong
+   * with that: a café arrived on the itinerary wearing the grey "Khác" badge,
+   * and one person could put it on the plan without the group ever voting —
+   * which is exactly the skip the inbox exists to prevent. Same place, two
+   * doors, two different rules depending on which screen you came from.
+   */
+  const sendToTrip = async (trip: Trip) => {
+    if (!addingPlace) return;
+    setSending(trip.id);
+    setSendError('');
     try {
-      if (trip.placeIds.includes(placeId)) await trips.removePlaceFromTrip(trip.id, placeId);
-      else await trips.addPlaceToTrip(trip.id, placeId);
-      setMyTrips(await trips.getMyTrips());
-    } catch {
-      // Best-effort; the dialog stays open so the user can try again.
+      const slot = suggestSlot(addingPlace.mealTimes, slotsOf(trip.slots));
+      await tripPlaces.addTripPlace({
+        tripId: trip.id,
+        placeId: addingPlace.id,
+        status: 'inbox',
+        travelCategory: 'food',
+        title: addingPlace.placeName,
+        ...(slot ? { timeSlot: slot } : {}),
+        ...(addingPlace.lat != null && addingPlace.lng != null
+          ? { lat: addingPlace.lat, lng: addingPlace.lng }
+          : {}),
+      });
+      setSentTo((current) => new Set(current).add(trip.id));
+    } catch (e) {
+      setSendError(e instanceof Error ? e.message : 'Không thêm được vào chuyến.');
+    } finally {
+      setSending(null);
     }
   };
 
@@ -144,7 +176,11 @@ export function WishlistPage() {
                     variant="outline"
                     size="sm"
                     className="w-full"
-                    onClick={() => setAddingPlace(note)}
+                    onClick={() => {
+                      setSentTo(new Set());
+                      setSendError('');
+                      setAddingPlace(note);
+                    }}
                   >
                     <Plus className="h-4 w-4" /> Thêm vào chuyến
                   </Button>
@@ -178,27 +214,29 @@ export function WishlistPage() {
             </div>
           ) : (
             <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Quán sẽ vào hộp gom của chuyến để cả nhóm bỏ phiếu.
+              </p>
               {openTrips.map((trip) => {
-                const inTrip = trip.placeIds.includes(addingPlace.id);
+                const sent = sentTo.has(trip.id);
                 return (
                   <button
                     key={trip.id}
                     type="button"
-                    onClick={() => void toggleTripPlace(trip, addingPlace.id)}
+                    disabled={sent || sending !== null}
+                    onClick={() => void sendToTrip(trip)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-lg border p-3 text-left transition-colors',
-                      inTrip ? 'border-primary bg-primary/5' : 'border-border'
+                      'flex w-full items-center gap-2 rounded-lg border p-3 text-left transition-colors disabled:opacity-70',
+                      sent ? 'border-primary bg-primary/5' : 'border-border'
                     )}
                   >
                     <span
                       className={cn(
                         'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
-                        inTrip
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-border'
+                        sent ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
                       )}
                     >
-                      {inTrip && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                      {sent && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">
@@ -206,11 +244,17 @@ export function WishlistPage() {
                       </span>
                       <span className="tabular block text-xs text-muted-foreground">
                         {formatDateRange(trip.startDate, trip.endDate)}
+                        {sent && <span className="ml-1 text-primary">· đã thêm</span>}
                       </span>
                     </span>
                   </button>
                 );
               })}
+              {sendError && (
+                <p className="text-sm text-destructive" role="alert">
+                  {sendError}
+                </p>
+              )}
               <Button
                 variant="outline"
                 className="w-full"
