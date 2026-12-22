@@ -42,6 +42,9 @@ const DestinationListPage = lazy(() =>
     default: m.DestinationListPage,
   })),
 );
+const WishlistPage = lazy(() =>
+  import("@/pages/Wishlist").then((m) => ({ default: m.WishlistPage })),
+);
 const TripListPage = lazy(() =>
   import("@/pages/TripList").then((m) => ({ default: m.TripListPage })),
 );
@@ -97,6 +100,7 @@ export default function App() {
               <Route element={<PrivateArea />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/destinations" element={<DestinationListPage />} />
+                <Route path="/wishlist" element={<WishlistPage />} />
                 <Route path="/trips" element={<TripListPage />} />
                 <Route path="/trips/new" element={<TripWizardPage />} />
                 <Route path="/trips/:id" element={<TripHubPage />} />

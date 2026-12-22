@@ -62,17 +62,28 @@ export function TravelFab({
             </button>
           ))}
 
+        {/* The label is drawn, not only announced. While it lived in aria-label
+            alone the dial was a bare "+" that people — including the person who
+            wrote it — did not find, and asked to have built a second time. */}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           disabled={disabled}
           aria-expanded={open}
-          aria-label={
-            disabled ? `${label} (cần có mạng)` : open ? 'Đóng menu thêm' : label
-          }
-          className="flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-float-brand transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 motion-reduce:active:scale-100"
+          aria-label={disabled ? `${label} (cần có mạng)` : open ? 'Đóng menu thêm' : label}
+          className={cn(
+            'flex h-14 items-center justify-center gap-2 rounded-full bg-accent text-accent-foreground shadow-float-brand transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 motion-reduce:active:scale-100',
+            open ? 'w-14' : 'pl-5 pr-6'
+          )}
         >
-          {open ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
+          {open ? (
+            <X className="h-6 w-6" aria-hidden="true" />
+          ) : (
+            <>
+              <Plus className="h-6 w-6" aria-hidden="true" />
+              <span className="text-sm font-semibold">{label}</span>
+            </>
+          )}
         </button>
       </div>
     </>

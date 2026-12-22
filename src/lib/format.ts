@@ -41,3 +41,15 @@ export function todayIso(): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/**
+ * "12/06/2026" for one day, "12 – 14/06/2026" for a range.
+ *
+ * Built from the other helpers here rather than from a Date, for the same
+ * reason they are: parsing 'YYYY-MM-DD' into a Date drags the device's timezone
+ * into a value that has none, and a trip can start a day early in the evening.
+ */
+export function formatDateRange(start: string, end: string): string {
+  const full = longDate(end);
+  return start === end ? full : `${shortDate(start)} – ${full}`;
+}

@@ -45,6 +45,8 @@ export interface QuickAddDrawerProps {
   tagNames?: Readonly<Record<string, string>>;
   /** Place ids already in this trip, so nothing is offered twice. */
   usedPlaceIds: readonly string[];
+  /** Place ids marked "Muốn đi" — the picker puts them first. */
+  wishlistIds?: ReadonlySet<string>;
   onAdd: (input: NewTripPlace) => Promise<void>;
 }
 
@@ -83,6 +85,7 @@ export function QuickAddDrawer({
   ratings = {},
   tagNames,
   usedPlaceIds,
+  wishlistIds,
   onAdd,
 }: QuickAddDrawerProps) {
   const [step, setStep] = useState<Step>('saved');
@@ -234,6 +237,7 @@ export function QuickAddDrawer({
               usedPlaceIds={usedPlaceIds}
               destinationId={destinationId}
               destinationName={destinationName}
+              {...(wishlistIds ? { wishlistIds } : {})}
               disabled={saving}
               onPick={pickSaved}
             />

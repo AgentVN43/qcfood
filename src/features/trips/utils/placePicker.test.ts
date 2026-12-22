@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { groupByMeal, rankPlaces, splitByDestination, type Rating } from './placePicker';
+import {
+  groupByMeal,
+  pickWishlisted,
+  rankPlaces,
+  splitByDestination,
+  type Rating,
+} from './placePicker';
 import type { FoodNote, RevisitScore } from '@/types';
 
 function place(
@@ -147,5 +153,31 @@ describe('splitByDestination', () => {
     const split = splitByDestination([place('nt', { locationAlbumId: 'nha-trang' })], 'da-lat');
     expect(split.here).toEqual([]);
     expect(split.elsewhere).toHaveLength(1);
+  });
+});
+
+describe('pickWishlisted', () => {
+  it('returns nothing when the wishlist is empty', () => {
+    const ranked = rankPlaces([place('a'), place('b')], {});
+    expect(pickWishlisted(ranked, new Set())).toEqual([]);
+  });
+
+  it('keeps only the wanted places', () => {
+    const ranked = rankPlaces([place('a'), place('b'), place('c')], {});
+    const wanted = pickWishlisted(ranked, new Set(['a', 'c']));
+    expect(wanted.map((e) => e.place.id)).toEqual(['a', 'c']);
+  });
+
+  it('keeps them in rank order, not wishlist order', () => {
+    const low = place('low', { revisitScore: 30 });
+    const high = place('high', { revisitScore: 100 });
+    const ranked = rankPlaces([low, high], {});
+    const wanted = pickWishlisted(ranked, new Set(['low', 'high']));
+    expect(wanted.map((e) => e.place.id)).toEqual(['high', 'low']);
+  });
+
+  it('ignores wishlist ids for places not in the pool', () => {
+    const ranked = rankPlaces([place('a')], {});
+    expect(pickWishlisted(ranked, new Set(['a', 'gone'])).map((e) => e.place.id)).toEqual(['a']);
   });
 });

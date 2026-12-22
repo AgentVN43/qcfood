@@ -1,5 +1,6 @@
 import { MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { PlaceRow } from '@/components/PlaceRow';
 import { formatDistance, type NearbyPlace } from '@/lib/nearby';
 import type { FoodNote } from '@/types';
 
@@ -44,20 +45,15 @@ export function NearbyMatches({
       <ul className="space-y-1.5">
         {matches.map(({ place, metres }) => (
           <li key={place.id}>
-            <button
-              type="button"
+            <PlaceRow
+              place={place}
+              title={place.placeName}
+              subtitle={<span className="tabular">{formatDistance(metres)}</span>}
+              fallbackIcon={MapPin}
+              fallbackClassName="bg-primary-soft text-primary"
               disabled={disabled}
               onClick={() => onPick(place)}
-              className="flex w-full items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left disabled:opacity-60"
-            >
-              <MapPin className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{place.placeName}</span>
-                <span className="tabular block text-xs text-muted-foreground">
-                  {formatDistance(metres)}
-                </span>
-              </span>
-            </button>
+            />
           </li>
         ))}
       </ul>

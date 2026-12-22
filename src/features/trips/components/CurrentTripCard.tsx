@@ -4,15 +4,16 @@ import { travelCategory } from '@/lib/travelCategories';
 import { slotLabel, slotsOf } from '@/lib/dayRhythms';
 import { shortDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { Trip, TripPlaceItem } from '@/types';
+import { PlaceThumb } from '@/components/PlaceThumb';
+import type { FoodNote, Trip, TripPlaceItem } from '@/types';
 import { dayNumberOn, daysUntil, stopsOnDay, type TripPhase } from '../utils/tripPicker';
 
 export interface CurrentTripCardProps {
   trip: Trip;
   phase: TripPhase;
   items: TripPlaceItem[];
-  /** Resolves a saved place's name; the item's own title is the fallback. */
-  placeName: (placeId: string) => string | undefined;
+  /** Resolves the saved place behind an item, for its name and its photo. */
+  place: (placeId: string) => FoodNote | undefined;
   destinationName?: string;
 }
 
@@ -25,7 +26,7 @@ export function CurrentTripCard({
   trip,
   phase,
   items,
-  placeName,
+  place,
   destinationName,
 }: CurrentTripCardProps) {
   const today = todayIso();
@@ -33,10 +34,10 @@ export function CurrentTripCard({
   const stops = stopsOnDay(items, day, slotsOf(trip.slots));
   const until = daysUntil(trip, today);
 
+  const placeOf = (item: TripPlaceItem) => (item.placeId ? place(item.placeId) : undefined);
+
   const nameOf = (item: TripPlaceItem): string =>
-    (item.placeId ? placeName(item.placeId) : undefined) ||
-    item.title ||
-    travelCategory(item.travelCategory).label;
+    placeOf(item)?.placeName || item.title || travelCategory(item.travelCategory).label;
 
   return (
     <section className="space-y-2">
@@ -91,9 +92,12 @@ export function CurrentTripCard({
                   const slot = slotLabel(item.timeSlot);
                   return (
                     <li key={item.id} className="flex items-center gap-2 text-sm">
-                      <category.icon
-                        className={cn('h-4 w-4 shrink-0', category.text)}
-                        aria-hidden="true"
+                      <PlaceThumb
+                        place={placeOf(item)}
+                        fallbackIcon={category.icon}
+                        fallbackClassName={cn(category.soft, category.text)}
+                        size="sm"
+                        className="h-8 w-8"
                       />
                       {slot && (
                         <span className="w-10 shrink-0 text-xs text-muted-foreground">{slot}</span>

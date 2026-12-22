@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qcfood — User flow: sổ tay ăn uống vs chuyến đi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --canvas: #FAF8F5;
+    --surface: #FFFFFF;
+    --subtle: #F3EFE9;
+    --border: #E8E2D9;
+    --text: #1B242C;
+    --muted: #647282;
+    --brand: #0F766E;
+    --brand-soft: #E3F6F3;
+    --accent: #C2410C;
+    --accent-soft: #FCECE4;
+    --danger: #B91C1C;
+    --danger-soft: #FDE8E8;
+    --success: #166534;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 2rem 1.25rem 5rem;
+    background: var(--canvas);
+    color: var(--text);
+    font: 400 16px/1.65 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  }
+  main { max-width: 68rem; margin: 0 auto; }
+  h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 .4rem; }
+  h2 {
+    font-size: 1.2rem; font-weight: 700; letter-spacing: -0.01em;
+    margin: 3rem 0 .5rem; padding-top: 1.5rem; border-top: 1px solid var(--border);
+  }
+  h3 { font-size: 1rem; font-weight: 600; margin: 1.75rem 0 .4rem; }
+  p { margin: .5rem 0; }
+  .lede { color: var(--muted); margin-bottom: 0; }
+  figure {
+    margin: 1rem 0 0; padding: 1rem; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(27,36,44,.04), 0 4px 12px rgba(27,36,44,.04);
+  }
+  figcaption { margin-top: .75rem; font-size: .875rem; color: var(--muted); }
+  .mermaid { display: flex; justify-content: center; overflow-x: auto; }
+  .trio { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 1rem; }
+  @media (min-width: 58rem) { .trio { grid-template-columns: repeat(3, 1fr); } }
+  .trio figure { margin: 0; }
+  .trio figcaption { font-size: .82rem; }
+  .mermaid svg { max-width: 100%; height: auto; }
+  .key {
+    display: flex; flex-wrap: wrap; gap: .5rem 1.25rem;
+    margin: .75rem 0 0; padding: 0; list-style: none; font-size: .85rem; color: var(--muted);
+  }
+  .key li { display: flex; align-items: center; gap: .4rem; }
+  .swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border); }
+  .verdict {
+    margin: 1rem 0 0; padding: .9rem 1.1rem; border-radius: 12px;
+    background: var(--brand-soft); border: 1px solid #BFE6E1;
+  }
+  .verdict strong { color: var(--brand); }
+  .warn {
+    margin: 1rem 0 0; padding: .9rem 1.1rem; border-radius: 12px;
+    background: var(--danger-soft); border: 1px solid #F5C9C9;
+  }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .9rem; }
+  th, td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-weight: 600; background: var(--subtle); }
+  code { background: var(--subtle); padding: .1em .35em; border-radius: 5px; font-size: .88em; }
+  .q { font-weight: 600; color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Sổ tay ăn uống vs chuyến đi</h1>
+<p class="lede">Vẽ lại luồng để trả lời: gộp, tách, hay xử lý cách khác. Review xong mới chốt.</p>
+
+<h2>1. Hiện tại — hai bộ não trong một app</h2>
+<p>
+  App đang coi <strong>sổ tay</strong> và <strong>chuyến đi</strong> là hai thứ ngang hàng: hai tab
+  nav cùng trọng số. Hệ quả là mọi khái niệm bị nhân đôi, và chỗ nối giữa hai bên thì đứt.
+</p>
+
+<figure>
+<pre class="mermaid">
+flowchart TD
+  U(["Mở app"]) --> NAV{"Nav 3 tab"}
+
+  NAV -->|"Khám phá"| D["Dashboard<br/>tiêu đề: «Sổ tay Ăn uống»"]
+  NAV -->|"Chuyến đi"| T["/trips<br/>mặc định mở «Muốn đi»"]
+
+  D --> PL["Điểm đến → danh sách quán"]
+  PL --> PD["Chi tiết quán<br/>ảnh · điểm · check-in · đánh giá"]
+  D -->|"nút +"| ADD["/add — thêm quán"]
+
+  T --> W["Tab «Muốn đi»<br/>kho cá nhân, theo điểm đến"]
+  T --> K["Tab «Kế hoạch»<br/>danh sách chuyến"]
+  K --> HUB["Trip Hub<br/>lịch trình · chi tiêu · kỷ niệm"]
+  HUB --> INBOX["Hộp gom<br/>vote nhóm → lịch trình"]
+
+  PD -->|"Thêm vào chuyến"| AD["AddToTripDrawer"]
+  AD --> INBOX
+  HUB -->|"FAB speed-dial"| QA["QuickAddDrawer"]
+  QA --> INBOX
+
+  PD -.->|"đánh dấu"| W
+  W -. "KHÔNG tự vào hộp gom<br/>phải thêm lại" .-> INBOX
+  QA -. "picker KHÔNG đọc wishlist" .-> W
+
+  class W,INBOX dup
+  class AD,QA dup
+  classDef dup fill:#FDE8E8,stroke:#B91C1C,color:#1B242C
+  classDef plain fill:#FFFFFF,stroke:#E8E2D9,color:#1B242C
+  class U,NAV,D,T,PL,PD,ADD,K,HUB plain
+</pre>
+<figcaption>
+  Luồng hiện tại. Đỏ = khái niệm bị nhân đôi. Nét đứt = chỗ nối người dùng tưởng có nhưng không có.
+</figcaption>
+</figure>
+
+<div class="warn">
+  <strong>Ba chỗ đứt, đều có thật trong code:</strong>
+  «Muốn đi» không chảy vào hộp gom → phải thêm lại.
+  Picker xếp hạng theo điểm cộng đồng nhưng <em>không đọc wishlist</em>.
+  Hai drawer khác nhau cùng đổ vào một hộp gom.
+</div>
+
+<h2>2. Ba phương án — khác nhau ở đâu</h2>
+<p>
+  Câu hỏi thật không phải «một app hay hai app», mà <span class="q">quán ăn thuộc về ai</span>:
+  thuộc về sổ tay, thuộc về chuyến, hay thuộc về cả hai.
+</p>
+
+<div class="trio">
+
+<figure>
+<pre class="mermaid">
+flowchart TB
+  A1["Ghé quán tình cờ"] --> A2["Phải tạo<br/>một chuyến giả"]
+  A2 --> A3["Chuyến"]
+  A4["Đi chơi thật"] --> A3
+  A3 --> DB1[("places")]
+  class A2 bad
+  classDef bad fill:#FDE8E8,stroke:#B91C1C,color:#1B242C
+  classDef db fill:#F3EFE9,stroke:#9B8E7C,color:#1B242C
+  class DB1 db
+</pre>
+<figcaption>
+  <strong>A · Gộp.</strong> Mọi quán phải đi qua một chuyến. Ca <em>thường gặp nhất</em> —
+  ghé đại một quán — lại phải bịa ra một chuyến để lưu.
+</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+flowchart TB
+  B1["Sổ tay"] --> DB2[("places<br/>riêng")]
+  B2["Chuyến"] --> DB3[("places<br/>riêng")]
+  DB2 --> B3["Kho chia đôi"]
+  DB3 --> B3
+  class B3 bad
+  classDef bad fill:#FDE8E8,stroke:#B91C1C,color:#1B242C
+  classDef db fill:#F3EFE9,stroke:#9B8E7C,color:#1B242C
+  class DB2,DB3 db
+</pre>
+<figcaption>
+  <strong>B · Tách.</strong> Hai app rời, hai kho. Mà kho quán <em>chính là</em> giá trị của app:
+  chia đôi thì bên nào cũng nghèo.
+</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+flowchart TB
+  C1["Sổ tay<br/>tầng nền"] -->|"ghi"| DB4[("places<br/>dùng chung")]
+  C2["Chuyến<br/>tầng ngữ cảnh"] -->|"đọc"| DB4
+  class C1,C2,DB4 good
+  classDef good fill:#E3F6F3,stroke:#0F766E,color:#1B242C
+</pre>
+<figcaption>
+  <strong>C · Xếp tầng.</strong> Một kho. Sổ tay ghi vào, chuyến đọc ra — và
+  <em>không có mũi tên ngược lại</em>: sổ tay chạy được dù chưa có chuyến nào.
+</figcaption>
+</figure>
+
+</div>
+
+<table>
+  <thead><tr><th>Phương án</th><th>Hỏng ở đâu</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><strong>A · Gộp</strong><br/>mọi thứ qua chuyến</td>
+      <td>Ghé quán tình cờ là ca <em>thường gặp nhất</em>, mà phương án này bắt tạo một chuyến giả để lưu. Hỏng đúng chỗ dùng nhiều nhất.</td>
+    </tr>
+    <tr>
+      <td><strong>B · Tách</strong><br/>hai app rời</td>
+      <td>Kho quán chia đôi. Mà kho quán <em>chính là</em> giá trị của app — một planner không có quán để chọn thì vô dụng, một sổ tay không ai đọc thì cũng vậy.</td>
+    </tr>
+    <tr>
+      <td><strong>C · Xếp tầng</strong></td>
+      <td>Phải chấp nhận: chuyến <em>biết</em> về quán, nhưng quán <em>không biết</em> về chuyến. Một chiều, không đối xứng — hơi khó chịu khi đọc code, nhưng đúng với thực tế.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="verdict">
+  <strong>Đề xuất: C — xếp tầng, không gộp cũng không tách.</strong>
+  Lý do cốt lõi: <strong>chuyến đi có điểm bắt đầu và điểm kết thúc, sổ tay thì không.</strong>
+  Hai thứ có vòng đời khác nhau thì không thể là anh em ngang hàng. Chuyến là một
+  <em>ngữ cảnh tạm</em> phủ lên sổ tay — bạn bước vào, rồi bước ra, còn sổ tay vẫn ở đó.
+</div>
+
+<h2>3. Đề xuất — sổ tay là nền, chuyến là ngữ cảnh</h2>
+
+<figure>
+<pre class="mermaid">
+flowchart TD
+  subgraph BASE["TẦNG NỀN · Sổ tay — luôn có, không bao giờ tắt"]
+    direction LR
+    N1["Khám phá<br/>điểm đến · tìm quán"]
+    N2["Quán<br/>ảnh · điểm quay lại · đánh giá"]
+    N3["Của tôi<br/>đã lưu · yêu thích · muốn đi"]
+    N4["Thêm quán<br/>Maps · GPS · nhập tay"]
+    N1 --> N2
+    N4 --> N2
+    N2 --> N3
+  end
+
+  subgraph TRIP["TẦNG NGỮ CẢNH · Chuyến — vào rồi ra"]
+    direction LR
+    T1["Tạo chuyến<br/>điểm đến · ngày · nhịp"]
+    T2["Hộp gom<br/>cả nhóm vote"]
+    T3["Lịch trình<br/>theo ngày và buổi"]
+    T4["Chi tiêu · kỷ niệm · tất toán"]
+    T1 --> T2 --> T3 --> T4
+  end
+
+  N3 ==>|"«Muốn đi» ở Đà Lạt<br/>= nhóm ĐẦU TIÊN trong picker"| T2
+  N2 ==>|"Thêm vào chuyến"| T2
+  T3 -.->|"check-in khi đang đi"| N2
+  T4 -.->|"đánh giá sau chuyến"| N2
+
+  class N1,N2,N3,N4 base
+  class T1,T2,T3,T4 trip
+  classDef base fill:#E3F6F3,stroke:#0F766E,color:#1B242C
+  classDef trip fill:#FCECE4,stroke:#C2410C,color:#1B242C
+</pre>
+<figcaption>
+  Mũi tên đậm = chuyến <em>đọc</em> kho của sổ tay. Nét đứt = chuyến <em>trả</em> dữ liệu về sổ tay
+  khi đi xong. Không có mũi tên nào bắt sổ tay phụ thuộc vào chuyến.
+</figcaption>
+</figure>
+
+<ul class="key">
+  <li><span class="swatch" style="background:#E3F6F3;border-color:#0F766E"></span> Tầng nền — sổ tay</li>
+  <li><span class="swatch" style="background:#FCECE4;border-color:#C2410C"></span> Tầng ngữ cảnh — chuyến</li>
+</ul>
+
+<h3>Điều này quyết luôn ba thứ đang treo</h3>
+<table>
+  <thead><tr><th>Đang treo</th><th>Xếp tầng trả lời</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>«Muốn đi» thuộc về đâu?</td>
+      <td><strong>Tầng nền.</strong> Nó là «chỗ tôi muốn đi», gom trước khi có chuyến nào. Hộp gom thuộc tầng chuyến. Hết chồng chéo.</td>
+    </tr>
+    <tr>
+      <td>Tab «Chuyến đi» mở ra «Muốn đi»?</td>
+      <td><strong>Sai tầng.</strong> «Muốn đi» chuyển về bên sổ tay; tab chuyến chỉ còn chuyến.</td>
+    </tr>
+    <tr>
+      <td>Picker có nên đọc wishlist?</td>
+      <td><strong>Có.</strong> Đó đúng là mũi tên tầng nền → tầng ngữ cảnh.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Hai hành trình thật, chung một bản ghi quán</h2>
+<p>Đây là phép thử: cùng một quán, hai cách đến, không được sinh ra hai bản ghi.</p>
+
+<figure>
+<pre class="mermaid">
+flowchart LR
+  a1(["Đang đứng<br/>trước quán"]) --> a2["Khám phá → +"]
+  a2 --> a3["Lấy vị trí<br/>hiện tại"]
+  a3 --> a4{"Có quán nào<br/>trong 120m?"}
+  a4 -->|"có"| a5["Chọn quán đó<br/>check-in · đánh giá"]
+  a4 -->|"không"| a6["Tạo quán mới<br/>tên · ảnh"]
+  a5 --> REC1[("places")]
+  a6 --> REC1
+  class REC1 shared
+  classDef shared fill:#E3F6F3,stroke:#0F766E,color:#1B242C
+</pre>
+<figcaption>
+  <strong>Hành trình 1 — đi dạo, ghé đại một quán.</strong> Thuần tầng nền: không có chuyến nào
+  tham gia. Đây là ca mà phương án «gộp» làm hỏng.
+</figcaption>
+</figure>
+
+<figure>
+<pre class="mermaid">
+flowchart LR
+  b1(["Ở nhà,<br/>chưa đi"]) --> b2["Tạo chuyến<br/>Đà Lạt · 3 ngày"]
+  b2 --> b3["Mở hộp gom"]
+  b3 --> b4["Nhóm đầu:<br/>«Bạn muốn đi»"]
+  b4 --> b5["Chạm một cái<br/>→ vào hộp gom"]
+  b5 --> b6["Nhóm vote<br/>→ xếp ngày/buổi"]
+  b6 --> b7["Đi · check-in"]
+  b7 --> REC2[("places")]
+  b4 -.->|"đọc"| REC2
+  class REC2 shared
+  class b4 link
+  classDef shared fill:#E3F6F3,stroke:#0F766E,color:#1B242C
+  classDef link fill:#FCECE4,stroke:#C2410C,color:#1B242C
+</pre>
+<figcaption>
+  <strong>Hành trình 2 — lên kế hoạch đi Đà Lạt.</strong> Ô cam là <em>mối nối giữa hai tầng</em>:
+  wishlist cá nhân trở thành đề xuất cho nhóm. Check-in ở cuối lại ghi ngược về chính cái kho
+  mà hành trình 1 đọc.
+</figcaption>
+</figure>
+
+<h2>5. Thay đổi cụ thể nếu chốt phương án C</h2>
+<table>
+  <thead><tr><th>#</th><th>Việc</th><th>Migration</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Chuyển «Muốn đi» từ <code>/trips</code> về bên sổ tay; tab chuyến chỉ còn chuyến</td><td>Không</td></tr>
+    <tr><td>2</td><td>Wishlist thành nhóm đầu tiên trong picker hộp gom</td><td>Không</td></tr>
+    <tr><td>3</td><td>Hợp đồng component bên chuyến: <code>placeName: (id) =&gt; string</code> → <code>place: (id) =&gt; FoodNote</code></td><td>Không</td></tr>
+    <tr><td>4</td><td><code>PlaceThumb</code> + <code>PlaceRow</code> dùng chung → hết mất ảnh</td><td>Không</td></tr>
+    <tr><td>5</td><td>Đổi tiêu đề Dashboard khỏi «Sổ tay Ăn uống»; FAB hiện nhãn chữ</td><td>Không</td></tr>
+    <tr><td>6</td><td>Cập nhật profile: nav 3 mục, và ghi rõ mô hình hai tầng</td><td>Không</td></tr>
+  </tbody>
+</table>
+<p style="margin-top:1rem">
+  <strong>Không bước nào cần migration.</strong> Toàn bộ là hợp đồng component, vị trí màn hình và
+  chữ nghĩa — nghĩa là <em>đổi bây giờ rẻ, đổi sau đắt</em>, đúng như linh cảm của bạn.
+</p>
+
+</main>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'base',
+    themeVariables: {
+      fontFamily: "'Plus Jakarta Sans', Inter, system-ui, sans-serif",
+      fontSize: '14px',
+      primaryColor: '#FFFFFF',
+      primaryTextColor: '#1B242C',
+      primaryBorderColor: '#E8E2D9',
+      lineColor: '#647282',
+      tertiaryColor: '#FAF8F5',
+      clusterBkg: '#FAF8F5',
+      clusterBorder: '#D5CCC0'
+    },
+    flowchart: { curve: 'basis', nodeSpacing: 40, rankSpacing: 50, useMaxWidth: true }
+  });
+</script>
+</body>
+</html>

@@ -5,15 +5,17 @@ import { travelCategory } from '@/lib/travelCategories';
 import { shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { emptySlots, slotIndex, type DaySlot } from '@/lib/dayRhythms';
-import type { TimeSlot, TripPlaceItem } from '@/types';
+import { PlaceRow } from '@/components/PlaceRow';
+import type { FoodNote, TimeSlot, TripPlaceItem } from '@/types';
 import { dayRouteUrl, directionsUrl, routeLengthKm } from '../utils/directions';
 import { distanceKm } from '../utils/geoCluster';
 
 
 export interface ItineraryBoardProps {
   items: TripPlaceItem[];
-  /** Resolves a saved place's name; the item's own title is the fallback. */
-  placeName: (placeId: string) => string | undefined;
+  /** Resolves the saved place behind an item, so the row can show its photo
+   *  too. The item's own title is the fallback when nothing is saved. */
+  place: (placeId: string) => FoodNote | undefined;
   /** ISO date of each day, index 0 = day 1. */
   dayDates: string[];
   /** The trip's own day slots, in order. */
@@ -31,7 +33,7 @@ export interface ItineraryBoardProps {
  */
 export function ItineraryBoard({
   items,
-  placeName,
+  place,
   dayDates,
   slots,
   onMove,
@@ -67,30 +69,24 @@ export function ItineraryBoard({
     [items, dayCount, dayDates, slots]
   );
 
+  const placeOf = (item: TripPlaceItem) => (item.placeId ? place(item.placeId) : undefined);
+
   const nameOf = (item: TripPlaceItem) =>
-    (item.placeId ? placeName(item.placeId) : undefined) ||
-    item.title ||
-    travelCategory(item.travelCategory).label;
+    placeOf(item)?.placeName || item.title || travelCategory(item.travelCategory).label;
 
   const row = (item: TripPlaceItem) => {
     const category = travelCategory(item.travelCategory);
     return (
       <li key={item.id} className="flex items-center gap-2.5 py-1.5">
-        <span
-          className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-            category.soft,
-            category.text
-          )}
-        >
-          <category.icon className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{nameOf(item)}</span>
-          {item.note && (
-            <span className="block truncate text-xs text-muted-foreground">{item.note}</span>
-          )}
-        </span>
+        <PlaceRow
+          place={placeOf(item)}
+          title={nameOf(item)}
+          {...(item.note ? { subtitle: item.note } : {})}
+          fallbackIcon={category.icon}
+          fallbackClassName={cn(category.soft, category.text)}
+          size="sm"
+          className="min-w-0 flex-1"
+        />
 
         {item.lat != null && item.lng != null && (
           <a

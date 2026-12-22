@@ -119,3 +119,24 @@ export function splitByDestination(
   }
   return { here, unplaced, elsewhere };
 }
+
+/**
+ * The places this person already marked "Muốn đi", in rank order.
+ *
+ * This is the join between the two layers of the app. The notebook is where
+ * someone collects places long before any trip exists; the trip's inbox is
+ * where a group decides. Without this, a place you had already said you wanted
+ * to visit arrived in the picker as an anonymous row and had to be hunted for
+ * again — the app forgetting the one thing the user told it most explicitly.
+ *
+ * Wanted places are NOT removed from their meal groups below. The group here is
+ * a shortcut to the top of the list, not a filter, and the picker's existing
+ * rule is that a place shows up under every heading it belongs to.
+ */
+export function pickWishlisted(
+  ranked: readonly RankedPlace[],
+  wishlistIds: ReadonlySet<string>
+): RankedPlace[] {
+  if (wishlistIds.size === 0) return [];
+  return ranked.filter((entry) => wishlistIds.has(entry.place.id));
+}

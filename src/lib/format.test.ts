@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatVnd, longDate, parseAmount, shortDate } from './format';
+import {
+  formatAmount,
+  formatDateRange,
+  formatVnd,
+  longDate,
+  parseAmount,
+  shortDate,
+} from './format';
 
 describe('money formatting', () => {
   it('formats VND with separators and the symbol', () => {
@@ -32,5 +39,19 @@ describe('date formatting', () => {
 
   it('passes through anything that is not an ISO date', () => {
     expect(shortDate('hôm nay')).toBe('hôm nay');
+  });
+});
+
+describe('formatDateRange', () => {
+  it('shows one date when the trip is a single day', () => {
+    expect(formatDateRange('2026-06-12', '2026-06-12')).toBe('12/06/2026');
+  });
+
+  it('shortens the start of a range', () => {
+    expect(formatDateRange('2026-06-12', '2026-06-14')).toBe('12/06 – 14/06/2026');
+  });
+
+  it('spans months and years without inventing a timezone', () => {
+    expect(formatDateRange('2026-12-30', '2027-01-02')).toBe('30/12 – 02/01/2027');
   });
 });

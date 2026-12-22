@@ -2,6 +2,7 @@ import { AlertTriangle, Clock, MapPin, UndoDot, Utensils } from 'lucide-react';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { useLocalPreview } from '@/hooks/useLocalPreview';
+import { pickThumbImage } from '@/components/PlaceThumb';
 import { isNoteFailed, isNotePending, type FoodNote, type RatingSummary } from '@/types';
 
 interface NoteCardProps {
@@ -22,10 +23,11 @@ export function NoteCard({
   layout = 'row',
   ratingSummary,
 }: NoteCardProps) {
-  const firstUploaded = note.images.find((img) => img.syncStatus === 'uploaded');
-  const firstLocal = note.images.find((img) => img.syncStatus !== 'uploaded' && img.localImageId);
-  const localPreview = useLocalPreview(firstUploaded ? undefined : firstLocal?.localImageId);
-  const thumbnail = firstUploaded?.uploaded?.thumbnailUrl ?? localPreview;
+  // Same rule as every other list in the app, so one place never shows a photo
+  // here and a blank tile there.
+  const picked = pickThumbImage(note.images);
+  const localPreview = useLocalPreview(picked.localId);
+  const thumbnail = picked.uploadedUrl ?? localPreview;
 
   const pending = isNotePending(note);
   const failed = isNoteFailed(note);

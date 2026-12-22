@@ -54,7 +54,7 @@ export function CurrentTripSection({ places, destinations }: CurrentTripSectionP
       trip={trip.trip}
       phase={trip.phase}
       items={items}
-      placeName={(placeId) => places.find((p) => p.id === placeId)?.placeName}
+      place={(placeId) => places.find((p) => p.id === placeId)}
       {...(destination ? { destinationName: destination.name } : {})}
     />
   );

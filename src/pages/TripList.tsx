@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
-import { Bookmark, CalendarDays, Check, Footprints, MapPin, Plus } from 'lucide-react';
+import { Bookmark, CalendarDays, Footprints, MapPin, Plus } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { NoteCard } from '@/components/NoteCard';
 import { ImageTile } from '@/components/ImageTile';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog } from '@/components/ui/dialog';
 import { useAuth } from '@/hooks/useAuth';
+import { formatDateRange } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import * as places from '@/services/placesService';
-import * as reviews from '@/services/reviewsService';
-import * as wishlist from '@/services/wishlistService';
 import * as checkins from '@/services/checkinsService';
 import * as trips from '@/services/tripsService';
-import type { Category, FoodNote, LocationAlbum, RatingSummary, Trip } from '@/types';
+import type { FoodNote, LocationAlbum, Trip } from '@/types';
 
-type View = 'wishlist' | 'plan' | 'route';
+type View = 'plan' | 'route';
 
 interface RouteStop {
   place: FoodNote;
@@ -37,13 +34,6 @@ function tripStatus(trip: Trip, today: string): TripStatus {
   if (trip.endDate < today) return 'past';
   if (trip.startDate > today) return 'upcoming';
   return 'ongoing';
-}
-
-/** "12/06/2026" or "12 – 14/06/2026". */
-function formatDateRange(start: string, end: string): string {
-  const s = format(dayStartMs(start), 'dd/MM/yyyy');
-  const e = format(dayStartMs(end), 'dd/MM/yyyy');
-  return s === e ? s : `${format(dayStartMs(start), 'dd/MM')} – ${e}`;
 }
 
 function tripDateLabel(stops: RouteStop[]): string {
@@ -184,68 +174,47 @@ function OrphanGroup({
 
 /**
  * "Chuyến" — three stages of a trip (cloud-only):
- *  • Muốn đi: wishlist pool grouped by destination.
  *  • Kế hoạch: upcoming/ongoing trips you create (date range + curated places).
  *  • Hành trình: finished trips (route from check-ins) + loose check-ins.
+ *
+ * "Muốn đi" used to be a third tab here. It moved to /wishlist, on the notebook
+ * side: collecting places happens with no trip in sight, so a tab labelled
+ * "Chuyến đi" opening on something that was not a trip was the app arguing with
+ * its own navigation.
  */
 export function TripListPage() {
   const navigate = useNavigate();
   const { configured } = useAuth();
 
-  const [view, setView] = useState<View>('wishlist');
-  const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<View>('plan');
   const [myCheckins, setMyCheckins] = useState<checkins.MyCheckin[]>([]);
   const [myTrips, setMyTrips] = useState<Trip[]>([]);
   const [allPlaces, setAllPlaces] = useState<FoodNote[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
   const [loading, setLoading] = useState(true);
-  const [addingPlace, setAddingPlace] = useState<FoodNote | null>(null);
 
   const today = format(new Date(), 'yyyy-MM-dd');
 
   const reload = useCallback(async () => {
-    const [ids, checkinList, tripList, visible, dests, cats] = await Promise.all([
-      wishlist.getMyWishlistIds(),
+    const [checkinList, tripList, visible, dests] = await Promise.all([
       checkins.getMyCheckins(),
       trips.getMyTrips(),
       places.getVisiblePlaces(),
       places.getLocationAlbums(),
-      places.getCategories(),
     ]);
-    setWishlistIds(ids);
     setMyCheckins(checkinList);
     setMyTrips(tripList);
     setAllPlaces(visible);
     setDestinations(dests);
-    setCategories(cats);
     setLoading(false);
-    const wanted = visible.filter((p) => ids.has(p.id));
-    setSummaries(await reviews.getRatingSummaries(wanted.map((p) => p.id)));
   }, []);
 
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const categoryName = useCallback(
-    (id: string) => categories.find((c) => c.id === id)?.name ?? 'Không rõ',
-    [categories]
-  );
 
   const placeById = useMemo(() => new Map(allPlaces.map((p) => [p.id, p])), [allPlaces]);
-
-  // Muốn đi: wishlist grouped by destination.
-  const wishlistGroups = useMemo(() => {
-    const wanted = allPlaces.filter((p) => wishlistIds.has(p.id));
-    return destinations
-      .map((dest) => ({
-        destination: dest,
-        items: wanted.filter((p) => p.locationAlbumId === dest.id).sort((a, b) => b.createdAt - a.createdAt),
-      }))
-      .filter((g) => g.items.length > 0);
-  }, [allPlaces, wishlistIds, destinations]);
 
   // Kế hoạch: trips not yet finished (upcoming + ongoing); ongoing shown first.
   const planTrips = useMemo(
@@ -288,25 +257,13 @@ export function TripListPage() {
 
   const open = (p: FoodNote) => navigate(`/place/${p.id}`);
 
-  const toggleTripPlace = async (trip: Trip, placeId: string) => {
-    try {
-      if (trip.placeIds.includes(placeId)) await trips.removePlaceFromTrip(trip.id, placeId);
-      else await trips.addPlaceToTrip(trip.id, placeId);
-      setMyTrips(await trips.getMyTrips());
-    } catch {
-      // best-effort; the dialog stays open so the user can retry
-    }
-  };
 
   const empty =
-    view === 'wishlist'
-      ? wishlistGroups.length === 0
-      : view === 'plan'
-        ? planTrips.length === 0
-        : routeTrips.length === 0 && orphanGroups.length === 0;
+    view === 'plan'
+      ? planTrips.length === 0
+      : routeTrips.length === 0 && orphanGroups.length === 0;
 
   const tabs = [
-    { key: 'wishlist', label: 'Muốn đi', icon: Bookmark },
     { key: 'plan', label: 'Kế hoạch', icon: CalendarDays },
     { key: 'route', label: 'Hành trình', icon: Footprints },
   ] as const;
@@ -347,37 +304,6 @@ export function TripListPage() {
         </div>
       ) : empty ? (
         <EmptyState view={view} />
-      ) : view === 'wishlist' ? (
-        wishlistGroups.map(({ destination, items }) => (
-          <section key={destination.id} className="space-y-2">
-            <h2 className="flex items-center gap-1.5 font-semibold">
-              <MapPin className="h-4 w-4 text-primary" />
-              {destination.name}
-              <span className="text-sm font-normal text-muted-foreground">({items.length})</span>
-            </h2>
-            <div className="space-y-3">
-              {items.map((note) => (
-                <div key={note.id} className="space-y-1">
-                  <NoteCard
-                    note={note}
-                    categoryName={categoryName(note.categoryId)}
-                    locationName={destination.name}
-                    ratingSummary={summaries[note.id]}
-                    onOpen={open}
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => setAddingPlace(note)}
-                  >
-                    <Plus className="h-4 w-4" /> Thêm vào kế hoạch
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </section>
-        ))
       ) : view === 'plan' ? (
         <div className="space-y-2">
           {planTrips.map((trip) => (
@@ -429,85 +355,16 @@ export function TripListPage() {
         </>
       )}
 
-      <Dialog
-        open={Boolean(addingPlace)}
-        onClose={() => setAddingPlace(null)}
-        title="Thêm vào kế hoạch"
-      >
-        {addingPlace &&
-          (planTrips.length === 0 ? (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">
-                Chưa có chuyến sắp tới. Tạo một chuyến trước rồi thêm quán vào.
-              </p>
-              <Button
-                className="w-full"
-                onClick={() => {
-                  setAddingPlace(null);
-                  navigate('/trips/new');
-                }}
-              >
-                <Plus className="h-4 w-4" /> Tạo chuyến mới
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {planTrips.map((trip) => {
-                const inTrip = trip.placeIds.includes(addingPlace.id);
-                return (
-                  <button
-                    key={trip.id}
-                    type="button"
-                    onClick={() => void toggleTripPlace(trip, addingPlace.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-lg border p-3 text-left transition-colors',
-                      inTrip ? 'border-primary bg-primary/5' : 'border-border'
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
-                        inTrip ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
-                      )}
-                    >
-                      {inTrip && <Check className="h-3.5 w-3.5" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
-                        {trip.name || 'Chuyến không tên'}
-                      </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {formatDateRange(trip.startDate, trip.endDate)}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  setAddingPlace(null);
-                  navigate('/trips/new');
-                }}
-              >
-                <Plus className="h-4 w-4" /> Tạo chuyến mới
-              </Button>
-            </div>
-          ))}
-      </Dialog>
     </div>
   );
 }
 
 function EmptyState({ view }: { view: View }) {
-  const Icon = view === 'plan' ? CalendarDays : view === 'route' ? Footprints : Bookmark;
+  const Icon = view === 'plan' ? CalendarDays : Footprints;
   const text =
-    view === 'wishlist'
-      ? { title: 'Chưa có quán nào trong “Muốn đi”.', hint: 'Mở một quán và bấm “Muốn đi” để lưu cho chuyến tới.' }
-      : view === 'plan'
-        ? { title: 'Chưa có chuyến nào sắp tới.', hint: 'Tạo chuyến để chọn ngày và những quán sẽ đi.' }
-        : { title: 'Chưa có hành trình nào.', hint: 'Check-in tại các quán để vẽ lại lộ trình.' };
+    view === 'plan'
+      ? { title: 'Chưa có chuyến nào sắp tới.', hint: 'Tạo chuyến để chọn ngày và những quán sẽ đi.' }
+      : { title: 'Chưa có hành trình nào.', hint: 'Check-in tại các quán để vẽ lại lộ trình.' };
   return (
     <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
       <Icon className="h-10 w-10" />

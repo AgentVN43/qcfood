@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search, UtensilsCrossed } from 'lucide-react';
+import { Bookmark, ChevronRight, Plus, Search, UtensilsCrossed } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NoteCard } from '@/components/NoteCard';
@@ -101,7 +101,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Sổ tay Ăn uống</h1>
+        <h1 className="text-xl font-bold">Khám phá</h1>
         <Link to="/add" aria-label="Thêm quán mới" className={cn(buttonVariants({ size: 'icon' }))}>
           <Plus className="h-5 w-5" />
         </Link>
@@ -111,6 +111,24 @@ export function DashboardPage() {
       <Suspense fallback={null}>
         <CurrentTripSection places={visiblePlaces} destinations={destinations} />
       </Suspense>
+
+      {/* "Muốn đi" belongs here, not under Chuyến đi: you collect places long
+          before a trip exists, and keep collecting after one ends. */}
+      <Link
+        to="/wishlist"
+        className="flex items-center gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card transition-transform active:scale-[0.99] motion-reduce:active:scale-100"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+          <Bookmark className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Muốn đi</span>
+          <span className="block text-xs text-muted-foreground">
+            Những quán bạn để dành cho lần tới
+          </span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </Link>
 
       {featuredDestinations.length > 0 && (
         <section className="space-y-2">

@@ -47,12 +47,15 @@ export function ItineraryTab({
 }: ItineraryTabProps) {
   const [showMap, setShowMap] = useState(false);
 
-  const placeNames = useMemo(
-    () => new Map(savedPlaces.map((p) => [p.id, p.placeName])),
+  // The whole place, not just its name: a row that only gets a string can never
+  // show a photo, which is how half the app lost its pictures.
+  const placesById = useMemo(
+    () => new Map(savedPlaces.map((p) => [p.id, p])),
     [savedPlaces]
   );
-  const nameOf = (item: TripPlaceItem) =>
-    (item.placeId ? placeNames.get(item.placeId) : undefined) || item.title || 'Địa điểm';
+  const placeOf = (item: TripPlaceItem) =>
+    item.placeId ? placesById.get(item.placeId) : undefined;
+  const nameOf = (item: TripPlaceItem) => placeOf(item)?.placeName || item.title || 'Địa điểm';
 
   const inbox = items.filter((i) => i.status === 'inbox');
   const planned = items.filter((i) => i.status === 'planned');
@@ -79,8 +82,8 @@ export function ItineraryTab({
           badge: item.dayNumber ? `N${item.dayNumber}` : String(index + 1),
         };
       }),
-    // nameOf closes over placeNames, which is memoised with savedPlaces.
-    [coords, planned, placeNames] // eslint-disable-line react-hooks/exhaustive-deps
+    // nameOf closes over placesById, which is memoised with savedPlaces.
+    [coords, planned, placesById] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const autoRoute = () => {
@@ -128,9 +131,7 @@ export function ItineraryTab({
               <InboxItemCard
                 key={item.id}
                 item={item}
-                {...(item.placeId && placeNames.get(item.placeId)
-                  ? { placeName: placeNames.get(item.placeId)! }
-                  : {})}
+                {...(placeOf(item) ? { place: placeOf(item)! } : {})}
                 myUserId={myUserId}
                 members={members}
                 canConfirm={!readOnly}
@@ -176,7 +177,7 @@ export function ItineraryTab({
         ) : (
           <ItineraryBoard
             items={planned}
-            placeName={(placeId) => placeNames.get(placeId)}
+            place={(placeId) => placesById.get(placeId)}
             dayDates={dayDates}
             slots={slots}
             onMove={onMove}

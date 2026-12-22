@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
-import { groupByMeal, rankPlaces, splitByDestination } from '../utils/placePicker';
+import { PlaceRow } from '@/components/PlaceRow';
+import { groupByMeal, pickWishlisted, rankPlaces, splitByDestination } from '../utils/placePicker';
 import type { Rating, RankedPlace } from '../utils/placePicker';
 import type { FoodNote } from '@/types';
 
@@ -16,6 +16,8 @@ export interface SavedPlacePickerProps {
   usedPlaceIds: readonly string[];
   destinationId: string | null;
   destinationName?: string;
+  /** Place ids this person marked "Muốn đi" — shown first. */
+  wishlistIds?: ReadonlySet<string>;
   /** Adds the place and closes. `mealId` is the group it was tapped in. */
   onPick: (place: FoodNote, mealId: string | null) => void;
   disabled?: boolean;
@@ -43,6 +45,7 @@ export function SavedPlacePicker({
   usedPlaceIds,
   destinationId,
   destinationName,
+  wishlistIds,
   onPick,
   disabled = false,
 }: SavedPlacePickerProps) {
@@ -66,9 +69,13 @@ export function SavedPlacePicker({
     [pool, needle, ratings]
   );
   const { groups, noMeal } = useMemo(() => groupByMeal(ranked), [ranked]);
+  const wanted = useMemo(
+    () => (wishlistIds ? pickWishlisted(ranked, wishlistIds) : []),
+    [ranked, wishlistIds]
+  );
 
   const used = new Set(usedPlaceIds);
-  const place = (entry: RankedPlace, mealId: string | null) => {
+  const row = (entry: RankedPlace, mealId: string | null) => {
     const already = used.has(entry.place.id);
     const dishes = (entry.place.tags ?? [])
       .map((id) => tagNames?.[id])
@@ -76,41 +83,34 @@ export function SavedPlacePicker({
       .join(' · ');
     return (
       <li key={`${mealId ?? 'none'}-${entry.place.id}`}>
-        <button
-          type="button"
+        <PlaceRow
+          place={entry.place}
+          title={entry.place.placeName}
+          {...(dishes ? { subtitle: dishes } : {})}
           disabled={disabled || already}
           onClick={() => onPick(entry.place, mealId)}
-          className={cn(
-            'flex w-full items-start gap-2 rounded-xl border px-3 py-2 text-left',
-            already
-              ? 'border-border/60 bg-surface-subtle opacity-60'
-              : 'border-border/70 bg-surface active:bg-primary-soft'
-          )}
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{entry.place.placeName}</span>
-            {dishes && <span className="block truncate text-xs text-muted-foreground">{dishes}</span>}
-          </span>
-          <span className="shrink-0 text-right text-xs">
-            {already ? (
-              <span className="text-muted-foreground">Đã có</span>
-            ) : entry.voters > 0 ? (
-              <>
-                <span className="tabular font-semibold text-primary">{entry.score}</span>
-                <span className="block text-[11px] text-muted-foreground">
-                  {entry.voters} người
-                </span>
-              </>
-            ) : entry.unrated ? (
-              <span className="text-[11px] text-muted-foreground">chưa chấm</span>
-            ) : (
-              <>
-                <span className="tabular font-semibold text-muted-foreground">{entry.score}</span>
-                <span className="block text-[11px] text-muted-foreground">của bạn</span>
-              </>
-            )}
-          </span>
-        </button>
+          trailing={
+            <span className="shrink-0 text-right text-xs">
+              {already ? (
+                <span className="text-muted-foreground">Đã có</span>
+              ) : entry.voters > 0 ? (
+                <>
+                  <span className="tabular font-semibold text-primary">{entry.score}</span>
+                  <span className="block text-[11px] text-muted-foreground">
+                    {entry.voters} người
+                  </span>
+                </>
+              ) : entry.unrated ? (
+                <span className="text-[11px] text-muted-foreground">chưa chấm</span>
+              ) : (
+                <>
+                  <span className="tabular font-semibold text-muted-foreground">{entry.score}</span>
+                  <span className="block text-[11px] text-muted-foreground">của bạn</span>
+                </>
+              )}
+            </span>
+          }
+        />
       </li>
     );
   };
@@ -154,7 +154,7 @@ export function SavedPlacePicker({
 
       {needle !== '' ? (
         ranked.length > 0 ? (
-          <ul className="space-y-1">{ranked.map((entry) => place(entry, null))}</ul>
+          <ul className="space-y-1">{ranked.map((entry) => row(entry, null))}</ul>
         ) : (
           pool.length > 0 && (
             <p className="text-xs text-muted-foreground">Không tìm thấy quán nào khớp.</p>
@@ -162,6 +162,18 @@ export function SavedPlacePicker({
         )
       ) : (
         <>
+          {wanted.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                Bạn muốn đi
+                <span className="ml-1 font-normal normal-case text-muted-foreground">
+                  ({wanted.length})
+                </span>
+              </p>
+              <ul className="space-y-1">{wanted.map((entry) => row(entry, null))}</ul>
+            </div>
+          )}
+
           {groups.map((group) => {
             const open = expanded === group.mealId;
             const shown = open ? group.places : group.places.slice(0, PER_GROUP);
@@ -171,7 +183,7 @@ export function SavedPlacePicker({
                   {group.label}
                   <span className="ml-1 font-normal normal-case">({group.places.length})</span>
                 </p>
-                <ul className="space-y-1">{shown.map((entry) => place(entry, group.mealId))}</ul>
+                <ul className="space-y-1">{shown.map((entry) => row(entry, group.mealId))}</ul>
                 {group.places.length > PER_GROUP && (
                   <button
                     type="button"
@@ -191,7 +203,7 @@ export function SavedPlacePicker({
                 Chưa ghi bữa
                 <span className="ml-1 font-normal normal-case">({noMeal.length})</span>
               </p>
-              <ul className="space-y-1">{noMeal.map((entry) => place(entry, null))}</ul>
+              <ul className="space-y-1">{noMeal.map((entry) => row(entry, null))}</ul>
             </div>
           )}
         </>

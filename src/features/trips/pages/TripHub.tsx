@@ -28,6 +28,7 @@ import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
 import * as memories from '@/features/memories/services/memoriesService';
 import * as share from '@/features/memories/services/shareService';
 import * as reviews from '@/services/reviewsService';
+import * as wishlist from '@/services/wishlistService';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
 import type { TravelCategoryId } from '@/lib/travelCategories';
@@ -83,6 +84,9 @@ export function TripHubPage() {
   /** Set when the screen is showing a snapshot instead of live data. */
   const [offlineSince, setOfflineSince] = useState<number | null>(null);
   const [fabCategory, setFabCategory] = useState<TravelCategoryId | undefined>(undefined);
+  /** "Muốn đi" of the signed-in user — the notebook layer's signal, read by the
+   *  picker so a place you already wanted is not buried among the rest. */
+  const [wishlistIds, setWishlistIds] = useState<ReadonlySet<string>>(new Set());
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
 
@@ -103,8 +107,19 @@ export function TripHubPage() {
     }
 
     try {
-      const [found, roster, tripExpenses, paid, items, photos, visible, dests, dishTags, ctx] =
-        await Promise.all([
+      const [
+        found,
+        roster,
+        tripExpenses,
+        paid,
+        items,
+        photos,
+        visible,
+        dests,
+        dishTags,
+        wanted,
+        ctx,
+      ] = await Promise.all([
         trips.getTrip(id),
         tripMembers.getTripMembers(id),
         expensesService.getTripExpenses(id),
@@ -114,6 +129,7 @@ export function TripHubPage() {
         places.getVisiblePlaces(),
         places.getLocationAlbums(),
         places.getTags(),
+        wishlist.getMyWishlistIds(),
         getAuthContext(),
       ]);
       setTrip(found);
@@ -125,6 +141,7 @@ export function TripHubPage() {
       setAllPlaces(visible);
       setDestinations(dests);
       setTagNames(Object.fromEntries(dishTags.map((t) => [t.id, t.name])));
+      setWishlistIds(wanted);
       // Ratings need the place ids, so this one query waits for the rest. The
       // picker renders without it and fills the scores in when it lands.
       void reviews
@@ -497,6 +514,7 @@ export function TripHubPage() {
         savedPlaces={allPlaces}
         ratings={ratings}
         tagNames={tagNames}
+        wishlistIds={wishlistIds}
         destinationId={trip.destinationId}
         slots={slots}
         {...(destinationName ? { destinationName } : {})}

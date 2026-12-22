@@ -3,12 +3,14 @@ import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
 import { slotLabel } from '@/lib/dayRhythms';
 import { cn } from '@/lib/utils';
-import type { TripMember, TripPlaceItem, VoteValue } from '@/types';
+import { PlaceThumb } from '@/components/PlaceThumb';
+import type { FoodNote, TripMember, TripPlaceItem, VoteValue } from '@/types';
 
 export interface InboxItemCardProps {
   item: TripPlaceItem;
-  /** Name to show when the item points at a saved place. */
-  placeName?: string;
+  /** The saved place behind this suggestion, when there is one: its name and
+   *  its photo both come from here. */
+  place?: FoodNote | undefined;
   /** The signed-in user, to highlight their own vote. */
   myUserId: string | null;
   /** The roster, so the card can say who has voted and who is still missing. */
@@ -64,7 +66,7 @@ export function tallyVotes(votes: Record<string, VoteValue>): { yes: number; no:
 /** One suggestion in the Shared Inbox: who likes it, and the two ways out. */
 export function InboxItemCard({
   item,
-  placeName,
+  place,
   myUserId,
   members,
   canConfirm,
@@ -78,20 +80,17 @@ export function InboxItemCard({
   const myVote = myUserId ? (item.votes[myUserId] ?? null) : null;
   const voters = voteRoster(members, item.votes, myUserId);
   const waiting = voters.filter((v) => v.vote === null);
-  const name = placeName || item.title || category.label;
+  const name = place?.placeName || item.title || category.label;
 
   return (
     <article className="rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card">
       <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-            category.soft,
-            category.text
-          )}
-        >
-          <category.icon className="h-5 w-5" aria-hidden="true" />
-        </span>
+        <PlaceThumb
+          place={place}
+          fallbackIcon={category.icon}
+          fallbackClassName={cn(category.soft, category.text)}
+          size="sm"
+        />
         <div className="min-w-0 flex-1">
           <h4 className="truncate text-sm font-semibold">{name}</h4>
           <p className="text-xs text-muted-foreground">
