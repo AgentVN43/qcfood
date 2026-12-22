@@ -91,6 +91,8 @@ describe('/add page share handling', () => {
     // name right there — no screen in between asking where it came from.
     await screen.findByLabelText(/Link Google Maps/);
     expect(screen.getByLabelText(/Tên quán/)).toBeInTheDocument();
+    // The shared link's coordinates are read too, or the place has no spot on a map.
+    expect(await screen.findByText(/21\.00000, 105\.80000/)).toBeInTheDocument();
   });
 
   it('opens on step one with the name field, not on a screen that only routes', async () => {

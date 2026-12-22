@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Link2, LocateFixed, MapPin, Pencil, Save } from 'lucide-react';
+import { ArrowLeft, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { MapsSmartInput } from '@/components/MapsSmartInput';
-import { NearbyMatches } from '@/components/NearbyMatches';
-import { useCurrentPosition } from '@/hooks/useCurrentPosition';
-import { findNearby } from '@/lib/nearby';
+import {
+  PlaceDishFields,
+  PlaceIdentityFields,
+  PublicSwitch,
+  type PlaceIdentity,
+} from '@/components/PlaceFields';
 import { RevisitScoreSelector } from '@/components/RevisitScoreSelector';
 import { ImageUploader, MAX_IMAGES } from '@/components/ImageUploader';
 import { useToast } from '@/components/Toast';
@@ -17,7 +18,7 @@ import * as imageSync from '@/services/imageSync';
 import * as places from '@/services/placesService';
 import { isSupabaseConfigured } from '@/services/supabase';
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
-import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RevisitScore, type Tag } from '@/types';
+import type { FoodNote, RevisitScore } from '@/types';
 import { cn } from '@/lib/utils';
 
 export interface SharePrefill {
@@ -31,59 +32,27 @@ interface NoteFormProps {
   prefill?: SharePrefill;
 }
 
-/** Where a new place's identity comes from. */
-type Source = 'maps' | 'gps' | 'manual';
-
 type Step = 'identify' | 'details';
-
-const SOURCES: { id: Source; label: string; hint: string; icon: typeof Link2 }[] = [
-  {
-    id: 'maps',
-    label: 'Dán link Google Maps',
-    hint: 'Có sẵn tên và toạ độ — chính xác nhất',
-    icon: Link2,
-  },
-  {
-    id: 'gps',
-    label: 'Lấy vị trí hiện tại',
-    hint: 'Đang đứng ngay tại quán, chưa có link',
-    icon: LocateFixed,
-  },
-  { id: 'manual', label: 'Nhập tay', hint: 'Chỉ nhớ mỗi cái tên', icon: Pencil },
-];
 
 export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const online = useOnlineStatus();
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [locations, setLocations] = useState<LocationAlbum[]>([]);
-  const [allTags, setAllTags] = useState<Tag[]>([]);
-
-  const [placeName, setPlaceName] = useState(existingNote?.placeName ?? prefill?.placeName ?? '');
-  const [mapsUrl, setMapsUrl] = useState(existingNote?.mapsUrl ?? prefill?.mapsUrl ?? '');
-  const [coordinates, setCoordinates] = useState<{ lat: number; lng: number } | null>(
-    existingNote?.lat != null && existingNote?.lng != null
-      ? { lat: existingNote.lat, lng: existingNote.lng }
-      : null
-  );
-  const [categoryId, setCategoryId] = useState(existingNote?.categoryId ?? DEFAULT_CATEGORY_ID);
-  const [locationAlbumId, setLocationAlbumId] = useState(existingNote?.locationAlbumId ?? '');
-  const [provinceQuery, setProvinceQuery] = useState('');
+  const [identity, setIdentity] = useState<PlaceIdentity>(() => ({
+    placeName: existingNote?.placeName ?? prefill?.placeName ?? '',
+    mapsUrl: existingNote?.mapsUrl ?? prefill?.mapsUrl ?? '',
+    coords:
+      existingNote?.lat != null && existingNote?.lng != null
+        ? { lat: existingNote.lat, lng: existingNote.lng }
+        : null,
+    categoryId: existingNote ? (existingNote.categoryId ?? '') : DEFAULT_CATEGORY_ID,
+    destinationId: existingNote?.locationAlbumId ?? '',
+  }));
   const [visited, setVisited] = useState(existingNote?.status === 'visited');
   const [mealTimes, setMealTimes] = useState<string[]>(existingNote?.mealTimes ?? []);
   const [tags, setTags] = useState<string[]>(existingNote?.tags ?? []);
   const [isPublic, setIsPublic] = useState(existingNote?.isPublic ?? false);
-
-  const toggleMealTime = (mealId: string) =>
-    setMealTimes((current) =>
-      current.includes(mealId) ? current.filter((m) => m !== mealId) : [...current, mealId]
-    );
-  const toggleTag = (tagId: string) =>
-    setTags((current) =>
-      current.includes(tagId) ? current.filter((t) => t !== tagId) : [...current, tagId]
-    );
 
   const [personalNote, setPersonalNote] = useState(existingNote?.personalNote ?? '');
   const [revisitScore, setRevisitScore] = useState<RevisitScore | null>(
@@ -103,49 +72,14 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
    * A screen that only routes to another screen is a tap spent on nothing.
    */
   const [step, setStep] = useState<Step>('identify');
-  const [source, setSource] = useState<Source>('maps');
   /** Everything the user can see, compared against a fresh fix to catch duplicates. */
   const [knownPlaces, setKnownPlaces] = useState<FoodNote[]>([]);
-  /** Cleared once the user says the nearby places are not the one they mean. */
-  const [dupeDismissed, setDupeDismissed] = useState(false);
-  const position = useCurrentPosition();
-
-  useEffect(() => {
-    places.getCategories().then(setCategories);
-    places.getTags().then(setAllTags);
-    places.getLocationAlbums().then((list) => {
-      setLocations(list);
-      // Resolve the saved province id to its display name for the typeahead.
-      const current = list.find((l) => l.id === (existingNote?.locationAlbumId ?? ''));
-      if (current) setProvinceQuery(current.name);
-    });
-  }, [existingNote?.locationAlbumId]);
 
   // Only the add flow can create a duplicate, so only it pays for the list.
   useEffect(() => {
     if (mode !== 'add') return;
     places.getVisiblePlaces().then(setKnownPlaces).catch(() => setKnownPlaces([]));
   }, [mode]);
-
-  useEffect(() => {
-    if (position.coords) setCoordinates(position.coords);
-  }, [position.coords]);
-
-  const nearby = useMemo(
-    () => (coordinates && !dupeDismissed ? findNearby(knownPlaces, coordinates) : []),
-    [coordinates, dupeDismissed, knownPlaces]
-  );
-
-  const chooseSource = (next: Source) => {
-    setSource(next);
-    if (next === 'gps') position.request();
-  };
-
-  const handleProvinceInput = (value: string) => {
-    setProvinceQuery(value);
-    const match = locations.find((l) => l.name.toLowerCase() === value.trim().toLowerCase());
-    setLocationAlbumId(match?.id ?? '');
-  };
 
   const existingImages = visited ? (note?.images ?? []) : [];
 
@@ -168,7 +102,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   };
 
   const handleSave = async () => {
-    const trimmedName = placeName.trim();
+    const trimmedName = identity.placeName.trim();
     if (!trimmedName) {
       toast('Tên quán là bắt buộc.', 'error');
       return;
@@ -190,19 +124,22 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       const base: FoodNote = {
         id,
         ownerId: note?.ownerId,
-        mapsUrl: mapsUrl.trim() ? mapsUrl.trim() : null,
+        mapsUrl: identity.mapsUrl.trim() || null,
         placeName: trimmedName,
-        categoryId,
-        locationAlbumId,
+        categoryId: identity.categoryId,
+        locationAlbumId: identity.destinationId,
         status: visited ? 'visited' : 'not_visited',
-        personalNote: visited ? personalNote : '',
+        // A place added from a trip can carry a note before anyone has been
+        // there; editing it must not erase that.
+        personalNote:
+          visited || existingNote?.status === 'not_visited' ? personalNote : '',
         revisitScore: visited ? revisitScore : null,
         images: visited ? (note?.images ?? []) : [],
         mealTimes,
         tags,
         isPublic,
-        lat: coordinates?.lat ?? null,
-        lng: coordinates?.lng ?? null,
+        lat: identity.coords?.lat ?? null,
+        lng: identity.coords?.lng ?? null,
         createdAt: note?.createdAt ?? now,
         updatedAt: now,
       };
@@ -242,179 +179,25 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
   };
 
   const identityFields = (
-    <>
-      {mode === 'add' && (
-        <div
-          role="group"
-          aria-label="Cách nhập thông tin quán"
-          className="flex gap-1 rounded-xl bg-surface-subtle p-1"
-        >
-          {SOURCES.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => chooseSource(id)}
-              aria-pressed={source === id}
-              className={cn(
-                'flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors',
-                source === id ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground'
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {source === 'maps' && (
-        <MapsSmartInput
-          value={mapsUrl}
-          onChange={setMapsUrl}
-          onPlaceNameParsed={(name) => setPlaceName((current) => (current ? current : name))}
-          onCoordinatesParsed={setCoordinates}
-        />
-      )}
-
-      {source === 'gps' && (
-        <div className="space-y-1.5">
-          {position.loading && <p className="text-sm text-muted-foreground">Đang lấy vị trí…</p>}
-          {position.error && (
-            <p className="text-sm text-destructive" role="alert">
-              {position.error}
-            </p>
-          )}
-          {!position.loading && (
-            <Button variant="outline" size="sm" onClick={() => position.request()}>
-              <LocateFixed className="h-4 w-4" />
-              {position.coords ? 'Lấy lại vị trí' : 'Lấy vị trí'}
-            </Button>
-          )}
-        </div>
-      )}
-
-      <NearbyMatches
-        matches={nearby}
-        accuracy={position.accuracy}
-        onPick={(place) => navigate(`/place/${place.id}`)}
-        onDismiss={() => setDupeDismissed(true)}
-      />
-
-      {coordinates && (
-        <p className="tabular flex items-center gap-1 text-xs text-success">
-          <MapPin className="h-3 w-3" aria-hidden="true" />
-          {coordinates.lat.toFixed(5)}, {coordinates.lng.toFixed(5)}
-        </p>
-      )}
-
-      <div className="space-y-1">
-        <label htmlFor="place-name" className="text-sm font-medium">
-          Tên quán <span className="text-destructive">*</span>
-        </label>
-        <Input
-          id="place-name"
-          placeholder="VD: Bún chả Hàng Mành"
-          value={placeName}
-          onChange={(event) => setPlaceName(event.target.value)}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label htmlFor="category" className="text-sm font-medium">
-            Phân loại
-          </label>
-          <select
-            id="category"
-            className="flex h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm"
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-          >
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="location" className="text-sm font-medium">
-            Điểm đến
-          </label>
-          <Input
-            id="location"
-            list="destination-options"
-            placeholder="Gõ để tìm điểm đến…"
-            value={provinceQuery}
-            onChange={(event) => handleProvinceInput(event.target.value)}
-            aria-label="Điểm đến"
-            autoComplete="off"
-          />
-          <datalist id="destination-options">
-            {locations.map((location) => (
-              <option key={location.id} value={location.name} />
-            ))}
-          </datalist>
-        </div>
-      </div>
-    </>
+    <PlaceIdentityFields
+      value={identity}
+      onChange={setIdentity}
+      isNew={mode === 'add'}
+      knownPlaces={knownPlaces}
+      onPickNearby={(place) => navigate(`/place/${place.id}`)}
+    />
   );
 
   const detailFields = (
     <>
-      {allTags.length > 0 && (
-        <div className="space-y-1">
-          <span className="text-sm font-medium">
-            Món <span className="font-normal text-muted-foreground">— chọn nhiều được</span>
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {allTags.map((tag) => {
-              const active = tags.includes(tag.id);
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleTag(tag.id)}
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-xs font-medium',
-                    active
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-surface text-muted-foreground'
-                  )}
-                >
-                  {tag.name}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {identity.categoryId !== '' && (
+        <PlaceDishFields
+          tags={tags}
+          onTagsChange={setTags}
+          mealTimes={mealTimes}
+          onMealTimesChange={setMealTimes}
+        />
       )}
-
-      <div className="space-y-1">
-        <span className="text-sm font-medium">Phù hợp cho bữa</span>
-        <div className="flex flex-wrap gap-2">
-          {MEAL_TIMES.map((meal) => {
-            const active = mealTimes.includes(meal.id);
-            return (
-              <button
-                key={meal.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleMealTime(meal.id)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs font-medium',
-                  active
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-border bg-surface text-muted-foreground'
-                )}
-              >
-                {meal.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
 
       <label className="flex items-center justify-between rounded-lg border border-border p-3">
         <span className="text-sm font-medium">Đã đến</span>
@@ -428,22 +211,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         />
       </label>
 
-      <label className="flex items-center justify-between rounded-lg border border-border p-3">
-        <span>
-          <span className="text-sm font-medium">Chia sẻ công khai</span>
-          <span className="block text-xs text-muted-foreground">
-            Người khác có thể xem và đánh giá quán này.
-          </span>
-        </span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label="Chia sẻ công khai"
-          className="h-5 w-9 accent-primary"
-          checked={isPublic}
-          onChange={(event) => setIsPublic(event.target.checked)}
-        />
-      </label>
+      <PublicSwitch checked={isPublic} onChange={setIsPublic} />
 
       {visited && (
         <>
@@ -512,19 +280,18 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         ))}
       </ol>
 
-      {step === 'identify' && (
-        <>
-          {identityFields}
-          <Button
-            className="w-full"
-            size="lg"
-            disabled={!placeName.trim()}
-            onClick={() => setStep('details')}
-          >
-            Tiếp tục
-          </Button>
-        </>
-      )}
+      {/* Hidden, not unmounted, so going back finds the step as it was left. */}
+      <div className={cn('space-y-4', step !== 'identify' && 'hidden')}>
+        {identityFields}
+        <Button
+          className="w-full"
+          size="lg"
+          disabled={!identity.placeName.trim()}
+          onClick={() => setStep('details')}
+        >
+          Tiếp tục
+        </Button>
+      </div>
 
       {step === 'details' && (
         <>

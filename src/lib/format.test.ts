@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  datesBetween,
   formatAmount,
   formatDateRange,
   formatVnd,
+  localIso,
   longDate,
   parseAmount,
   shortDate,
@@ -53,5 +55,29 @@ describe('formatDateRange', () => {
 
   it('spans months and years without inventing a timezone', () => {
     expect(formatDateRange('2026-12-30', '2027-01-02')).toBe('30/12 – 02/01/2027');
+  });
+});
+
+describe('calendar days', () => {
+  it('labels day one with the date the trip starts', () => {
+    expect(datesBetween('2026-06-12', '2026-06-14', 60)).toEqual([
+      '2026-06-12',
+      '2026-06-13',
+      '2026-06-14',
+    ]);
+  });
+
+  it('crosses a month end and keeps to the limit', () => {
+    expect(datesBetween('2026-06-30', '2026-07-01', 60)).toEqual(['2026-06-30', '2026-07-01']);
+    expect(datesBetween('2026-01-01', '2026-12-31', 60)).toHaveLength(60);
+  });
+
+  it('gives no days for a broken range', () => {
+    expect(datesBetween('', '2026-06-14', 60)).toEqual([]);
+    expect(datesBetween('2026-06-14', '2026-06-12', 60)).toEqual([]);
+  });
+
+  it('dates an early-morning moment to that same day', () => {
+    expect(localIso(new Date(2026, 5, 12, 5, 30))).toBe('2026-06-12');
   });
 });

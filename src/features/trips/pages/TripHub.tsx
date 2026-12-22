@@ -29,6 +29,7 @@ import * as memories from '@/features/memories/services/memoriesService';
 import * as share from '@/features/memories/services/shareService';
 import * as reviews from '@/services/reviewsService';
 import * as wishlist from '@/services/wishlistService';
+import { datesBetween } from '@/lib/format';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
 import type { TravelCategoryId } from '@/lib/travelCategories';
@@ -183,18 +184,11 @@ export function TripHubPage() {
   const tab = (searchParams.get('tab') as TabValue | null) ?? defaultTab;
 
   /** ISO date of each day of the trip, so the board can label them. */
-  const dayDates = useMemo(() => {
-    if (!trip) return [];
-    const start = new Date(`${trip.startDate}T00:00:00`);
-    const end = new Date(`${trip.endDate}T00:00:00`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
-    const out: string[] = [];
-    // Guard against a corrupt range: 60 days matches the DB's day_number check.
-    for (let d = new Date(start); d <= end && out.length < 60; d.setDate(d.getDate() + 1)) {
-      out.push(d.toISOString().slice(0, 10));
-    }
-    return out;
-  }, [trip]);
+  const dayDates = useMemo(
+    // 60 days matches the DB's day_number check.
+    () => (trip ? datesBetween(trip.startDate, trip.endDate, 60) : []),
+    [trip]
+  );
 
   const spent = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
 
@@ -554,7 +548,9 @@ export function TripHubPage() {
         ratings={ratings}
         tagNames={tagNames}
         wishlistIds={wishlistIds}
-        onPlaceCreated={(place) => setAllPlaces((current) => [place, ...current])}
+        onPlaceCreated={(place) => 
+          setAllPlaces((current) => [place, ...current.filter((p) => p.id !== place.id)])
+        }
         destinationId={trip.destinationId}
         slots={slots}
         {...(destinationName ? { destinationName } : {})}

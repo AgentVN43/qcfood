@@ -161,7 +161,7 @@ export function SearchResultPage() {
                     <span className="block p-2.5">
                       <span className="block truncate text-sm font-semibold">{note.placeName}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {categoryName(note.categoryId)}
+                        {note.categoryId ? categoryName(note.categoryId) : 'Địa điểm'}
                       </span>
                     </span>
                   </button>

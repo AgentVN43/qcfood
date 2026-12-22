@@ -35,11 +35,36 @@ export function longDate(iso: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
+/**
+ * A moment's date in the device's own calendar, as 'YYYY-MM-DD'.
+ *
+ * Not `toISOString().slice(0, 10)`: that is the UTC date, which in Vietnam is
+ * still yesterday until 7 in the morning.
+ */
+export function localIso(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 /** Today in the device's own calendar, as 'YYYY-MM-DD'. */
 export function todayIso(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return localIso(new Date());
+}
+
+/**
+ * Every date from `start` to `end`, both included, up to `max` days. Counted in
+ * UTC from start to finish, so the device's timezone never shifts a day. Empty
+ * when either date is invalid or the range runs backwards.
+ */
+export function datesBetween(start: string, end: string, max: number): string[] {
+  const first = Date.parse(`${start}T00:00:00Z`);
+  const last = Date.parse(`${end}T00:00:00Z`);
+  if (Number.isNaN(first) || Number.isNaN(last)) return [];
+  const out: string[] = [];
+  for (let t = first; t <= last && out.length < max; t += 86_400_000) {
+    out.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return out;
 }
 
 /**

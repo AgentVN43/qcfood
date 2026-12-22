@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/EmptyState';
 import { getThumbnailUrl } from '@/services/imageUpload';
-import { longDate } from '@/lib/format';
+import { localIso, longDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Feeling, TripMemory } from '../services/memoriesService';
 
@@ -41,7 +41,7 @@ export function MemoriesTab({
     for (const memory of memories) {
       // Photos with no timestamp sit in their own group at the end.
       const key = memory.takenAt
-        ? new Date(memory.takenAt).toISOString().slice(0, 10)
+        ? localIso(new Date(memory.takenAt))
         : '';
       const list = groups.get(key) ?? [];
       list.push(memory);

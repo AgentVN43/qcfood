@@ -60,6 +60,18 @@ export function SavedPlacePicker({
   const pool = scope === 'all' ? places : split.here;
 
   const needle = query.trim().toLowerCase();
+  // Kept under their own heading: a place saved without a destination may well be
+  // in this city, and leaving it out made it look as if it had never been saved.
+  const unplaced = useMemo(
+    () =>
+      scope === 'here'
+        ? rankPlaces(
+            split.unplaced.filter((p) => !needle || p.placeName.toLowerCase().includes(needle)),
+            ratings
+          )
+        : [],
+    [scope, split.unplaced, needle, ratings]
+  );
   const ranked = useMemo(
     () =>
       rankPlaces(
@@ -142,13 +154,6 @@ export function SavedPlacePicker({
           {scope === 'here'
             ? `Chưa có quán nào đã lưu ở ${destinationName ?? 'điểm đến này'}.`
             : 'Chưa lưu quán nào.'}
-          {split.unplaced.length > 0 && (
-            <>
-              {' '}
-              Có {split.unplaced.length} quán chưa gán điểm đến — mở quán đó và chọn điểm đến thì
-              nó sẽ hiện ở đây.
-            </>
-          )}
         </p>
       )}
 
@@ -156,7 +161,8 @@ export function SavedPlacePicker({
         ranked.length > 0 ? (
           <ul className="space-y-1">{ranked.map((entry) => row(entry, null))}</ul>
         ) : (
-          pool.length > 0 && (
+          pool.length + split.unplaced.length > 0 &&
+          unplaced.length === 0 && (
             <p className="text-xs text-muted-foreground">Không tìm thấy quán nào khớp.</p>
           )
         )
@@ -209,6 +215,31 @@ export function SavedPlacePicker({
         </>
       )}
 
+      {unplaced.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Chưa gán điểm đến
+            <span className="ml-1 font-normal normal-case">({unplaced.length})</span>
+          </p>
+          <ul className="space-y-1">
+            {(needle || expanded === 'unplaced' ? unplaced : unplaced.slice(0, PER_GROUP)).map(
+              (entry) => row(entry, null)
+            )}
+          </ul>
+          {!needle && unplaced.length > PER_GROUP && (
+            <button
+              type="button"
+              onClick={() => setExpanded(expanded === 'unplaced' ? null : 'unplaced')}
+              className="text-xs text-primary underline underline-offset-2"
+            >
+              {expanded === 'unplaced'
+                ? 'Thu gọn'
+                : `Xem thêm ${unplaced.length - PER_GROUP} quán`}
+            </button>
+          )}
+        </div>
+      )}
+
       {destinationId !== null && (split.elsewhere.length > 0 || scope === 'all') && (
         <button
           type="button"
@@ -217,7 +248,7 @@ export function SavedPlacePicker({
         >
           {scope === 'all'
             ? `Chỉ hiện quán ở ${destinationName ?? 'điểm đến này'}`
-            : `Tìm ở tất cả điểm đến (${split.elsewhere.length + split.unplaced.length} quán khác)`}
+            : `Tìm ở tất cả điểm đến (${split.elsewhere.length} quán khác)`}
         </button>
       )}
     </div>

@@ -14,6 +14,7 @@ import * as reviews from '@/services/reviewsService';
 import * as wishlist from '@/services/wishlistService';
 import * as trips from '@/services/tripsService';
 import * as tripPlaces from '@/features/trips/services/tripPlacesService';
+import { groupForSavedPlace } from '@/features/trips/utils/placeFromTrip';
 import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
 import type { Category, FoodNote, LocationAlbum, RatingSummary, Trip } from '@/types';
 
@@ -122,7 +123,7 @@ export function WishlistPage() {
         tripId: trip.id,
         placeId: addingPlace.id,
         status: 'inbox',
-        travelCategory: 'food',
+        travelCategory: groupForSavedPlace(addingPlace),
         title: addingPlace.placeName,
         ...(slot ? { timeSlot: slot } : {}),
         ...(addingPlace.lat != null && addingPlace.lng != null

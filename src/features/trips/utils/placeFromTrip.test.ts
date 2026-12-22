@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { becomesSavedPlace, draftPlaceFromTrip, needsDishStep } from './placeFromTrip';
+import { becomesSavedPlace, draftPlaceFromTrip, groupForSavedPlace, needsDishStep } from './placeFromTrip';
 
 describe('becomesSavedPlace', () => {
   it('saves the groups that describe a venue', () => {
@@ -20,19 +20,26 @@ describe('becomesSavedPlace', () => {
 });
 
 describe('needsDishStep', () => {
-  it('asks about món only for a new food place', () => {
-    expect(needsDishStep('food', null)).toBe(true);
-  });
-
-  it('skips the step for a place already in the notebook', () => {
-    // It already has its món; asking again would overwrite nothing useful.
-    expect(needsDishStep('food', 'place-1')).toBe(false);
+  it('asks about món only for a place to eat', () => {
+    expect(needsDishStep('food', 'cat-cafe')).toBe(true);
+    expect(needsDishStep('food', '')).toBe(false);
   });
 
   it('skips the step for groups that have no món', () => {
     for (const id of ['transport', 'stay', 'activity', 'shopping', 'other']) {
-      expect(needsDishStep(id, null)).toBe(false);
+      expect(needsDishStep(id, 'cat-cafe')).toBe(false);
     }
+  });
+});
+
+describe('groupForSavedPlace', () => {
+  it('follows the group the user picked', () => {
+    expect(groupForSavedPlace({ categoryId: 'cat-cafe' }, 'activity')).toBe('activity');
+  });
+
+  it('is food only when the place has a venue type', () => {
+    expect(groupForSavedPlace({ categoryId: 'cat-cafe' })).toBe('food');
+    expect(groupForSavedPlace({ categoryId: '' })).toBe('other');
   });
 });
 
@@ -48,6 +55,16 @@ describe('draftPlaceFromTrip', () => {
 
   it('starts private, so a half-finished entry never lands in the shared directory', () => {
     expect(draftPlaceFromTrip(base).isPublic).toBe(false);
+  });
+
+  it('keeps the phân loại and visibility chosen in the form', () => {
+    const place = draftPlaceFromTrip({ ...base, categoryId: 'cat-cafe', isPublic: true });
+    expect(place.categoryId).toBe('cat-cafe');
+    expect(place.isPublic).toBe(true);
+  });
+
+  it('does not file a hotel under a food category', () => {
+    expect(draftPlaceFromTrip({ ...base, categoryId: '' }).categoryId).toBe('');
   });
 
   it('inherits the trip destination so the place lands in the right city', () => {

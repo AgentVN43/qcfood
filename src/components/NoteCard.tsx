@@ -69,9 +69,11 @@ export function NoteCard({
           <div className="space-y-1">
             <h3 className="font-bold line-clamp-1 text-sm text-foreground">{note.placeName}</h3>
             <div className="flex flex-wrap gap-1">
-              <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                {categoryName}
-              </Badge>
+              {note.categoryId && (
+                <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                  {categoryName}
+                </Badge>
+              )}
             </div>
           </div>
 
@@ -120,7 +122,7 @@ export function NoteCard({
           )}
         </div>
         <div className="flex flex-wrap gap-1">
-          <Badge variant="default">{categoryName}</Badge>
+          {note.categoryId && <Badge variant="default">{categoryName}</Badge>}
           <Badge variant="secondary">
             <MapPin className="h-3 w-3" />
             {locationName}

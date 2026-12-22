@@ -1,4 +1,5 @@
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
+import type { TravelCategoryId } from '@/lib/travelCategories';
 import type { FoodNote } from '@/types';
 
 /**
@@ -17,16 +18,28 @@ export function becomesSavedPlace(travelCategory: string): boolean {
 }
 
 /**
- * Whether adding this item needs a second step at all.
+ * Whether a new item needs a second step at all.
  *
- * Only a food place has món and bữa to ask about, and only when it is being
- * created here — one picked from the notebook already carries both. A bus leg
- * has neither, so a second screen would ask nothing. The number of steps
- * follows what the thing actually has, instead of being the same for all six
- * groups because the form was written once.
+ * Only a place to eat has món and bữa to ask about. A bus leg has neither, and
+ * nor does somewhere marked "Không phải quán ăn", so a second screen would ask
+ * nothing.
  */
-export function needsDishStep(travelCategory: string, linkedPlaceId: string | null): boolean {
-  return linkedPlaceId === null && travelCategory === 'food';
+export function needsDishStep(travelCategory: string, categoryId: string): boolean {
+  return travelCategory === 'food' && categoryId !== '';
+}
+
+/**
+ * The travel group for a saved place going into a trip.
+ *
+ * What the user picked wins. Otherwise a place with a venue type is somewhere to
+ * eat; one without could be a hotel or a waterfall, and the notebook does not
+ * record which, so it is not labelled as food.
+ */
+export function groupForSavedPlace(
+  place: Pick<FoodNote, 'categoryId'>,
+  picked?: TravelCategoryId
+): TravelCategoryId {
+  return picked ?? (place.categoryId ? 'food' : 'other');
 }
 
 export interface PlaceDraftFromTrip {
@@ -36,6 +49,9 @@ export interface PlaceDraftFromTrip {
   lng?: number | null;
   /** The trip's destination, so the place lands in the right city. */
   destinationId?: string | null;
+  /** Venue type; empty for somewhere that is not a place to eat. */
+  categoryId?: string;
+  isPublic?: boolean;
   note?: string;
   /** Dish tags («loại món»), only meaningful for a food place. */
   tags?: readonly string[];
@@ -48,7 +64,7 @@ export interface PlaceDraftFromTrip {
 /**
  * Builds the notebook record for a place someone typed into a trip.
  *
- * It starts **private** (`isPublic: false`). The trip is where you note things
+ * It starts **private** unless the user says otherwise. The trip is where you note things
  * down in a hurry, often with nothing but a name; publishing that straight into
  * a directory everyone reads would fill the directory with half-finished
  * entries. Private still means it shows in "Quán của tôi" and in the picker
@@ -61,7 +77,7 @@ export function draftPlaceFromTrip(input: PlaceDraftFromTrip): FoodNote {
     id: input.id ?? crypto.randomUUID(),
     mapsUrl: input.mapsUrl?.trim() ? input.mapsUrl.trim() : null,
     placeName: input.placeName.trim(),
-    categoryId: DEFAULT_CATEGORY_ID,
+    categoryId: input.categoryId ?? DEFAULT_CATEGORY_ID,
     locationAlbumId: input.destinationId ?? '',
     status: 'not_visited',
     personalNote: input.note?.trim() ? input.note.trim() : '',
@@ -69,7 +85,7 @@ export function draftPlaceFromTrip(input: PlaceDraftFromTrip): FoodNote {
     images: [],
     mealTimes: [...(input.mealTimes ?? [])],
     tags: [...(input.tags ?? [])],
-    isPublic: false,
+    isPublic: input.isPublic ?? false,
     lat: input.lat ?? null,
     lng: input.lng ?? null,
     createdAt: now,

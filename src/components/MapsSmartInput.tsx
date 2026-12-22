@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, ClipboardPaste, MapPin } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,8 @@ interface MapsSmartInputProps {
   onPlaceNameParsed: (placeName: string) => void;
   /** Fired with parsed lat/lng (or null) whenever a Maps URL is read/resolved. */
   onCoordinatesParsed?: (coords: { lat: number; lng: number } | null) => void;
+  /** Read the link already in `value` once on mount — it was shared in, not typed. */
+  readOnMount?: boolean;
 }
 
 /**
@@ -23,6 +25,7 @@ export function MapsSmartInput({
   onChange,
   onPlaceNameParsed,
   onCoordinatesParsed,
+  readOnMount = false,
 }: MapsSmartInputProps) {
   const [warning, setWarning] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
@@ -52,6 +55,13 @@ export function MapsSmartInput({
     }
     setWarning('Không đọc được tên quán từ link — hãy nhập tên quán thủ công.');
   };
+
+  // A link shared from Google Maps never fires onChange, so its coordinates were
+  // never read and the place could not be put on a trip's map.
+  useEffect(() => {
+    if (readOnMount) handleChange(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const resolveShortLink = async (shortUrl: string) => {
     setResolving(true);

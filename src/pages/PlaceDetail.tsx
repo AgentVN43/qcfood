@@ -13,6 +13,7 @@ import * as favorites from '@/services/favoritesService';
 import * as wishlist from '@/services/wishlistService';
 import * as trips from '@/services/tripsService';
 import * as tripPlaces from '@/features/trips/services/tripPlacesService';
+import { groupForSavedPlace } from '@/features/trips/utils/placeFromTrip';
 import { AddToTripDrawer } from '@/features/trips/components/AddToTripDrawer';
 import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
 import * as places from '@/services/placesService';
@@ -278,7 +279,7 @@ export function PlaceDetailPage() {
       tripId,
       placeId: note.id,
       status: 'inbox',
-      travelCategory: 'food',
+      travelCategory: groupForSavedPlace(note),
       title: note.placeName,
       ...(slot ? { timeSlot: slot } : {}),
       ...(note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : {}),
