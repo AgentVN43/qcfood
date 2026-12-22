@@ -16,6 +16,19 @@ export function becomesSavedPlace(travelCategory: string): boolean {
   return (VENUE_CATEGORIES as readonly string[]).includes(travelCategory);
 }
 
+/**
+ * Whether adding this item needs a second step at all.
+ *
+ * Only a food place has món and bữa to ask about, and only when it is being
+ * created here — one picked from the notebook already carries both. A bus leg
+ * has neither, so a second screen would ask nothing. The number of steps
+ * follows what the thing actually has, instead of being the same for all six
+ * groups because the form was written once.
+ */
+export function needsDishStep(travelCategory: string, linkedPlaceId: string | null): boolean {
+  return linkedPlaceId === null && travelCategory === 'food';
+}
+
 export interface PlaceDraftFromTrip {
   placeName: string;
   mapsUrl?: string | null;
@@ -24,6 +37,10 @@ export interface PlaceDraftFromTrip {
   /** The trip's destination, so the place lands in the right city. */
   destinationId?: string | null;
   note?: string;
+  /** Dish tags («loại món»), only meaningful for a food place. */
+  tags?: readonly string[];
+  /** Which meals it suits, which is what `suggestSlot` later reads. */
+  mealTimes?: readonly string[];
   now?: number;
   id?: string;
 }
@@ -50,8 +67,8 @@ export function draftPlaceFromTrip(input: PlaceDraftFromTrip): FoodNote {
     personalNote: input.note?.trim() ? input.note.trim() : '',
     revisitScore: null,
     images: [],
-    mealTimes: [],
-    tags: [],
+    mealTimes: [...(input.mealTimes ?? [])],
+    tags: [...(input.tags ?? [])],
     isPublic: false,
     lat: input.lat ?? null,
     lng: input.lng ?? null,

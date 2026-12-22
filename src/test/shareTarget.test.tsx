@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import App from '@/App';
 import { resolveSharePrefill } from '@/pages/AddNote';
@@ -86,22 +87,41 @@ describe('/add page share handling', () => {
       </MemoryRouter>
     );
 
-    // The link is already in hand; asking how the user got it would be a tap
-    // spent on a question they have just answered.
+    // The link is already in hand, so step one opens on the Maps field with the
+    // name right there — no screen in between asking where it came from.
     await screen.findByLabelText(/Link Google Maps/);
-    expect(screen.queryByRole('button', { name: /Nhập tay/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Tên quán/)).toBeInTheDocument();
   });
 
-  it('asks how the place was found when opened with no share data', async () => {
+  it('opens on step one with the name field, not on a screen that only routes', async () => {
     render(
       <MemoryRouter initialEntries={['/add']}>
         <App />
       </MemoryRouter>
     );
 
-    expect(await screen.findByRole('button', { name: /Lấy vị trí hiện tại/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Dán link Google Maps/ })).toBeInTheDocument();
-    // The name field belongs to the next step, not this one.
-    expect(screen.queryByLabelText(/Tên quán/)).not.toBeInTheDocument();
+    // Everything that identifies the place is on one screen: how to fill it in
+    // is a switch, not a step of its own.
+    expect(await screen.findByLabelText(/Tên quán/)).toBeInTheDocument();
+    const switcher = screen.getByRole('group', { name: /Cách nhập thông tin quán/ });
+    expect(within(switcher).getByRole('button', { name: /Lấy vị trí/ })).toBeInTheDocument();
+    expect(within(switcher).getByRole('button', { name: /Dán link/ })).toBeInTheDocument();
+    // Phân loại and điểm đến sit here too, so step two is only about the food.
+    expect(screen.getByLabelText(/Điểm đến/)).toBeInTheDocument();
+  });
+
+  it('keeps the dish step behind step one, so a new place is never one long scroll', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/add']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    await user.type(await screen.findByLabelText(/Tên quán/), 'Bánh căn Nhà Chung');
+    expect(screen.queryByText(/Phù hợp cho bữa/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    expect(await screen.findByText(/Phù hợp cho bữa/)).toBeInTheDocument();
   });
 });

@@ -19,7 +19,8 @@ import {
 import { type TravelCategoryId } from '@/lib/travelCategories';
 import { extractFirstUrl } from '@/services/mapsParser';
 import * as places from '@/services/placesService';
-import { becomesSavedPlace, draftPlaceFromTrip } from '../utils/placeFromTrip';
+import { MEAL_TIMES, type Tag } from '@/types';
+import { becomesSavedPlace, draftPlaceFromTrip, needsDishStep } from '../utils/placeFromTrip';
 import { SavedPlacePicker } from './SavedPlacePicker';
 import type { Rating } from '../utils/placePicker';
 import { ScanButton } from '@/features/ai/components/ScanButton';
@@ -98,6 +99,10 @@ export function QuickAddDrawer({
   const [category, setCategory] = useState<TravelCategoryId>('food');
   const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
+  /** Only asked for a food place being created here; see `hasDishStep`. */
+  const [dishTags, setDishTags] = useState<string[]>([]);
+  const [mealTimes, setMealTimes] = useState<string[]>([]);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
   const [link, setLink] = useState('');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [placeId, setPlaceId] = useState<string | null>(null);
@@ -117,6 +122,8 @@ export function QuickAddDrawer({
   useEffect(() => {
     if (!open) return;
     setStep('saved');
+    setDishTags([]);
+    setMealTimes([]);
     setSource(null);
     setCategory(defaultCategory ?? 'food');
     setTitle('');
@@ -136,6 +143,10 @@ export function QuickAddDrawer({
 
   // A fix straight from the phone is the one case where we hold coordinates the
   // user never saw, so it is also the one case worth checking for a duplicate.
+  useEffect(() => {
+    if (open && allTags.length === 0) places.getTags().then(setAllTags).catch(() => undefined);
+  }, [open, allTags.length]);
+
   useEffect(() => {
     if (position.coords) setCoords(position.coords);
   }, [position.coords]);
@@ -175,6 +186,8 @@ export function QuickAddDrawer({
     }
   };
 
+  const hasDishStep = needsDishStep(category, placeId);
+
   const chooseSource = (next: Source) => {
     setSource(next);
     setError('');
@@ -204,6 +217,8 @@ export function QuickAddDrawer({
           lng: coords?.lng ?? null,
           destinationId,
           note,
+          tags: dishTags,
+          mealTimes,
         });
         await places.pushNote(draft);
         linkedPlaceId = draft.id;
@@ -231,7 +246,13 @@ export function QuickAddDrawer({
   };
 
   const stepTitle =
-    step === 'saved' ? 'Thêm vào hộp gom' : step === 'identify' ? 'Địa điểm nào?' : 'Thêm chi tiết';
+    step === 'saved' ? 'Thêm vào hộp gom' : step === 'identify' ? 'Địa điểm nào?' : 'Quán này có món gì?';
+
+  /**
+   * The bar is drawn only when there really are two steps. Showing "1 trên 2"
+   * above a form that finishes on this screen promises a step that never comes.
+   */
+  const showSteps = step === 'details' || (step === 'identify' && hasDishStep);
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
@@ -240,8 +261,11 @@ export function QuickAddDrawer({
           <DrawerTitle>{stepTitle}</DrawerTitle>
         </DrawerHeader>
 
-        {step !== 'saved' && (
-          <ol className="flex items-center gap-2 px-4 pb-3" aria-label="Bước 1 trên 2">
+        {showSteps && (
+          <ol
+            className="flex items-center gap-2 px-4 pb-3"
+            aria-label={`Bước ${step === 'identify' ? 1 : 2} trên 2`}
+          >
             {['identify', 'details'].map((s, i) => (
               <li
                 key={s}
@@ -391,11 +415,7 @@ export function QuickAddDrawer({
                   />
                 </div>
               )}
-            </>
-          )}
 
-          {step === 'details' && (
-            <>
               <div className="space-y-1.5">
                 <span className="text-sm font-medium">Nhóm</span>
                 <CategoryChips value={category} onChange={setCategory} />
@@ -443,6 +463,80 @@ export function QuickAddDrawer({
             </>
           )}
 
+          {step === 'details' && (
+            <>
+              <div className="space-y-1.5">
+                <span className="text-sm font-medium">
+                  Món <span className="font-normal text-muted-foreground">— chọn nhiều được</span>
+                </span>
+                {allTags.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Chưa tải được danh sách món. Bỏ qua cũng được, sửa sau trong sổ tay.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {allTags.map((tag) => {
+                      const picked = dishTags.includes(tag.id);
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          aria-pressed={picked}
+                          onClick={() =>
+                            setDishTags((current) =>
+                              picked ? current.filter((id) => id !== tag.id) : [...current, tag.id]
+                            )
+                          }
+                          className={cn(
+                            'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                            picked
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-border text-muted-foreground'
+                          )}
+                        >
+                          {tag.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-sm font-medium">
+                  Hợp cho bữa{' '}
+                  <span className="font-normal text-muted-foreground">— để gợi ý buổi sau này</span>
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {MEAL_TIMES.map((meal) => {
+                    const picked = mealTimes.includes(meal.id);
+                    return (
+                      <button
+                        key={meal.id}
+                        type="button"
+                        aria-pressed={picked}
+                        onClick={() =>
+                          setMealTimes((current) =>
+                            picked ? current.filter((id) => id !== meal.id) : [...current, meal.id]
+                          )
+                        }
+                        className={cn(
+                          'rounded-full border px-3 py-1.5 text-xs font-medium transition-colors',
+                          picked
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border text-muted-foreground'
+                        )}
+                      >
+                        {meal.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+            </>
+          )}
+
           {error && (
             <p className="text-sm text-destructive" role="alert">
               {error}
@@ -465,10 +559,16 @@ export function QuickAddDrawer({
 
           {step === 'identify' && (
             <>
-              <Button disabled={!title.trim()} onClick={() => setStep('details')}>
-                Tiếp tục
-              </Button>
-              <Button variant="ghost" onClick={() => setStep('saved')}>
+              {hasDishStep ? (
+                <Button disabled={!title.trim()} onClick={() => setStep('details')}>
+                  Tiếp tục
+                </Button>
+              ) : (
+                <Button disabled={saving || !title.trim()} onClick={() => void submit()}>
+                  {saving ? 'Đang thêm…' : 'Thêm vào hộp gom'}
+                </Button>
+              )}
+              <Button variant="ghost" disabled={saving} onClick={() => setStep('saved')}>
                 <ArrowLeft className="h-4 w-4" />
                 Quay lại
               </Button>

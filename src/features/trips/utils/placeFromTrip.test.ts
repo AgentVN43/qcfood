@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { becomesSavedPlace, draftPlaceFromTrip } from './placeFromTrip';
+import { becomesSavedPlace, draftPlaceFromTrip, needsDishStep } from './placeFromTrip';
 
 describe('becomesSavedPlace', () => {
   it('saves the groups that describe a venue', () => {
@@ -16,6 +16,23 @@ describe('becomesSavedPlace', () => {
 
   it('says no to a group it does not know', () => {
     expect(becomesSavedPlace('nonsense')).toBe(false);
+  });
+});
+
+describe('needsDishStep', () => {
+  it('asks about món only for a new food place', () => {
+    expect(needsDishStep('food', null)).toBe(true);
+  });
+
+  it('skips the step for a place already in the notebook', () => {
+    // It already has its món; asking again would overwrite nothing useful.
+    expect(needsDishStep('food', 'place-1')).toBe(false);
+  });
+
+  it('skips the step for groups that have no món', () => {
+    for (const id of ['transport', 'stay', 'activity', 'shopping', 'other']) {
+      expect(needsDishStep(id, null)).toBe(false);
+    }
   });
 });
 
@@ -63,6 +80,19 @@ describe('draftPlaceFromTrip', () => {
     expect(place.status).toBe('not_visited');
     expect(place.revisitScore).toBeNull();
     expect(place.images).toEqual([]);
+  });
+
+  it('keeps the dish tags and meal times it was given', () => {
+    const place = draftPlaceFromTrip({ ...base, tags: ['bun-pho-my'], mealTimes: ['an-sang'] });
+    expect(place.tags).toEqual(['bun-pho-my']);
+    expect(place.mealTimes).toEqual(['an-sang']);
+  });
+
+  it('copies the lists rather than holding the caller\'s arrays', () => {
+    const tags = ['bun-pho-my'];
+    const place = draftPlaceFromTrip({ ...base, tags });
+    tags.push('com-xoi');
+    expect(place.tags).toEqual(['bun-pho-my']);
   });
 
   it('carries the trip note across as the personal note', () => {

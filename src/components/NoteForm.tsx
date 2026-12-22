@@ -34,7 +34,7 @@ interface NoteFormProps {
 /** Where a new place's identity comes from. */
 type Source = 'maps' | 'gps' | 'manual';
 
-type Step = 'source' | 'identify' | 'details';
+type Step = 'identify' | 'details';
 
 const SOURCES: { id: Source; label: string; hint: string; icon: typeof Link2 }[] = [
   {
@@ -95,17 +95,15 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   /**
    * Adding is a wizard; editing is not. Someone who came back to fix one field
-   * should not be walked through three screens to reach it.
+   * should not be walked through screens to reach it.
    *
-   * A share from Google Maps arrives with the link already in hand, so that
-   * answers step one and we drop straight into the details.
+   * Step 1 is everything that identifies the place — link, name, phân loại,
+   * điểm đến — and step 2 is what only a food place has. How you fill the link
+   * (paste, GPS, by hand) used to be a screen of its own; it is a switch now.
+   * A screen that only routes to another screen is a tap spent on nothing.
    */
-  const [step, setStep] = useState<Step>(() =>
-    mode === 'edit' ? 'identify' : prefill?.mapsUrl ? 'identify' : 'source'
-  );
-  const [source, setSource] = useState<Source | null>(() =>
-    mode === 'edit' || prefill?.mapsUrl ? 'maps' : null
-  );
+  const [step, setStep] = useState<Step>('identify');
+  const [source, setSource] = useState<Source>('maps');
   /** Everything the user can see, compared against a fresh fix to catch duplicates. */
   const [knownPlaces, setKnownPlaces] = useState<FoodNote[]>([]);
   /** Cleared once the user says the nearby places are not the one they mean. */
@@ -140,7 +138,6 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   const chooseSource = (next: Source) => {
     setSource(next);
-    setStep('identify');
     if (next === 'gps') position.request();
   };
 
@@ -246,6 +243,30 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   const identityFields = (
     <>
+      {mode === 'add' && (
+        <div
+          role="group"
+          aria-label="Cách nhập thông tin quán"
+          className="flex gap-1 rounded-xl bg-surface-subtle p-1"
+        >
+          {SOURCES.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => chooseSource(id)}
+              aria-pressed={source === id}
+              className={cn(
+                'flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors',
+                source === id ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground'
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {source === 'maps' && (
         <MapsSmartInput
           value={mapsUrl}
@@ -479,41 +500,17 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
   return (
     <div className="space-y-4">
-      {step !== 'source' && (
-        <ol className="flex items-center gap-2" aria-label={`Bước ${step === 'identify' ? 1 : 2} trên 2`}>
-          {['identify', 'details'].map((s, i) => (
-            <li
-              key={s}
-              className={cn(
-                'h-1 flex-1 rounded-full',
-                i === 0 || step === 'details' ? 'bg-primary' : 'bg-surface-subtle'
-              )}
-            />
-          ))}
-        </ol>
-      )}
-
-      {step === 'source' && (
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">Bạn có gì về quán này?</p>
-          <div className="grid gap-2">
-            {SOURCES.map(({ id, label, hint, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => chooseSource(id)}
-                className="flex items-center gap-3 rounded-2xl border border-border px-3 py-3 text-left"
-              >
-                <Icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium">{label}</span>
-                  <span className="block text-xs text-muted-foreground">{hint}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <ol className="flex items-center gap-2" aria-label={`Bước ${step === 'identify' ? 1 : 2} trên 2`}>
+        {['identify', 'details'].map((s, i) => (
+          <li
+            key={s}
+            className={cn(
+              'h-1 flex-1 rounded-full',
+              i === 0 || step === 'details' ? 'bg-primary' : 'bg-surface-subtle'
+            )}
+          />
+        ))}
+      </ol>
 
       {step === 'identify' && (
         <>
@@ -525,10 +522,6 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
             onClick={() => setStep('details')}
           >
             Tiếp tục
-          </Button>
-          <Button variant="ghost" className="w-full" onClick={() => setStep('source')}>
-            <ArrowLeft className="h-4 w-4" />
-            Chọn cách khác
           </Button>
         </>
       )}
