@@ -24,9 +24,14 @@ export interface ShareDrawerProps {
 }
 
 /**
- * Sharing in one place: the on/off switch (owner only), the link, and the
+ * The read-only link: the on/off switch (owner only), the link, and the
  * plain-text copy for chat apps. Turning sharing back on mints a new code, so
  * the drawer says so before the user flips it.
+ *
+ * It says plainly what it is NOT. People read "chia sẻ" as "cùng làm", and a
+ * clone that silently stops tracking the original is the kind of surprise that
+ * is only found after a day of planning in the wrong copy. Co-editing lives in
+ * MembersDrawer.
  */
 export function ShareDrawer({
   open,
@@ -82,7 +87,7 @@ export function ShareDrawer({
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Chia sẻ chuyến đi</DrawerTitle>
+          <DrawerTitle>Chia sẻ link xem</DrawerTitle>
         </DrawerHeader>
 
         <div className="space-y-4 overflow-y-auto px-4 pb-2">
@@ -93,6 +98,12 @@ export function ShareDrawer({
                 <p className="text-xs text-muted-foreground">
                   Ai có link đều xem được lịch trình mà không cần đăng nhập. Chi tiêu, ghi chú
                   nhóm và danh sách tài khoản không nằm trong link này.
+                </p>
+                <p className="rounded-xl bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
+                  Link này <strong>chỉ để xem</strong>. Người nhận bấm “chép chuyến” thì thành một
+                  chuyến riêng của họ, sửa gì bạn cũng không thấy. Muốn ai đó cùng thêm quán và
+                  chia tiền trên chính chuyến này thì mời họ ở mục <strong>Người đi cùng</strong>
+                  {' '}(chạm vào các ảnh đại diện ở đầu màn hình).
                 </p>
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-subtle px-3 py-2">
                   <Link2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -120,8 +131,10 @@ export function ShareDrawer({
           ) : (
             <>
               <p className="text-sm text-muted-foreground">
-                Chuyến này đang riêng tư. Bật chia sẻ để tạo một link ngắn cho người ngoài xem
-                lịch trình — họ chỉ thấy các điểm đã chốt, không thấy chi tiêu.
+                Chuyến này đang riêng tư. Bật chia sẻ để tạo một link ngắn cho người ngoài
+                <strong> xem</strong> lịch trình — họ chỉ thấy các điểm đã chốt, không thấy chi
+                tiêu, và không sửa được gì. Muốn cùng lên kế hoạch thì mời vào mục Người đi cùng,
+                đừng dùng link này.
               </p>
               {isOwner ? (
                 <Button disabled={busy} onClick={() => void toggle(true)}>

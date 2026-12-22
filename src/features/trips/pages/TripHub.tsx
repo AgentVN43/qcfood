@@ -20,6 +20,7 @@ import { ExpenseFormDrawer } from '@/features/expenses/components/ExpenseFormDra
 import { TripHero } from '../components/TripHero';
 import { TravelFab } from '../components/TravelFab';
 import { QuickAddDrawer } from '../components/QuickAddDrawer';
+import { MembersDrawer } from '../components/MembersDrawer';
 import { ItineraryTab } from '../components/ItineraryTab';
 import { MemoriesTab } from '@/features/memories/components/MemoriesTab';
 import { PhotoImportDrawer } from '@/features/memories/components/PhotoImportDrawer';
@@ -78,6 +79,7 @@ export function TripHubPage() {
   const [quickAdd, setQuickAdd] = useState(false);
   const [photoImport, setPhotoImport] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
   /** Set when the screen is showing a snapshot instead of live data. */
   const [offlineSince, setOfflineSince] = useState<number | null>(null);
   const [fabCategory, setFabCategory] = useState<TravelCategoryId | undefined>(undefined);
@@ -374,6 +376,7 @@ export function TripHubPage() {
         {...(destination?.name ? { destinationName: destination.name } : {})}
         {...(destination?.imageUrl ? { imageUrl: destination.imageUrl } : {})}
         onShare={() => setShareOpen(true)}
+        onMembers={() => setMembersOpen(true)}
       />
 
       <Tabs items={TABS} />
@@ -523,6 +526,30 @@ export function TripHubPage() {
             lng: i.lng,
           }))}
         onImport={importPhotos}
+      />
+
+      <MembersDrawer
+        open={membersOpen}
+        onOpenChange={setMembersOpen}
+        members={members}
+        ownerName={members.find((m) => m.userId === trip.ownerId)?.displayName ?? ''}
+        isOwner={myUserId !== null && myUserId === trip.ownerId}
+        disabled={offline}
+        onAdd={async (draft) => {
+          await tripMembers.addTripMember(trip.id, draft);
+          setMembers(await tripMembers.getTripMembers(trip.id));
+        }}
+        onRemove={async (member) => {
+          const result = await tripMembers.removeTripMember(member.id);
+          if (!result.ok) {
+            throw new Error(
+              result.reason === 'owner'
+                ? 'Không xoá được chủ chuyến.'
+                : 'Người này đã trả tiền cho một khoản chi — xoá hoặc đổi người trả khoản đó trước.'
+            );
+          }
+          setMembers(await tripMembers.getTripMembers(trip.id));
+        }}
       />
 
       <ShareDrawer

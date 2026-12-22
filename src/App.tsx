@@ -1,11 +1,12 @@
-import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
-import { AuthGate } from '@/components/AuthGate';
-import { Layout } from '@/components/Layout';
-import { ToastProvider } from '@/components/Toast';
-import { AuthProvider } from '@/hooks/useAuth';
-import { Skeleton } from '@/components/ui/skeleton';
-import { DashboardPage } from '@/pages/Dashboard';
+import { lazy, Suspense } from "react";
+import { Route, Routes } from "react-router-dom";
+import { AuthGate } from "@/components/AuthGate";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { Layout } from "@/components/Layout";
+import { ToastProvider } from "@/components/Toast";
+import { AuthProvider } from "@/hooks/useAuth";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DashboardPage } from "@/pages/Dashboard";
 
 /*
  * Only the dashboard is in the first bundle — it is what opens from the home
@@ -13,46 +14,54 @@ import { DashboardPage } from '@/pages/Dashboard';
  * initial download small on the 4G someone actually travels with.
  */
 const PlaceListPage = lazy(() =>
-  import('@/pages/PlaceList').then((m) => ({ default: m.PlaceListPage }))
+  import("@/pages/PlaceList").then((m) => ({ default: m.PlaceListPage })),
 );
 const SearchInputPage = lazy(() =>
-  import('@/pages/SearchInput').then((m) => ({ default: m.SearchInputPage }))
+  import("@/pages/SearchInput").then((m) => ({ default: m.SearchInputPage })),
 );
 const SearchResultPage = lazy(() =>
-  import('@/pages/SearchResult').then((m) => ({ default: m.SearchResultPage }))
+  import("@/pages/SearchResult").then((m) => ({ default: m.SearchResultPage })),
 );
 const PlaceDetailPage = lazy(() =>
-  import('@/pages/PlaceDetail').then((m) => ({ default: m.PlaceDetailPage }))
+  import("@/pages/PlaceDetail").then((m) => ({ default: m.PlaceDetailPage })),
 );
 const ReviewListPage = lazy(() =>
-  import('@/pages/ReviewList').then((m) => ({ default: m.ReviewListPage }))
+  import("@/pages/ReviewList").then((m) => ({ default: m.ReviewListPage })),
 );
 const AddNotePage = lazy(() =>
-  import('@/pages/AddNote').then((m) => ({ default: m.AddNotePage }))
+  import("@/pages/AddNote").then((m) => ({ default: m.AddNotePage })),
 );
 const EditNotePage = lazy(() =>
-  import('@/pages/EditNote').then((m) => ({ default: m.EditNotePage }))
+  import("@/pages/EditNote").then((m) => ({ default: m.EditNotePage })),
 );
 const SettingsPage = lazy(() =>
-  import('@/pages/Settings').then((m) => ({ default: m.SettingsPage }))
+  import("@/pages/Settings").then((m) => ({ default: m.SettingsPage })),
 );
 const DestinationListPage = lazy(() =>
-  import('@/pages/DestinationList').then((m) => ({ default: m.DestinationListPage }))
+  import("@/pages/DestinationList").then((m) => ({
+    default: m.DestinationListPage,
+  })),
 );
 const TripListPage = lazy(() =>
-  import('@/pages/TripList').then((m) => ({ default: m.TripListPage }))
+  import("@/pages/TripList").then((m) => ({ default: m.TripListPage })),
 );
 const TripEditorPage = lazy(() =>
-  import('@/pages/TripEditor').then((m) => ({ default: m.TripEditorPage }))
+  import("@/pages/TripEditor").then((m) => ({ default: m.TripEditorPage })),
 );
 const TripWizardPage = lazy(() =>
-  import('@/features/trips/pages/TripWizard').then((m) => ({ default: m.TripWizardPage }))
+  import("@/features/trips/pages/TripWizard").then((m) => ({
+    default: m.TripWizardPage,
+  })),
 );
 const TripHubPage = lazy(() =>
-  import('@/features/trips/pages/TripHub').then((m) => ({ default: m.TripHubPage }))
+  import("@/features/trips/pages/TripHub").then((m) => ({
+    default: m.TripHubPage,
+  })),
 );
 const SharedTripPage = lazy(() =>
-  import('@/features/memories/pages/SharedTripPage').then((m) => ({ default: m.SharedTripPage }))
+  import("@/features/memories/pages/SharedTripPage").then((m) => ({
+    default: m.SharedTripPage,
+  })),
 );
 
 /** Placeholder while a screen's chunk arrives — shaped like a page, not a spinner. */
@@ -77,32 +86,40 @@ function PrivateArea() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            {/* Outside the gate: a shared itinerary must open with no account. */}
-            <Route path="/t/:shareCode" element={<SharedTripPage />} />
+    <ErrorBoundary>
+      <AuthProvider>
+        <ToastProvider>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              {/* Outside the gate: a shared itinerary must open with no account. */}
+              <Route path="/t/:shareCode" element={<SharedTripPage />} />
 
-            <Route element={<PrivateArea />}>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/destinations" element={<DestinationListPage />} />
-              <Route path="/trips" element={<TripListPage />} />
-              <Route path="/trips/new" element={<TripWizardPage />} />
-              <Route path="/trips/:id" element={<TripHubPage />} />
-              <Route path="/trips/:id/edit" element={<TripEditorPage />} />
-              <Route path="/destination/:id" element={<PlaceListPage />} />
-              <Route path="/destination/:id/search" element={<SearchInputPage />} />
-              <Route path="/destination/:id/results" element={<SearchResultPage />} />
-              <Route path="/place/:id" element={<PlaceDetailPage />} />
-              <Route path="/place/:id/reviews" element={<ReviewListPage />} />
-              <Route path="/add" element={<AddNotePage />} />
-              <Route path="/note/:id/edit" element={<EditNotePage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-            </Route>
-          </Routes>
-        </Suspense>
-      </ToastProvider>
-    </AuthProvider>
+              <Route element={<PrivateArea />}>
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/destinations" element={<DestinationListPage />} />
+                <Route path="/trips" element={<TripListPage />} />
+                <Route path="/trips/new" element={<TripWizardPage />} />
+                <Route path="/trips/:id" element={<TripHubPage />} />
+                <Route path="/trips/:id/edit" element={<TripEditorPage />} />
+                <Route path="/destination/:id" element={<PlaceListPage />} />
+                <Route
+                  path="/destination/:id/search"
+                  element={<SearchInputPage />}
+                />
+                <Route
+                  path="/destination/:id/results"
+                  element={<SearchResultPage />}
+                />
+                <Route path="/place/:id" element={<PlaceDetailPage />} />
+                <Route path="/place/:id/reviews" element={<ReviewListPage />} />
+                <Route path="/add" element={<AddNotePage />} />
+                <Route path="/note/:id/edit" element={<EditNotePage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

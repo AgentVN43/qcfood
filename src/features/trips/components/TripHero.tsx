@@ -14,6 +14,7 @@ export interface TripHeroProps {
   destinationName?: string;
   imageUrl?: string;
   onShare?: () => void;
+  onMembers?: () => void;
 }
 
 /**
@@ -28,6 +29,7 @@ export function TripHero({
   destinationName,
   imageUrl,
   onShare,
+  onMembers,
 }: TripHeroProps) {
   const navigate = useNavigate();
   const length = formatTripLength(trip.startDate, trip.endDate);
@@ -86,22 +88,48 @@ export function TripHero({
         </p>
 
         <div className="mt-2 flex items-center gap-2">
-          <ul className="flex -space-x-2" aria-label={`${members.length} thành viên`}>
-            {members.slice(0, 5).map((m) => (
-              <li
-                key={m.id}
-                title={m.displayName}
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-primary text-[11px] font-semibold text-white"
-              >
-                {m.displayName.trim().charAt(0).toUpperCase() || '?'}
-              </li>
-            ))}
-            {members.length > 5 && (
-              <li className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-black/50 text-[11px] font-semibold">
-                +{members.length - 5}
-              </li>
-            )}
-          </ul>
+          {onMembers ? (
+            <button
+              type="button"
+              onClick={onMembers}
+              aria-label={`${members.length} người đi cùng — xem và mời thêm`}
+              className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <span className="flex -space-x-2">
+                {members.slice(0, 5).map((m) => (
+                  <span
+                    key={m.id}
+                    title={m.displayName}
+                    className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-primary text-[11px] font-semibold text-white"
+                  >
+                    {m.displayName.trim().charAt(0).toUpperCase() || '?'}
+                  </span>
+                ))}
+                {members.length > 5 && (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-black/50 text-[11px] font-semibold">
+                    +{members.length - 5}
+                  </span>
+                )}
+              </span>
+            </button>
+          ) : (
+            <ul className="flex -space-x-2" aria-label={`${members.length} thành viên`}>
+              {members.slice(0, 5).map((m) => (
+                <li
+                  key={m.id}
+                  title={m.displayName}
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-primary text-[11px] font-semibold text-white"
+                >
+                  {m.displayName.trim().charAt(0).toUpperCase() || '?'}
+                </li>
+              ))}
+              {members.length > 5 && (
+                <li className="flex h-7 w-7 items-center justify-center rounded-full border border-white/40 bg-black/50 text-[11px] font-semibold">
+                  +{members.length - 5}
+                </li>
+              )}
+            </ul>
+          )}
 
           {trip.budget !== null && (
             <div className="flex-1">
