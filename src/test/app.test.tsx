@@ -196,7 +196,8 @@ describe('delete flow', () => {
 
     await user.click(await screen.findByTestId('note-card'));
     // Navigates to the full-screen place detail.
-    await user.click(await screen.findByRole('button', { name: /Xoá/ }));
+    await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn khác' }));
+    await user.click(await screen.findByRole('button', { name: 'Xoá địa điểm' }));
 
     const confirm = await screen.findByRole('dialog', { name: 'Xoá quán?' });
     await user.click(within(confirm).getByRole('button', { name: 'Xoá' }));

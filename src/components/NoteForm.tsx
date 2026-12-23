@@ -31,11 +31,13 @@ interface NoteFormProps {
   mode: 'add' | 'edit';
   existingNote?: FoodNote;
   prefill?: SharePrefill;
+  /** An admin fixing someone else's place: what everyone sees, nothing personal. */
+  sharedOnly?: boolean;
 }
 
 type Step = 'identify' | 'details';
 
-export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
+export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: NoteFormProps) {
   const navigate = useNavigate();
   const { toast } = useToast();
   const online = useOnlineStatus();
@@ -82,7 +84,9 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
     places.getVisiblePlaces().then(setKnownPlaces).catch(() => setKnownPlaces([]));
   }, [mode]);
 
-  const existingImages = visited ? (note?.images ?? []) : [];
+  /** Photos hang off a visit, except for an admin, who has to be able to remove a bad one. */
+  const showImages = visited || sharedOnly;
+  const existingImages = showImages ? (note?.images ?? []) : [];
 
   const handleRemoveExisting = async (imageId: string) => {
     if (!note) return;
@@ -108,7 +112,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       toast('Tên quán là bắt buộc.', 'error');
       return;
     }
-    if (visited && revisitScore === null) {
+    if (!sharedOnly && visited && revisitScore === null) {
       toast('Hãy chọn điểm quay lại cho quán đã đến.', 'error');
       return;
     }
@@ -122,6 +126,10 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
     try {
       const now = Date.now();
       const id = note?.id ?? crypto.randomUUID();
+      // Only switching «Đã đến» off here clears what the visit recorded. A place
+      // that was already off can still hold a note from a trip, or photos kept
+      // when the visit was undone elsewhere; editing it must not erase them.
+      const keepsVisitDetails = showImages || existingNote?.status === 'not_visited';
       const base: FoodNote = {
         id,
         ownerId: note?.ownerId,
@@ -130,12 +138,9 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         categoryId: identity.categoryId,
         locationAlbumId: identity.destinationId,
         status: visited ? 'visited' : 'not_visited',
-        // A place added from a trip can carry a note before anyone has been
-        // there; editing it must not erase that.
-        personalNote:
-          visited || existingNote?.status === 'not_visited' ? personalNote : '',
-        revisitScore: visited ? revisitScore : null,
-        images: visited ? (note?.images ?? []) : [],
+        personalNote: keepsVisitDetails ? personalNote : '',
+        revisitScore: keepsVisitDetails ? revisitScore : null,
+        images: keepsVisitDetails ? (note?.images ?? []) : [],
         mealTimes,
         tags,
         isPublic,
@@ -147,7 +152,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
       // When switching back to not_visited, delete local blobs before the
       // note is overwritten with images=[] (otherwise they would be orphaned).
-      if (!visited && note) {
+      if (!keepsVisitDetails && note) {
         for (const image of note.images) {
           if (image.localImageId) {
             await db.deleteLocalImage(image.localImageId);
@@ -158,7 +163,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       // Save the note locally before any image upload starts.
       await db.saveNote(base);
 
-      if (visited && newFiles.length > 0) {
+      if (showImages && newFiles.length > 0) {
         await imageSync.addImagesToNote(id, newFiles, online);
         if (!online) {
           toast('Đã lưu. Ảnh sẽ chờ upload khi có mạng.', 'info');
@@ -171,7 +176,7 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
 
       // The switch and a check-in mean the same thing, so keep them together.
       // Best-effort: the place itself is already saved.
-      if (isSupabaseConfigured()) {
+      if (isSupabaseConfigured() && !sharedOnly) {
         const wasVisited = existingNote?.status === 'visited';
         try {
           // Only on the switch being turned on: editing an old place must not
@@ -214,21 +219,25 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
         />
       )}
 
-      <label className="flex items-center justify-between rounded-lg border border-border p-3">
-        <span className="text-sm font-medium">Đã đến</span>
-        <input
-          type="checkbox"
-          role="switch"
-          aria-label="Đã đến"
-          className="h-5 w-9 accent-primary"
-          checked={visited}
-          onChange={(event) => setVisited(event.target.checked)}
-        />
-      </label>
+      {!sharedOnly && (
+        <>
+          <label className="flex items-center justify-between rounded-lg border border-border p-3">
+            <span className="text-sm font-medium">Đã đến</span>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="Đã đến"
+              className="h-5 w-9 accent-primary"
+              checked={visited}
+              onChange={(event) => setVisited(event.target.checked)}
+            />
+          </label>
 
-      <PublicSwitch checked={isPublic} onChange={setIsPublic} />
+          <PublicSwitch checked={isPublic} onChange={setIsPublic} />
+        </>
+      )}
 
-      {visited && (
+      {visited && !sharedOnly && (
         <>
           <div className="space-y-1">
             <label htmlFor="personal-note" className="text-sm font-medium">
@@ -244,22 +253,24 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
           </div>
 
           <RevisitScoreSelector value={revisitScore} onChange={setRevisitScore} />
-
-          <ImageUploader
-            existingImages={existingImages}
-            newFiles={newFiles}
-            onAddFiles={(files) =>
-              setNewFiles((current) =>
-                [...current, ...files].slice(0, Math.max(0, MAX_IMAGES - existingImages.length))
-              )
-            }
-            onRemoveNewFile={(index) =>
-              setNewFiles((current) => current.filter((_, i) => i !== index))
-            }
-            onRemoveExisting={mode === 'edit' ? handleRemoveExisting : undefined}
-            onRetry={mode === 'edit' ? handleRetry : undefined}
-          />
         </>
+      )}
+
+      {showImages && (
+        <ImageUploader
+          existingImages={existingImages}
+          newFiles={newFiles}
+          onAddFiles={(files) =>
+            setNewFiles((current) =>
+              [...current, ...files].slice(0, Math.max(0, MAX_IMAGES - existingImages.length))
+            )
+          }
+          onRemoveNewFile={(index) =>
+            setNewFiles((current) => current.filter((_, i) => i !== index))
+          }
+          onRemoveExisting={mode === 'edit' ? handleRemoveExisting : undefined}
+          onRetry={mode === 'edit' ? handleRetry : undefined}
+        />
       )}
     </>
   );

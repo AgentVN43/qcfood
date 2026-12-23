@@ -46,10 +46,12 @@ export function openMapsUrl(
   pastedLink: string | null | undefined,
   point: LatLng | null | undefined
 ): string | null {
-  const saved = savedLink?.trim();
-  if (saved) return saved;
-  const pasted = pastedLink?.trim();
-  if (pasted) return pasted;
+  // Typed by people and shown to others, so only a web link may become an href:
+  // `javascript:` in a saved link would run in the reader's session.
+  for (const link of [savedLink, pastedLink]) {
+    const url = link?.trim();
+    if (url && /^https?:\/\//i.test(url)) return url;
+  }
   return point ? placeUrl(point) : null;
 }
 

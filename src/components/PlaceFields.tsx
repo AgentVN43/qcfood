@@ -264,7 +264,7 @@ export function PlaceIdentityFields({
   );
 }
 
-function ToggleChips({
+export function ToggleChips({
   options,
   value,
   onChange,

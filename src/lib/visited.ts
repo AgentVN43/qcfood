@@ -7,8 +7,9 @@ export interface Visit {
   visitedAt: number | null;
 }
 
-/** The owner's own «Đã đến» switch on the place, as opposed to a check-in. */
-export function isMarkedVisitedByOwner(place: FoodNote, userId: string | null): boolean {
+/** The «Đã đến» switch in the form of whoever added the place, who is simply
+ *  its first visitor. Same meaning as a check-in, kept in another column. */
+export function isMarkedVisitedBy(place: FoodNote, userId: string | null): boolean {
   return userId !== null && place.ownerId === userId && place.status === 'visited';
 }
 
@@ -16,7 +17,7 @@ export function isMarkedVisitedByOwner(place: FoodNote, userId: string | null): 
  * Everywhere this person has been, latest first.
  *
  * "Đã đến" was recorded in two places that never met: a check-in, and the
- * switch on a place you own. Each screen read one of them, so a place could be
+ * switch on a place you added. Each screen read one of them, so a place could be
  * visited on one screen and not on the next. Every screen asks here instead.
  */
 export function visitsOf(
@@ -26,7 +27,7 @@ export function visitsOf(
 ): Visit[] {
   const dates = new Map(checkins.map((c) => [c.placeId, c.createdAt]));
   return places
-    .filter((p) => dates.has(p.id) || isMarkedVisitedByOwner(p, userId))
+    .filter((p) => dates.has(p.id) || isMarkedVisitedBy(p, userId))
     .map((place) => ({ place, visitedAt: dates.get(place.id) ?? null }))
     .sort((a, b) => (b.visitedAt ?? 0) - (a.visitedAt ?? 0));
 }

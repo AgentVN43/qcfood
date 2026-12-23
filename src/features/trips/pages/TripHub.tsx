@@ -30,8 +30,9 @@ import * as share from '@/features/memories/services/shareService';
 import * as reviews from '@/services/reviewsService';
 import * as checkins from '@/services/checkinsService';
 import * as wishlist from '@/services/wishlistService';
-import { isMarkedVisitedByOwner, visitsOf } from '@/lib/visited';
-import { datesBetween } from '@/lib/format';
+import { setVisited } from '@/services/visitsService';
+import { visitsOf } from '@/lib/visited';
+import { datesBetween, todayIso } from '@/lib/format';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
 import type { TravelCategoryId } from '@/lib/travelCategories';
@@ -203,13 +204,9 @@ export function TripHubPage() {
   );
 
   const toggleVisited = async (place: FoodNote) => {
-    if (isMarkedVisitedByOwner(place, myUserId)) {
-      toast('Bạn đã bật “Đã đến” khi lưu quán này. Muốn bỏ thì vào Sửa quán.', 'info');
-      return;
-    }
     try {
-      if (visitedPlaceIds.has(place.id)) await checkins.unCheckIn(place.id);
-      else await checkins.checkIn(place.id);
+      const updated = await setVisited(place, myUserId, !visitedPlaceIds.has(place.id));
+      setAllPlaces((current) => current.map((p) => (p.id === updated.id ? updated : p)));
       setMyCheckins(await checkins.getMyCheckins());
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được “Đã đến”.', 'error');
@@ -470,6 +467,7 @@ export function TripHubPage() {
           items={tripItems}
           savedPlaces={allPlaces}
           dayDates={dayDates}
+          started={trip.startDate <= todayIso()}
           members={members}
           myUserId={myUserId}
           isOwner={myUserId !== null && myUserId === trip.ownerId}
@@ -545,29 +543,31 @@ export function TripHubPage() {
         </section>
       )}
 
-      {/* The dial follows the open tab: a place on the itinerary, money on expenses. */}
-      <TravelFab
-        label={
-          tab === 'expenses'
-            ? 'Thêm khoản chi'
-            : tab === 'memories'
-              ? 'Nhập ảnh'
-              : 'Thêm địa điểm'
-        }
-        onPick={(category) => {
-          if (tab === 'expenses') {
-            openExpense(null, category);
-            return;
-          }
-          if (tab === 'memories') {
-            setPhotoImport(true);
-            return;
-          }
-          setFabCategory(category);
-          setQuickAdd(true);
-        }}
-        disabled={offline}
-      />
+      {/* The button follows the open tab, and only opens the dial where the group
+          picked there is used. Notes has nothing to add, and the button sat on
+          top of the text box. Keyed so an open dial never outlives its tab. */}
+      {tab === 'memories' ? (
+        <TravelFab
+          key="memories"
+          label="Nhập ảnh"
+          onPress={() => setPhotoImport(true)}
+          disabled={offline}
+        />
+      ) : tab !== 'notes' ? (
+        <TravelFab
+          key={tab}
+          label={tab === 'expenses' ? 'Thêm khoản chi' : 'Thêm địa điểm'}
+          onPick={(category) => {
+            if (tab === 'expenses') {
+              openExpense(null, category);
+              return;
+            }
+            setFabCategory(category);
+            setQuickAdd(true);
+          }}
+          disabled={offline}
+        />
+      ) : null}
 
       <QuickAddDrawer
         open={quickAdd}

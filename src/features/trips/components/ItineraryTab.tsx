@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/EmptyState';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,8 @@ export interface ItineraryTabProps {
   items: TripPlaceItem[];
   savedPlaces: FoodNote[];
   dayDates: string[];
+  /** The trip has begun, so today's plan matters more than what is undecided. */
+  started: boolean;
   /** The roster, so each card can show who has voted. */
   members: TripMember[];
   /** The trip's own day slots, in order. */
@@ -45,6 +47,7 @@ export function ItineraryTab({
   items,
   savedPlaces,
   dayDates,
+  started,
   members,
   slots,
   readOnly = false,
@@ -87,6 +90,14 @@ export function ItineraryTab({
   /** Nobody else to ask, so the voting wording would be nonsense. */
   const solo = members.filter((m) => m.userId !== null).length <= 1;
   const planned = items.filter((i) => i.status === 'planned');
+
+  /**
+   * Folded once the trip has begun and there is a plan to look at: ten undecided
+   * places should not stand between someone on the street and today's stops.
+   * Decided once, when the tab opens: confirming the first place must not fold
+   * the list someone is still working through.
+   */
+  const [inboxOpen, setInboxOpen] = useState(() => !(started && planned.length > 0));
 
   const coords = useMemo(
     () =>
@@ -142,50 +153,81 @@ export function ItineraryTab({
     <div className="space-y-5">
       {inbox.length > 0 && (
         <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-base font-semibold tracking-tight">
-              <Inbox className="h-4 w-4 text-primary" aria-hidden="true" />
-              Hộp gom ({inbox.length})
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="min-w-0 flex-1">
+              <button
+                type="button"
+                aria-expanded={inboxOpen}
+                onClick={() => setInboxOpen(!inboxOpen)}
+                className={cn(
+                  'flex min-h-11 w-full items-center gap-1.5 rounded-xl text-left text-base font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                  !inboxOpen && 'border border-border/70 bg-surface px-3.5 shadow-card'
+                )}
+              >
+                <Inbox className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate">
+                  Hộp gom ({inbox.length})
+                  {!inboxOpen && agreed.length > 0 && (
+                    <span className="text-sm font-normal text-muted-foreground">
+                      {' '}
+                      · {agreed.length} điểm {solo ? 'chờ chốt' : 'đã đồng ý'}
+                    </span>
+                  )}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    'h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+                    inboxOpen && 'rotate-180'
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
             </h3>
-            <Button variant="ghost" size="sm" onClick={onAdd}>
-              Thêm
-            </Button>
+            {inboxOpen && (
+              <Button variant="ghost" size="sm" disabled={readOnly} onClick={onAdd}>
+                Thêm
+              </Button>
+            )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            {solo
-              ? 'Những nơi đang cân nhắc. Bỏ nơi không muốn đi, rồi chốt phần còn lại.'
-              : 'Ai cũng thêm và bỏ phiếu được. Quá bán số thành viên muốn đi là chốt được; hoà phiếu thì chủ chuyến quyết.'}
-          </p>
+          {inboxOpen && (
+            <>
+              <p className="text-xs text-muted-foreground">
+                {solo
+                  ? 'Những nơi đang cân nhắc. Bỏ nơi không muốn đi, rồi chốt phần còn lại.'
+                  : 'Ai cũng thêm và bỏ phiếu được. Quá bán số thành viên muốn đi là chốt được; hoà phiếu thì chủ chuyến quyết.'}
+              </p>
 
-          {agreed.length > 0 && (
-            <Button
-              variant="accent"
-              className="w-full"
-              disabled={readOnly}
-              onClick={() => onConfirmAgreed(agreed)}
-            >
-              <Check className="h-4 w-4" />
-              {solo
-                ? `Chốt ${agreed.length} điểm vào lịch trình`
-                : `Chốt ${agreed.length} điểm cả nhóm đã đồng ý`}
-            </Button>
+              {agreed.length > 0 && (
+                <Button
+                  variant="accent"
+                  className="w-full"
+                  disabled={readOnly}
+                  onClick={() => onConfirmAgreed(agreed)}
+                >
+                  <Check className="h-4 w-4" />
+                  {solo
+                    ? `Chốt ${agreed.length} điểm vào lịch trình`
+                    : `Chốt ${agreed.length} điểm cả nhóm đã đồng ý`}
+                </Button>
+              )}
+              <div className="space-y-2">
+                {inbox.map((item) => (
+                  <InboxItemCard
+                    key={item.id}
+                    item={item}
+                    {...(placeOf(item) ? { place: placeOf(item)! } : {})}
+                    myUserId={myUserId}
+                    members={members}
+                    canBreakTie={isOwner}
+                    readOnly={readOnly}
+                    onVote={(vote) => onVote(item, vote)}
+                    onConfirm={() => onConfirm(item)}
+                    onRemove={() => onRemove(item)}
+                  />
+                ))}
+              </div>
+            </>
           )}
-          <div className="space-y-2">
-            {inbox.map((item) => (
-              <InboxItemCard
-                key={item.id}
-                item={item}
-                {...(placeOf(item) ? { place: placeOf(item)! } : {})}
-                myUserId={myUserId}
-                members={members}
-                canBreakTie={isOwner}
-                readOnly={readOnly}
-                onVote={(vote) => onVote(item, vote)}
-                onConfirm={() => onConfirm(item)}
-                onRemove={() => onRemove(item)}
-              />
-            ))}
-          </div>
         </section>
       )}
 

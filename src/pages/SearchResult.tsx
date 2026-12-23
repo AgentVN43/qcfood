@@ -7,11 +7,11 @@ import { cn } from '@/lib/utils';
 import { isWorthRevisiting, matchesQuery } from '@/lib/placeSearch';
 import { getThumbnailUrl } from '@/services/imageUpload';
 import * as places from '@/services/placesService';
-import * as favorites from '@/services/favoritesService';
 import * as reviews from '@/services/reviewsService';
+import * as wishlist from '@/services/wishlistService';
 import type { Category, FoodNote, LocationAlbum, RatingSummary } from '@/types';
 
-type Scope = 'all' | 'favorite' | 'revisit';
+type Scope = 'all' | 'saved' | 'revisit';
 
 export function SearchResultPage() {
   const { id = '' } = useParams<{ id: string }>();
@@ -22,19 +22,19 @@ export function SearchResultPage() {
   const [results, setResults] = useState<FoodNote[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
-  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
   const [scope, setScope] = useState<Scope>('all');
   const [grid, setGrid] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    const [visible, cats, dests, allTags, favIds] = await Promise.all([
+    const [visible, cats, dests, allTags, wantedIds] = await Promise.all([
       places.getVisiblePlaces(),
       places.getCategories(),
       places.getLocationAlbums(),
       places.getTags(),
-      favorites.getMyFavoriteIds(),
+      wishlist.getMyWishlistIds(),
     ]);
     const destinationLabel = dests.find((d) => d.id === id)?.name ?? '';
     const tagName = (tagId: string) => allTags.find((t) => t.id === tagId)?.name ?? '';
@@ -54,7 +54,7 @@ export function SearchResultPage() {
     setResults(matched);
     setCategories(cats);
     setDestinations(dests);
-    setFavoriteIds(favIds);
+    setSavedIds(wantedIds);
     setLoading(false);
     setSummaries(await reviews.getRatingSummaries(matched.map((n) => n.id)));
   }, [id, query]);
@@ -73,10 +73,10 @@ export function SearchResultPage() {
   );
 
   const shown = useMemo(() => {
-    if (scope === 'favorite') return results.filter((p) => favoriteIds.has(p.id));
+    if (scope === 'saved') return results.filter((p) => savedIds.has(p.id));
     if (scope === 'revisit') return results.filter((p) => isWorthRevisiting(p, summaries[p.id]));
     return results;
-  }, [results, scope, favoriteIds, summaries]);
+  }, [results, scope, savedIds, summaries]);
 
   return (
     <div>
@@ -89,7 +89,7 @@ export function SearchResultPage() {
         <div className="flex flex-1 flex-wrap gap-1.5">
           {([
             { key: 'all', label: 'Liên quan' },
-            { key: 'favorite', label: 'Yêu thích' },
+            { key: 'saved', label: 'Đã lưu' },
             { key: 'revisit', label: 'Đáng quay lại' },
           ] as const).map(({ key, label }) => (
             <button
@@ -125,8 +125,8 @@ export function SearchResultPage() {
         <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
           <SearchX className="h-10 w-10" />
           <p>
-            {scope === 'favorite'
-              ? 'Không có quán yêu thích nào khớp.'
+            {scope === 'saved'
+              ? 'Không có quán đã lưu nào khớp.'
               : scope === 'revisit'
                 ? 'Chưa có quán nào được chấm từ 70% trở lên.'
                 : `Không tìm thấy quán nào khớp “${query}” ở ${destinationName}.`}

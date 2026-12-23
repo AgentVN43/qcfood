@@ -1,33 +1,31 @@
 import { getAuthContext } from './supabase';
 
 /**
- * Per-user "Muốn đi" wishlist — places saved to try on a trip. Separate from
- * ❤️ favorites (permanent bookmark). The `wishlist` table + RLS ship in
- * 10-wishlist.sql.
+ * Per-user saved places: «Muốn đi» before a visit, «Muốn quay lại» after one.
+ * The `wishlist` table + RLS ship in 10-wishlist.sql.
+ *
+ * There used to be a second list, a heart («Yêu thích», table `favorites`),
+ * that nobody could tell apart from this one. The heart is gone. Its rows are
+ * still read here, so what people saved that way is not lost; nothing writes to
+ * that table any more, and un-saving clears both.
  */
 
 export async function getMyWishlistIds(): Promise<Set<string>> {
   const ctx = await getAuthContext();
   if (!ctx) return new Set();
-  const { data, error } = await ctx.client
-    .from('wishlist')
-    .select('place_id')
-    .eq('user_id', ctx.userId);
+  const [wanted, hearted] = await Promise.all([
+    ctx.client.from('wishlist').select('place_id').eq('user_id', ctx.userId),
+    ctx.client.from('favorites').select('place_id').eq('user_id', ctx.userId),
+  ]);
+  const error = wanted.error ?? hearted.error;
   if (error) throw new Error(error.message);
-  return new Set((data ?? []).map((r) => r.place_id as string));
+  return new Set(
+    [...(wanted.data ?? []), ...(hearted.data ?? [])].map((r) => r.place_id as string)
+  );
 }
 
 export async function isWanted(placeId: string): Promise<boolean> {
-  const ctx = await getAuthContext();
-  if (!ctx) return false;
-  const { data, error } = await ctx.client
-    .from('wishlist')
-    .select('place_id')
-    .eq('user_id', ctx.userId)
-    .eq('place_id', placeId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return Boolean(data);
+  return (await getMyWishlistIds()).has(placeId);
 }
 
 export async function addToWishlist(placeId: string): Promise<void> {
@@ -45,9 +43,11 @@ export async function addToWishlist(placeId: string): Promise<void> {
 export async function removeFromWishlist(placeId: string): Promise<void> {
   const ctx = await getAuthContext();
   if (!ctx) return;
-  const { error } = await ctx.client
-    .from('wishlist')
-    .delete()
-    .match({ user_id: ctx.userId, place_id: placeId });
+  const row = { user_id: ctx.userId, place_id: placeId };
+  const results = await Promise.all([
+    ctx.client.from('wishlist').delete().match(row),
+    ctx.client.from('favorites').delete().match(row),
+  ]);
+  const error = results.find((r) => r.error)?.error;
   if (error) throw new Error(error.message);
 }

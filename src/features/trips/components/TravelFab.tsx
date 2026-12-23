@@ -5,7 +5,9 @@ import { cn } from '@/lib/utils';
 
 export interface TravelFabProps {
   /** Called with the chosen group; the screen decides what to open. */
-  onPick: (category: TravelCategoryId) => void;
+  onPick?: (category: TravelCategoryId) => void;
+  /** Set when there is no group to choose: one tap does the job, no dial. */
+  onPress?: () => void;
   label?: string;
   /** Offline: nothing can be added, so the dial does not open. */
   disabled?: boolean;
@@ -18,6 +20,7 @@ export interface TravelFabProps {
  */
 export function TravelFab({
   onPick,
+  onPress,
   label = 'Thêm vào chuyến',
   disabled = false,
 }: TravelFabProps) {
@@ -51,7 +54,7 @@ export function TravelFab({
               type="button"
               onClick={() => {
                 setOpen(false);
-                onPick(id);
+                onPick?.(id);
               }}
               className="flex items-center gap-2 rounded-full border border-border/70 bg-surface py-1.5 pl-3 pr-1.5 text-sm font-medium shadow-float"
             >
@@ -67,9 +70,9 @@ export function TravelFab({
             wrote it — did not find, and asked to have built a second time. */}
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={onPress ?? (() => setOpen((v) => !v))}
           disabled={disabled}
-          aria-expanded={open}
+          {...(onPress ? {} : { 'aria-expanded': open })}
           aria-label={disabled ? `${label} (cần có mạng)` : open ? 'Đóng menu thêm' : label}
           className={cn(
             'flex h-14 items-center justify-center gap-2 rounded-full bg-accent text-accent-foreground shadow-float-brand transition-transform active:scale-95 disabled:opacity-50 disabled:active:scale-100 motion-reduce:active:scale-100',

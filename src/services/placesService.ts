@@ -286,7 +286,7 @@ export async function getVisiblePlaces(): Promise<FoodNote[]> {
     .select('*')
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as PlaceRow[]).map(rowToNote);
+  return ((data ?? []) as PlaceRow[]).map((row) => withoutOthersNote(rowToNote(row), ctx.userId));
 }
 
 export async function getNote(id: string): Promise<FoodNote | undefined> {
@@ -295,26 +295,75 @@ export async function getNote(id: string): Promise<FoodNote | undefined> {
   const { data, error } = await ctx.client.from('places').select('*').eq('id', id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return db.getNote(id);
-  const note = rowToNote(data as PlaceRow);
+  const note = withoutOthersNote(rowToNote(data as PlaceRow), ctx.userId);
   await db.saveNote(note);
   return note;
 }
 
-/** Persists a place locally (cache) and, in Supabase mode, to the cloud. */
+/**
+ * A place is shared; the personal note on it is not. It belongs to whoever
+ * wrote it, so it is dropped here for everyone else, before any screen or the
+ * search can show it.
+ */
+function withoutOthersNote(note: FoodNote, userId: string): FoodNote {
+  return note.ownerId === userId ? note : { ...note, personalNote: '' };
+}
+
+/**
+ * Persists a place locally (cache) and, in Supabase mode, to the cloud.
+ *
+ * On a place someone else added (an admin fixing it) only what everyone shares
+ * is sent. A full row would claim the place for the admin and overwrite the
+ * adder's note with the blank this device was given.
+ */
 export async function pushNote(note: FoodNote): Promise<void> {
   await db.saveNote(note);
   const ctx = await activeCtx();
   if (!ctx) return;
-  const { error } = await ctx.client.from('places').upsert(noteToRow(note, ctx.userId));
+  const row = noteToRow(note, ctx.userId);
+  if (!note.ownerId || note.ownerId === ctx.userId) {
+    const { error } = await ctx.client.from('places').upsert(row);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const { data, error } = await ctx.client
+    .from('places')
+    .update({
+      maps_url: row.maps_url,
+      place_name: row.place_name,
+      category_id: row.category_id,
+      destination_id: row.destination_id,
+      images: row.images,
+      meal_times: row.meal_times,
+      tags: row.tags,
+      lat: row.lat,
+      lng: row.lng,
+      updated_at: row.updated_at,
+    })
+    .eq('id', note.id)
+    .select('id');
   if (error) throw new Error(error.message);
+  // RLS refuses by matching no rows, not by raising an error.
+  if (!data?.length) throw new Error('Bạn không có quyền sửa quán này.');
 }
 
 export async function deleteNote(id: string): Promise<void> {
-  await db.deleteNote(id);
   const ctx = await activeCtx();
-  if (!ctx) return;
-  const { error } = await ctx.client.from('places').delete().match({ owner_id: ctx.userId, id });
-  if (error) throw new Error(error.message);
+  if (ctx) {
+    const { data, error } = await ctx.client.from('places').delete().eq('id', id).select('id');
+    if (error) throw new Error(error.message);
+    if (!data?.length) {
+      // Either it never reached the cloud, or RLS refused by matching no rows.
+      const { data: still, error: readError } = await ctx.client
+        .from('places')
+        .select('id')
+        .eq('id', id)
+        .maybeSingle();
+      if (readError) throw new Error(readError.message);
+      if (still) throw new Error('Bạn không có quyền xoá quán này.');
+    }
+  }
+  await db.deleteNote(id);
 }
 
 // ---- One-time migration of existing local data ----

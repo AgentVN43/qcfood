@@ -18,6 +18,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
+import { ReportedPlaces } from '@/components/ReportedPlaces';
 import { useToast } from '@/components/Toast';
 import * as db from '@/db/database';
 import * as places from '@/services/placesService';
@@ -487,7 +488,7 @@ function AccountPanel() {
 
 export function SettingsPage() {
   const { toast } = useToast();
-  const { isStaff } = useAuth();
+  const { isStaff, role } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<LocationAlbum[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -513,6 +514,8 @@ export function SettingsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-bold">Cài đặt</h1>
+
+      {role === 'admin' && <ReportedPlaces />}
 
       {isStaff && (
         <>

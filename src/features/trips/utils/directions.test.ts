@@ -93,6 +93,10 @@ describe('placeUrl', () => {
 });
 
 describe('openMapsUrl', () => {
+  it('never turns a script link into something to tap', () => {
+    expect(openMapsUrl('javascript:alert(1)', null, null)).toBeNull();
+  });
+
   const point = { lat: 11.9434, lng: 108.4378 };
 
   it('prefers the link saved on the place', () => {

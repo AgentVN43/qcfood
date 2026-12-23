@@ -4,6 +4,7 @@ import { travelCategory } from '@/lib/travelCategories';
 import { slotLabel } from '@/lib/dayRhythms';
 import { cn } from '@/lib/utils';
 import { PlaceThumb } from '@/components/PlaceThumb';
+import { openMapsUrl } from '../utils/directions';
 import { outcomeLabel, tallyMemberVotes, voteOutcome } from '../utils/voteOutcome';
 import type { FoodNote, TripMember, TripPlaceItem, VoteValue } from '@/types';
 
@@ -78,6 +79,8 @@ export function InboxItemCard({
   const waiting = voters.filter((v) => v.vote === null);
   const name = place?.placeName || item.title || category.label;
 
+  const sourceHref = openMapsUrl(null, item.sourceUrl, null);
+
   return (
     <article className="rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card">
       <div className="flex items-start gap-3">
@@ -101,9 +104,9 @@ export function InboxItemCard({
             )}
           </p>
           {item.note && <p className="mt-1 text-xs text-foreground-soft">{item.note}</p>}
-          {item.sourceUrl && (
+          {sourceHref && (
             <a
-              href={item.sourceUrl}
+              href={sourceHref}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline underline-offset-2"

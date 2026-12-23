@@ -10,7 +10,7 @@ import { Tabs } from '@/components/ui/tabs';
 import { useAuth } from '@/hooks/useAuth';
 import { localIso, longDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { isMarkedVisitedByOwner, visitsOf, type Visit } from '@/lib/visited';
+import { isMarkedVisitedBy, visitsOf, type Visit } from '@/lib/visited';
 import * as checkins from '@/services/checkinsService';
 import * as places from '@/services/placesService';
 import type { LocationAlbum } from '@/types';
@@ -114,7 +114,7 @@ function VisitedPanel() {
           const when = visitedAt === null ? null : longDate(localIso(new Date(visitedAt)));
           // The note and score belong to whoever wrote the place, so they are
           // only "yours" on a place you own.
-          const mine = isMarkedVisitedByOwner(place, userId);
+          const mine = isMarkedVisitedBy(place, userId);
           return (
             <li key={place.id}>
               <PlaceRow

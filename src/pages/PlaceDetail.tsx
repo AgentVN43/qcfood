@@ -1,150 +1,80 @@
 import { ReviewDrawer } from '@/components/ReviewDrawer';
+import { HERO_BUTTON, PlaceHero } from '@/components/PlaceHero';
+import { ReportButton } from '@/components/ReportButton';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useToast } from '@/components/Toast';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/dialog';
+import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer';
 import { useAuth } from '@/hooks/useAuth';
-import { useImageSrc } from '@/hooks/useImageSrc';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { cn } from '@/lib/utils';
-import { isMarkedVisitedByOwner } from '@/lib/visited';
+import { placeAccess } from '@/lib/placeAccess';
+import { isMarkedVisitedBy } from '@/lib/visited';
 import * as checkins from '@/services/checkinsService';
-import * as favorites from '@/services/favoritesService';
 import * as wishlist from '@/services/wishlistService';
 import * as trips from '@/services/tripsService';
 import * as tripPlaces from '@/features/trips/services/tripPlacesService';
 import { groupForSavedPlace } from '@/features/trips/utils/placeFromTrip';
+import { directionsUrl, openMapsUrl } from '@/features/trips/utils/directions';
 import { AddToTripDrawer } from '@/features/trips/components/AddToTripDrawer';
 import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
 import * as places from '@/services/placesService';
+import { setVisited } from '@/services/visitsService';
 import * as reviews from '@/services/reviewsService';
 import {
   mealTimeLabel,
+  type Category,
   type FoodNote,
   type LocationAlbum,
-  type NoteImage,
   type Review,
   type Tag,
   type Trip,
 } from '@/types';
 import {
-  Activity,
-  ArrowLeft,
-  BookImage,
   Bookmark,
   BookmarkCheck,
   Check,
+  ExternalLink,
   Footprints,
-  Heart,
-  MapPinHouse,
-  MapPinned,
-  MessageSquarePlus,
   Luggage,
+  MapPinHouse,
+  MoreHorizontal,
+  Navigation,
   Pencil,
+  RotateCcw,
   Star,
-  Trash2
+  Trash2,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-function HeroSlide({ image, title }: { image: NoteImage; title: string }) {
-  const src = useImageSrc(image, 'full');
-  return (
-    <div className="h-full w-full shrink-0 snap-center">
-      {src && <img src={src} alt={title} className="h-full w-full object-cover" />}
-    </div>
-  );
-}
-
-/**
- * Full-bleed hero slider over the place's images (~30% of viewport height).
- * Swipe horizontally (CSS scroll-snap); back / favorite controls, the title
- * and a dots indicator float over the photos.
- */
-function PlaceHero({
-  images,
-  title,
-  configured,
-  favorited,
-  onBack,
-  onToggleFavorite,
-}: {
-  images: NoteImage[];
-  title: string;
-  configured: boolean;
-  favorited: boolean;
-  onBack: () => void;
-  onToggleFavorite: () => void;
-}) {
-  const [index, setIndex] = useState(0);
-  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    setIndex(Math.round(el.scrollLeft / el.clientWidth));
-  };
-  return (
-    <div className="relative -mx-4 -mt-4 mb-3 h-[30vh] overflow-hidden bg-muted">
-      <div
-        onScroll={onScroll}
-        className="flex h-full snap-x snap-mandatory overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {images.map((img) => (
-          <HeroSlide key={img.id} image={img} title={title} />
-        ))}
-      </div>
-
-      {/* Gradients keep the floating controls and title legible over any photo. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/50 to-transparent" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-4 pb-3 pt-12">
-        <h1 className="text-2xl font-bold leading-tight text-white drop-shadow-md">{title}</h1>
-      </div>
-      <button
-        type="button"
-        aria-label="Quay lại"
-        onClick={onBack}
-        className="absolute left-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60"
-      >
-        <ArrowLeft className="h-5 w-5" />
-      </button>
-      {configured && (
-        <button
-          type="button"
-          aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
-          aria-pressed={favorited}
-          onClick={onToggleFavorite}
-          className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60"
-        >
-          <Heart className={favorited ? 'h-5 w-5 fill-accent text-accent' : 'h-5 w-5'} />
-        </button>
-      )}
-      {images.length > 1 && (
-        <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
-          {images.map((img, i) => (
-            <span
-              key={img.id}
-              className={cn(
-                'h-1.5 w-1.5 rounded-full transition',
-                i === index ? 'bg-white' : 'bg-white/40'
-              )}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
+const TILE =
+  'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border border-border bg-surface px-1.5 py-2.5 text-xs font-semibold text-foreground-soft shadow-card transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 motion-reduce:active:scale-100';
 
 export function PlaceDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user, configured } = useAuth();
+  const { user, configured, role } = useAuth();
   const online = useOnlineStatus();
 
   const [note, setNote] = useState<FoodNote | null | undefined>(undefined);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
+  /** The menu sheet asks in place: a second modal over a closing one is hidden
+   *  from screen readers. */
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** Until the counts arrive, «chưa có đánh giá» would be a guess. */
+  const [communityReady, setCommunityReady] = useState(false);
   const [reviewCount, setReviewCount] = useState(0);
   const [avgRating, setAvgRating] = useState<number | null>(null);
   const [myReview, setMyReview] = useState<Review | undefined>(undefined);
@@ -152,7 +82,6 @@ export function PlaceDetailPage() {
   const [checkinCount, setCheckinCount] = useState(0);
   const [checkedIn, setCheckedIn] = useState(false);
   const [checkingIn, setCheckingIn] = useState(false);
-  const [favorited, setFavorited] = useState(false);
   const [wanted, setWanted] = useState(false);
   const [tripDrawer, setTripDrawer] = useState(false);
   const [myTrips, setMyTrips] = useState<Trip[]>([]);
@@ -161,12 +90,11 @@ export function PlaceDetailPage() {
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
-    const [all, mine, count, mineCheckin, fav, want] = await Promise.all([
+    const [all, mine, count, mineCheckin, want] = await Promise.all([
       reviews.getReviewsByPlace(id),
       reviews.getMyReview(id),
       checkins.getCheckinCount(id),
       checkins.isCheckedIn(id),
-      favorites.isFavorite(id),
       wishlist.isWanted(id),
     ]);
     setReviewCount(all.length);
@@ -180,19 +108,21 @@ export function PlaceDetailPage() {
     setMyReview(mine);
     setCheckinCount(count);
     setCheckedIn(mineCheckin);
-    setFavorited(fav);
     setWanted(want);
+    setCommunityReady(true);
   }, [id, configured]);
 
   const reload = useCallback(async () => {
-    const [found, dests, tags] = await Promise.all([
+    const [found, dests, tags, cats] = await Promise.all([
       places.getNote(id),
       places.getLocationAlbums(),
       places.getTags(),
+      places.getCategories(),
     ]);
     setNote(found ?? null);
     setDestinations(dests);
     setAllTags(tags);
+    setCategories(cats);
     await reloadReviews();
   }, [id, reloadReviews]);
 
@@ -210,13 +140,28 @@ export function PlaceDetailPage() {
     );
   }
 
-  // Local mode (no Supabase) treats every place as the user's own.
-  const isOwner = !configured || (note.ownerId ? note.ownerId === user?.id : true);
+  const { isMine: isOwner, canEdit } = placeAccess(note, {
+    configured,
+    userId: user?.id ?? null,
+    role,
+  });
+  /** Only a public place has anyone to report it to an admin for. */
+  const canReport = configured && note.isPublic;
   /** Been here, whichever way it was recorded. */
-  const markedByOwner = isMarkedVisitedByOwner(note, user?.id ?? null);
-  const visited = checkedIn || markedByOwner;
+  const visited = checkedIn || isMarkedVisitedBy(note, user?.id ?? null);
   const destinationName = destinations.find((d) => d.id === note.locationAlbumId)?.name;
-  const hasImages = note.images.length > 0;
+  const categoryName = categories.find((c) => c.id === note.categoryId)?.name;
+  const point = note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : null;
+  const mapsHref = openMapsUrl(note.mapsUrl, null, point);
+  /** The saved listing has its own directions button, for a place with no coordinates. */
+  const directionsHref = (point && directionsUrl(point)) ?? mapsHref;
+  /** The form only shows photos once visited, or to an admin. */
+  const canAddPhoto = canEdit && (!isOwner || note.status === 'visited');
+  const edit = () => navigate(`/note/${note.id}/edit`);
+  /** A private place is still somewhere its owner has been. */
+  const canVisit = configured && (note.isPublic || isOwner);
+  const canReview = configured && note.isPublic;
+  const myScore = isOwner ? note.revisitScore : null;
 
   const goBack = () => {
     if (window.history.length > 1) navigate(-1);
@@ -224,22 +169,15 @@ export function PlaceDetailPage() {
   };
 
   const handleDelete = async () => {
-    await places.deleteNote(note.id);
-    setConfirmDelete(false);
+    setMenuOpen(false);
+    try {
+      await places.deleteNote(note.id);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không xoá được quán.', 'error');
+      return;
+    }
     toast('Đã xoá quán.', 'success');
     navigate('/');
-  };
-
-  const toggleFavorite = async () => {
-    const next = !favorited;
-    setFavorited(next); // optimistic
-    try {
-      if (next) await favorites.favorite(note.id);
-      else await favorites.unfavorite(note.id);
-    } catch (error) {
-      setFavorited(!next); // revert
-      toast(error instanceof Error ? error.message : 'Không lưu được yêu thích.', 'error');
-    }
   };
 
   const toggleWant = async () => {
@@ -298,22 +236,12 @@ export function PlaceDetailPage() {
       toast('Cần kết nối mạng để lưu “Đã đến”.', 'error');
       return;
     }
-    if (markedByOwner) {
-      toast('Bạn đã bật “Đã đến” khi lưu quán này. Muốn bỏ thì bấm Sửa.', 'info');
-      return;
-    }
     setCheckingIn(true);
     try {
-      if (checkedIn) {
-        await checkins.unCheckIn(note.id);
-        setCheckedIn(false);
-        setCheckinCount((c) => Math.max(0, c - 1));
-      } else {
-        await checkins.checkIn(note.id);
-        setCheckedIn(true);
-        setCheckinCount((c) => c + 1);
-        toast('Đã lưu vào “Đã đến”.', 'success');
-      }
+      setNote(await setVisited(note, user?.id ?? null, !visited));
+      setCheckedIn(!visited);
+      setCheckinCount(await checkins.getCheckinCount(note.id));
+      if (!visited) toast('Đã lưu vào “Đã đến”.', 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được “Đã đến”.', 'error');
     } finally {
@@ -323,152 +251,173 @@ export function PlaceDetailPage() {
 
   return (
     <div>
-      {hasImages ? (
-        <PlaceHero
-          images={note.images}
-          title={note.placeName}
-          configured={configured}
-          favorited={favorited}
-          onBack={goBack}
-          onToggleFavorite={() => void toggleFavorite()}
-        />
-      ) : (
-        <ScreenHeader title={note.placeName}>
-          {configured && (
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={favorited ? 'Bỏ yêu thích' : 'Yêu thích'}
-              aria-pressed={favorited}
-              onClick={() => void toggleFavorite()}
-            >
-              <Heart className={favorited ? 'h-5 w-5 fill-accent text-accent' : 'h-5 w-5'} />
-            </Button>
-          )}
-        </ScreenHeader>
-      )}
-
-      <div className="space-y-3">
-        {/* Primary metadata: nơi chốn + điểm quay lại trung bình (cộng đồng) + công khai. */}
-        <div className="flex flex-wrap gap-1">
-          {destinationName && <Badge><MapPinHouse className="h-4 w-4" />{destinationName}</Badge>}
-          {/* Cloud only: aggregate of all reviews. Hidden in local mode. */}
-          {configured &&
-            (avgRating !== null ? (
-              <Badge variant="success"><Activity className="h-4 w-4" />Tỷ lệ quay lại: {avgRating}%</Badge>
-            ) : (
-              <Badge variant="secondary">Chưa có đánh giá</Badge>
-            ))}
-          {note.isPublic && <Badge variant="secondary">Công khai</Badge>}
-        </div>
-
-        {/* Bữa ăn + thẻ phân loại gộp chung một hàng. */}
-        {(note.mealTimes.length > 0 || note.tags.length > 0) && (
-          <div className="flex flex-wrap gap-1">
-            {note.mealTimes.map((meal) => (
-              <Badge key={meal} variant="default">
-                {mealTimeLabel(meal)}
-              </Badge>
-            ))}
-            {note.tags.map((tagId) => {
-              const tag = allTags.find((t) => t.id === tagId);
-              return (
-                <Badge key={tagId} variant="secondary">
-                  {tag?.name ?? tagId}
-                </Badge>
-              );
-            })}
-          </div>
-        )}
-
-        {note.mapsUrl && (
-          <a
-            href={note.mapsUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 text-sm text-primary underline"
+      <PlaceHero
+        images={note.images}
+        title={note.placeName}
+        isFood={note.categoryId !== ''}
+        onBack={goBack}
+        {...(canAddPhoto ? { onAddPhoto: edit } : {})}
+      >
+        {canReport && <ReportButton placeId={note.id} className={HERO_BUTTON} />}
+        {(mapsHref || canEdit) && (
+          <button
+            type="button"
+            aria-label="Tuỳ chọn khác"
+            onClick={() => {
+              setConfirmDelete(false);
+              setMenuOpen(true);
+            }}
+            className={HERO_BUTTON}
           >
-            <MapPinned className="h-4 w-4" /> Mở Google Maps
-          </a>
+            <MoreHorizontal className="h-5 w-5" />
+          </button>
         )}
+      </PlaceHero>
 
-        {/* Check-in + reviews — only meaningful in cloud mode. */}
-        {configured && (
-          <div className="space-y-3 border-t border-border pt-3">
-            <div className="flex items-center gap-4 text-sm">
-              <span className="flex items-center gap-1.5">
-                <Footprints className="h-4 w-4 text-primary" />
-                <strong>{checkinCount}</strong> đã đến
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Star className="h-4 w-4 text-primary" />
-                <strong>{reviewCount}</strong> đánh giá
-              </span>
-            </div>
+      <div className="relative -mx-4 -mt-6 space-y-3.5 rounded-t-3xl bg-background px-4 pt-5">
+        <header className="space-y-2">
+          <div className="flex flex-wrap gap-1">
+            {categoryName && <Badge>{categoryName}</Badge>}
+            {destinationName && (
+              <Badge variant="secondary">
+                <MapPinHouse className="h-4 w-4" />
+                {destinationName}
+              </Badge>
+            )}
+            <Badge variant="secondary">{note.isPublic ? 'Công khai' : 'Riêng tư'}</Badge>
+          </div>
+          <h1 className="break-words text-2xl font-bold leading-tight tracking-tight">
+            {note.placeName}
+          </h1>
+          {(note.mealTimes.length > 0 || note.tags.length > 0) && (
+            <p className="text-sm text-muted-foreground">
+              {[
+                ...note.tags.map((tagId) => allTags.find((t) => t.id === tagId)?.name),
+                ...note.mealTimes.map(mealTimeLabel),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </header>
 
-            {/* A private place is still somewhere its owner has been. */}
-            {(note.isPublic || isOwner) && (
-              <Button
-                className="w-full"
-                variant={visited ? 'secondary' : 'outline'}
+        {(directionsHref || canVisit) && (
+          <div className="grid auto-cols-fr grid-flow-col gap-2">
+            {directionsHref && (
+              <a href={directionsHref} target="_blank" rel="noopener noreferrer" className={TILE}>
+                <Navigation className="h-5 w-5 text-primary" aria-hidden="true" />
+                Chỉ đường
+              </a>
+            )}
+            {canVisit && (
+              <button
+                type="button"
                 aria-pressed={visited}
                 disabled={checkingIn}
                 onClick={() => void toggleCheckin()}
+                className={cn(TILE, visited && 'border-primary bg-primary-soft text-primary')}
               >
-                {visited ? <Check className="h-4 w-4" /> : <Footprints className="h-4 w-4" />}
-                {visited ? 'Đã đến' : 'Đánh dấu đã đến'}
-              </Button>
+                {visited ? (
+                  <Check className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Footprints className="h-5 w-5 text-primary" aria-hidden="true" />
+                )}
+                Đã đến
+              </button>
             )}
+            {canReview && (
+              <button type="button" onClick={() => setReviewOpen(true)} className={TILE}>
+                <Star
+                  className={cn('h-5 w-5 text-primary', myReview && 'fill-current')}
+                  aria-hidden="true"
+                />
+                {myReview ? 'Sửa đánh giá' : 'Đánh giá'}
+              </button>
+            )}
+          </div>
+        )}
 
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-1.5 font-semibold">
-                <Star className="h-4 w-4 text-primary" /> Đánh giá ({reviewCount})
-              </h2>
-              {reviewCount > 0 && (
+        {/* Yours first: someone coming back to a place is looking for what they
+            wrote last time, not for what strangers think of it. */}
+        {(note.personalNote || myScore !== null || myReview) && (
+          <section className="space-y-2 rounded-2xl border border-primary/30 bg-primary-soft p-3.5">
+            <h2 className="text-sm font-semibold text-primary">
+              {note.personalNote ? 'Ghi chú của bạn' : 'Của bạn'}
+            </h2>
+            {note.personalNote && (
+              <p className="whitespace-pre-wrap break-words text-sm">{note.personalNote}</p>
+            )}
+            {(myScore !== null || myReview) && (
+              <div className="flex flex-wrap gap-1">
+                {myScore !== null && (
+                  <Badge variant="success">Bạn chấm {myScore} điểm quay lại</Badge>
+                )}
+                {myReview && (
+                  <Badge variant="secondary">
+                    Bạn đã đánh giá
+                    {myReview.rating === null
+                      ? ''
+                      : myReview.rating === 0
+                        ? ': không quay lại'
+                        : `: ${myReview.rating} điểm`}
+                  </Badge>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* The community's side: one card, one number, one way in. */}
+        {canReview && communityReady && (
+          <section className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card">
+            {reviewCount === 0 ? (
+              <>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold">Chưa có đánh giá cộng đồng</h2>
+                  <p className="text-xs text-muted-foreground">
+                    {checkinCount > 0 ? `${checkinCount} lượt đến. ` : ''}
+                    Chia sẻ cảm nhận đầu tiên nhé!
+                  </p>
+                </div>
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="secondary"
+                  className="shrink-0"
+                  onClick={() => setReviewOpen(true)}
+                >
+                  Viết ngay
+                </Button>
+              </>
+            ) : (
+              <>
+                <div className="min-w-0">
+                  <h2 className="text-xs font-semibold text-muted-foreground">
+                    Đánh giá cộng đồng
+                  </h2>
+                  {avgRating !== null && (
+                    <p className="flex items-center gap-1.5 text-lg font-bold tabular-nums text-primary">
+                      <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {avgRating}% muốn quay lại
+                    </p>
+                  )}
+                  <p className="text-xs tabular-nums text-muted-foreground">
+                    Từ {reviewCount} đánh giá · {checkinCount} lượt đến
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="shrink-0"
                   onClick={() => navigate(`/place/${note.id}/reviews`)}
                 >
-                  <BookImage className="h-4 w-4" />Tất cả
+                  Xem tất cả
                 </Button>
-              )}
-            </div>
-
-            {myReview && (
-              <p className="text-xs text-muted-foreground">
-                Đánh giá của bạn:{' '}
-                {myReview.rating === 0 ? 'Không quay lại' : `Quay lại · ${myReview.rating} điểm`}
-              </p>
+              </>
             )}
-
-            {/* Anyone signed in (incl. the creator) can review a public place. */}
-            {note.isPublic ? (
-              <Button className="w-full" variant="outline" onClick={() => setReviewOpen(true)}>
-                <MessageSquarePlus className="h-4 w-4" />
-                {myReview ? 'Sửa đánh giá' : 'Đánh giá'}
-              </Button>
-            ) : (
-              <p className="text-xs text-muted-foreground">Quán riêng tư — chưa nhận đánh giá.</p>
-            )}
-          </div>
+          </section>
         )}
-
-        {note.personalNote && (
-          <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{note.personalNote}</p>
-        )}
-
-        {isOwner && (
-          /* Left-aligned for one-handed (left-thumb) reach; destructive Xoá kept
-             furthest from the thumb to avoid accidental taps. */
-          <div className="flex justify-start gap-2 border-t border-border pt-3">
-            <Button variant="outline" onClick={() => navigate(`/note/${note.id}/edit`)}>
-              <Pencil className="h-4 w-4" /> Sửa
-            </Button>
-            <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="h-4 w-4" /> Xoá
-            </Button>
-          </div>
+        {configured && !note.isPublic && (
+          <p className="text-xs text-muted-foreground">Quán riêng tư, chưa nhận đánh giá.</p>
         )}
       </div>
 
@@ -478,7 +427,8 @@ export function PlaceDetailPage() {
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 flex gap-2 border-t border-border/70 bg-surface/95 px-4 py-3 backdrop-blur-lg">
           <Button variant="outline" aria-pressed={wanted} onClick={() => void toggleWant()}>
             {wanted ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-            {wanted ? 'Đã lưu' : 'Muốn đi'}
+            {/* One list, named for where you are with the place. */}
+            {wanted ? 'Đã lưu' : visited ? 'Muốn quay lại' : 'Muốn đi'}
           </Button>
           <Button className="flex-1" disabled={!online} onClick={() => void openTripDrawer()}>
             <Luggage className="h-4 w-4" />
@@ -508,14 +458,61 @@ export function PlaceDetailPage() {
         onCreateTrip={() => navigate('/trips/new')}
       />
 
-      <ConfirmDialog
-        open={confirmDelete}
-        title="Xoá quán?"
-        description={`Xoá "${note.placeName}" và ảnh chờ upload trên máy. Ảnh đã upload lên ImageKit sẽ không bị xoá.`}
-        confirmLabel="Xoá"
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setConfirmDelete(false)}
-      />
+      <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
+        <DrawerContent>
+          <DrawerHeader>
+            <DrawerTitle>{confirmDelete ? 'Xoá quán?' : 'Tuỳ chọn'}</DrawerTitle>
+            <DrawerDescription>
+              {confirmDelete
+                ? `Xoá "${note.placeName}" và ảnh chờ upload trên máy. Ảnh đã upload lên ImageKit sẽ không bị xoá.${
+                    note.isPublic
+                      ? ' Đánh giá, lượt đến và chỗ của quán trong các chuyến của mọi người cũng mất theo.'
+                      : ''
+                  }`
+                : note.placeName}
+            </DrawerDescription>
+          </DrawerHeader>
+          <div className="flex flex-col gap-2 px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+            {confirmDelete ? (
+              <>
+                <Button variant="destructive" onClick={() => void handleDelete()}>
+                  Xoá
+                </Button>
+                <Button variant="outline" onClick={() => setMenuOpen(false)}>
+                  Huỷ
+                </Button>
+              </>
+            ) : (
+              <>
+                {mapsHref && (
+                  <a
+                    href={mapsHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+                  >
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" /> Xem trên Google Maps
+                  </a>
+                )}
+                {canEdit && (
+                  <>
+                    <Button variant="outline" className="justify-start" onClick={edit}>
+                      <Pencil className="h-4 w-4" /> Sửa thông tin
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="justify-start text-destructive"
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      <Trash2 className="h-4 w-4" /> Xoá địa điểm
+                    </Button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </DrawerContent>
+      </Drawer>
     </div>
   );
 }
