@@ -1,3 +1,5 @@
+import { placeGroup, typesOfGroup } from '@/lib/placeTypes';
+import type { TravelCategoryId } from '@/lib/travelCategories';
 import type { FoodNote } from '@/types';
 
 /**
@@ -103,4 +105,53 @@ export function wantedFirst(
 ): RankedPlace[] {
   const wanted = (entry: RankedPlace) => wishlistIds.has(entry.place.id);
   return [...ranked.filter(wanted), ...ranked.filter((entry) => !wanted(entry))];
+}
+
+/** One tag to pick inside a group, with how many places it leads to. */
+export interface PickerTag {
+  id: string;
+  label: string;
+  count: number;
+}
+
+/** Places to eat that carry no món yet: still reachable, never silently hidden. */
+export const NO_DISH = 'no-dish';
+
+/** Whether a place belongs under a tag of its group: a món for food, else the type. */
+export function hasPickerTag(
+  place: Pick<FoodNote, 'categoryId' | 'tags'>,
+  group: TravelCategoryId,
+  tagId: string,
+  dishNames: Readonly<Record<string, string>>
+): boolean {
+  if (placeGroup(place.categoryId) !== group) return false;
+  if (group !== 'food') return place.categoryId === tagId;
+  if (tagId === NO_DISH) return !place.tags.some((id) => id in dishNames);
+  return place.tags.includes(tagId);
+}
+
+/**
+ * The second question of the picker: which món, or which kind of hotel, station,
+ * sight… Empty when a group has nothing to ask, so that step is skipped.
+ */
+export function pickerTags(
+  places: readonly FoodNote[],
+  group: TravelCategoryId,
+  dishNames: Readonly<Record<string, string>>
+): PickerTag[] {
+  const withCount = (id: string, label: string): PickerTag => ({
+    id,
+    label,
+    count: places.filter((p) => hasPickerTag(p, group, id, dishNames)).length,
+  });
+  if (group === 'food') {
+    const dishes = Object.entries(dishNames).map(([id, label]) => withCount(id, label));
+    if (dishes.length === 0) return [];
+    const none = withCount(NO_DISH, 'Chưa gắn món');
+    return none.count > 0 ? [...dishes, none] : dishes;
+  }
+  // The catch-all ("Lưu trú khác") comes first where a type is chosen; here it goes last.
+  const [catchAll, ...types] = typesOfGroup(group, []).map((t) => withCount(t.id, t.name));
+  if (!catchAll) return [];
+  return catchAll.count > 0 ? [...types, catchAll] : types;
 }

@@ -64,7 +64,7 @@ export interface PlaceDraftFromTrip {
  * It starts **private** unless the user says otherwise. The trip is where you note things
  * down in a hurry, often with nothing but a name; publishing that straight into
  * a directory everyone reads would fill the directory with half-finished
- * entries. Private still means it shows in "Quán của tôi" and in the picker
+ * entries. Private still means it shows in "Đã lưu" and in the picker
  * right away, which is the part the user is actually asking for — the place
  * they just added should not vanish from the rest of the app.
  */

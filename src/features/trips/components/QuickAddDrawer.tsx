@@ -29,7 +29,7 @@ import {
   needsDishStep,
 } from '../utils/placeFromTrip';
 import { SavedPlacePicker } from './SavedPlacePicker';
-import { splitByDestination, type Rating } from '../utils/placePicker';
+import { NO_DISH, splitByDestination, type Rating } from '../utils/placePicker';
 import { ScanButton } from '@/features/ai/components/ScanButton';
 import { toPlaceDraft } from '@/features/ai/services/aiFields';
 import { mealTimeLabel } from '@/types';
@@ -360,8 +360,19 @@ export function QuickAddDrawer({
               destinationName={destinationName}
               {...(wishlistIds ? { wishlistIds } : {})}
               onPick={(p) => void pickSaved(p)}
-              onCreate={(name) => {
-                setIdentity((current) => ({ ...current, placeName: name }));
+              onCreate={(name, pickedGroup, tagId) => {
+                setIdentity((current) => {
+                  const next = { ...current, placeName: name };
+                  // «Chưa phân loại» says nothing about the new place.
+                  if (pickedGroup === null || pickedGroup === 'other') return next;
+                  const grouped = withGroup(next, pickedGroup);
+                  return tagId !== null && pickedGroup !== 'food'
+                    ? { ...grouped, categoryId: tagId }
+                    : grouped;
+                });
+                if (pickedGroup === 'food' && tagId !== null && tagId !== NO_DISH) {
+                  setDishTags([tagId]);
+                }
                 setStep('identify');
                 setView('new');
               }}
@@ -415,7 +426,7 @@ export function QuickAddDrawer({
 
               <p className="text-xs text-muted-foreground">
                 {savesPlace
-                  ? 'Cũng được lưu vào «Quán của tôi» ở Khám phá.'
+                  ? 'Cũng được lưu vào «Đã lưu › Mình thêm».'
                   : group === 'transport'
                     ? 'Chỉ nằm trong chuyến này. Chọn đúng phân loại (sân bay, bến xe…) nếu muốn lưu thành địa điểm.'
                     : 'Chỉ nằm trong chuyến này, không lưu thành địa điểm.'}
