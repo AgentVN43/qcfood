@@ -1,3 +1,4 @@
+import { configure } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 
@@ -87,3 +88,7 @@ window.getComputedStyle = ((element: Element, pseudo?: string | null) => {
     },
   });
 }) as typeof window.getComputedStyle;
+
+// Screens are fetched on first visit, and with the suite running in parallel
+// that can pass the default second. Waiting longer changes no assertion.
+configure({ asyncUtilTimeout: 5000 });

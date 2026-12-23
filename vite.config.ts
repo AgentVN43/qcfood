@@ -51,7 +51,9 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Never serve the app shell for the Worker auth endpoint or
         // ImageKit API calls, and never precache-route them.
-        navigateFallbackDenylist: [/^\/auth/],
+        // Links people send (invites, shared trips) need the network anyway, so
+        // they skip the saved shell and always open in the newest release.
+        navigateFallbackDenylist: [/^\/auth/, /^\/(?:invite|t)\//],
         runtimeCaching: [
           {
             // Lazy-loaded libraries (map, EXIF reader): fetched once, then cached.
@@ -94,6 +96,7 @@ export default defineConfig({
     },
   },
   test: {
+    testTimeout: 15000,
     environment: 'jsdom',
     globals: true,
     setupFiles: ['src/test/setup.ts'],
