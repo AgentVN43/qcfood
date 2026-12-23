@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Search, UtensilsCrossed } from 'lucide-react';
+import { MapPin, Search } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { EmptyState } from '@/components/EmptyState';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import * as places from '@/services/placesService';
 import type { FoodNote, LocationAlbum } from '@/types';
 
@@ -33,7 +35,7 @@ export function DestinationListPage() {
     void reload();
   }, [reload]);
 
-  // Đếm số lượng quán ăn tại mỗi điểm đến
+  // Đếm số địa điểm tại mỗi điểm đến
   const placeCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     visiblePlaces.forEach((place) => {
@@ -67,12 +69,12 @@ export function DestinationListPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Đang tải…</p>
-      ) : filteredDestinations.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
-          <UtensilsCrossed className="h-10 w-10" />
-          <p>Không tìm thấy điểm đến nào phù hợp.</p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true">
+          <Skeleton className="h-36 w-full rounded-2xl" />
+          <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
+      ) : filteredDestinations.length === 0 ? (
+        <EmptyState icon={MapPin} title="Không tìm thấy điểm đến phù hợp" />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {filteredDestinations.map((destination) => {
@@ -82,7 +84,7 @@ export function DestinationListPage() {
                 key={destination.id}
                 type="button"
                 onClick={() => navigate(`/destination/${destination.id}`)}
-                className="group relative flex h-36 w-full flex-col justify-end overflow-hidden rounded-xl border border-border bg-muted text-left transition-all duration-300 hover:border-primary hover:shadow-md"
+                className="group relative flex h-36 w-full flex-col justify-end overflow-hidden rounded-2xl border border-border/70 bg-muted text-left shadow-card transition-all duration-300 hover:border-primary hover:shadow-md"
                 data-testid="destination-grid-item"
               >
                 {destination.imageUrl ? (
@@ -105,7 +107,7 @@ export function DestinationListPage() {
                     {destination.name}
                   </h3>
                   <p className="mt-0.5 text-xs text-white/80">
-                    {count > 0 ? `${count} quán ăn` : 'Chưa có quán'}
+                    {count > 0 ? `${count} địa điểm` : 'Chưa có địa điểm'}
                   </p>
                 </div>
               </button>

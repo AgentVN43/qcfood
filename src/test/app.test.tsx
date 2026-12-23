@@ -57,6 +57,7 @@ function renderApp(initialPath = '/') {
 
 beforeEach(async () => {
   await resetDb();
+  localStorage.clear();
   uploadMock.mockReset();
   setOnline(true);
 });
@@ -194,7 +195,7 @@ describe('delete flow', () => {
     const user = userEvent.setup();
     renderApp('/');
 
-    await user.click(await screen.findByTestId('note-card'));
+    await user.click(await screen.findByRole('button', { name: 'Quán xoá' }));
     // Navigates to the full-screen place detail.
     await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn khác' }));
     await user.click(await screen.findByRole('button', { name: 'Xoá địa điểm' }));
@@ -209,29 +210,59 @@ describe('delete flow', () => {
   });
 });
 
-describe('dashboard search and filters', () => {
-  it('searches by place name case-insensitively and filters by status', async () => {
-    await db.saveNote(makeNote({ placeName: 'Phở Hà Nội', status: 'not_visited' }));
-    await db.saveNote(makeNote({ placeName: 'Cơm Sài Gòn', status: 'visited', revisitScore: 70 }));
+describe('finding a place', () => {
+  it('searches as you type, ignoring accents, and narrows by group', async () => {
+    await db.saveNote(makeNote({ placeName: 'Phở Hà Nội' }));
+    await db.saveNote(makeNote({ placeName: 'Khách sạn Sài Gòn', categoryId: 'type-stay-hotel' }));
 
     const user = userEvent.setup();
     renderApp('/');
-
     expect(await screen.findAllByTestId('note-card')).toHaveLength(2);
+    await user.click(screen.getByRole('link', { name: /Tìm địa điểm/ }));
 
-    await user.type(screen.getByLabelText('Tìm theo tên quán'), 'phở hà');
+    const box = await screen.findByLabelText('Từ khoá tìm kiếm');
+    await user.type(box, 'pho ha');
     await waitFor(() => expect(screen.getAllByTestId('note-card')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Xoá từ khoá' }));
 
-    await user.clear(screen.getByLabelText('Tìm theo tên quán'));
-    await user.click(screen.getByRole('button', { name: 'Đã đến' }));
-    await waitFor(() => {
-      expect(screen.getAllByTestId('note-card')).toHaveLength(1);
-      expect(screen.getByText('Cơm Sài Gòn')).toBeInTheDocument();
-    });
+    await user.click(await screen.findByRole('button', { name: 'Lưu trú' }));
+    expect(screen.getByRole('button', { name: 'Khách sạn Sài Gòn' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('note-card')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Bỏ lọc Lưu trú' }));
+    expect(screen.getAllByTestId('note-card')).toHaveLength(2);
   });
 
-  it('shows the empty state when there are no notes', async () => {
+  it('keeps the old search address working', async () => {
+    await db.saveNote(makeNote({ placeName: 'Phở Hà Nội', locationAlbumId: 'd1' }));
+    renderApp('/destination/d1/results?q=pho');
+    expect(await screen.findByLabelText('Từ khoá tìm kiếm')).toHaveValue('pho');
+    expect(await screen.findByRole('button', { name: 'Phở Hà Nội' })).toBeInTheDocument();
+  });
+
+  it('remembers what led to a place', async () => {
+    await db.saveNote(makeNote({ placeName: 'Phở Hà Nội' }));
+    const user = userEvent.setup();
+    const view = renderApp('/search?q=pho');
+    await user.click(await screen.findByRole('button', { name: 'Phở Hà Nội' }));
+    view.unmount();
+    renderApp('/search');
+    expect(await screen.findByRole('button', { name: 'pho' })).toBeInTheDocument();
+  });
+
+  it('lists the places you added, with the ones whose photos wait', async () => {
+    const waiting = makeNote({ placeName: 'Quán chờ ảnh', status: 'visited', revisitScore: 70 });
+    await db.saveNote(waiting);
+    await imageSync.addImagesToNote(waiting.id, [makeImageFile()], false);
+    await db.saveNote(makeNote({ placeName: 'Quán đủ ảnh' }));
+
+    renderApp('/saved?tab=mine');
+    expect(await screen.findAllByTestId('note-card')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Chờ upload' }));
+    expect(screen.getAllByTestId('note-card')).toHaveLength(1);
+  });
+
+  it('shows the empty state when there are no places', async () => {
     renderApp('/');
-    expect(await screen.findByText(/Chưa có quán nào/)).toBeInTheDocument();
+    expect(await screen.findByText('Chưa có địa điểm nào')).toBeInTheDocument();
   });
 });

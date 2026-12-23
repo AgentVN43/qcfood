@@ -32,6 +32,7 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 vi.mock('@/services/placesService', () => ({
   getVisiblePlaces: vi.fn(),
+  getMyNotes: async () => [],
   getLocationAlbums: async () => [
     { id: 'd1', name: 'Đà Lạt' },
     { id: 'd2', name: 'Nha Trang' },

@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import {
   Drawer,
   DrawerContent,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
@@ -83,7 +82,7 @@ export function AddToTripDrawer({
           </p>
         </DrawerHeader>
 
-        <div className="space-y-2 px-4 pb-2">
+        <div className="space-y-2 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {loading ? (
             <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -147,12 +146,6 @@ export function AddToTripDrawer({
             </p>
           )}
         </div>
-
-        <DrawerFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Đóng
-          </Button>
-        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   );

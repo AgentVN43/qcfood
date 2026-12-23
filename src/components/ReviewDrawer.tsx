@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -79,7 +78,7 @@ export function ReviewDrawer({ placeId, open, onOpenChange, existing, onSaved }:
           <DrawerTitle>{existing ? 'Sửa đánh giá' : 'Đánh giá quán'}</DrawerTitle>
           <DrawerDescription>Chia sẻ trải nghiệm của bạn về quán này.</DrawerDescription>
         </DrawerHeader>
-        <div className="space-y-4 px-4">
+        <div className="space-y-4 overflow-y-auto px-4">
           <RevisitScoreSelector value={rating} onChange={setRating} />
           <div className="space-y-1">
             <label htmlFor="review-comment" className="text-sm font-medium">
@@ -111,9 +110,6 @@ export function ReviewDrawer({ placeId, open, onOpenChange, existing, onSaved }:
           <Button disabled={saving} onClick={() => void handleSave()}>
             {saving ? 'Đang gửi…' : 'Gửi đánh giá'}
           </Button>
-          <DrawerClose asChild>
-            <Button variant="outline">Huỷ</Button>
-          </DrawerClose>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

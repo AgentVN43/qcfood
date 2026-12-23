@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import {
   Drawer,
   DrawerContent,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
@@ -74,7 +73,7 @@ export function MembersDrawer({
           <DrawerTitle>Người đi cùng</DrawerTitle>
         </DrawerHeader>
 
-        <div className="space-y-4 overflow-y-auto px-4 pb-2">
+        <div className="space-y-4 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <p className="text-xs text-muted-foreground">
             Thành viên có tài khoản sẽ thấy chuyến này trong danh sách của họ và cùng thêm quán,
             bỏ phiếu, ghi chi tiêu trên <strong>cùng một chuyến</strong>. Khác với link chia sẻ —
@@ -130,12 +129,6 @@ export function MembersDrawer({
             </p>
           )}
         </div>
-
-        <DrawerFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Đóng
-          </Button>
-        </DrawerFooter>
       </DrawerContent>
 
       <ConfirmDialog

@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -168,7 +167,7 @@ function ManagedList({
               </DrawerTitle>
               <DrawerDescription>Nhập thông tin rồi bấm Lưu.</DrawerDescription>
             </DrawerHeader>
-            <div className="space-y-3 px-4">
+            <div className="space-y-3 overflow-y-auto px-4">
               <div className="space-y-1">
                 <label htmlFor={`${title}-name`} className="text-sm font-medium">
                   Tên <span className="text-destructive">*</span>
@@ -213,9 +212,6 @@ function ManagedList({
               <Button disabled={saving} onClick={() => void handleSave()}>
                 {saving ? 'Đang lưu…' : 'Lưu'}
               </Button>
-              <DrawerClose asChild>
-                <Button variant="outline">Huỷ</Button>
-              </DrawerClose>
             </DrawerFooter>
           </DrawerContent>
         </Drawer>

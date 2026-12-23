@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { ChevronRight, ExternalLink, Trash2, Undo2, X } from 'lucide-react';
+import { ChevronRight, ExternalLink, Trash2, Undo2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
@@ -199,15 +198,9 @@ function StopForm({
 export function ItineraryItemDrawer({ item, onClose, ...rest }: ItineraryItemDrawerProps) {
   return (
     <Drawer open={item !== null} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent className="max-h-[88vh]">
-        <DrawerHeader className="flex items-center justify-between gap-2 pb-2">
+      <DrawerContent>
+        <DrawerHeader>
           <DrawerTitle>Sửa mục lịch trình</DrawerTitle>
-          <DrawerClose
-            aria-label="Đóng"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </DrawerClose>
         </DrawerHeader>
         {/* Keyed by stop, so one stop's unsaved text never shows on another. */}
         {item && <StopForm key={item.id} item={item} {...rest} />}

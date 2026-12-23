@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { ToggleChips } from '@/components/PlaceFields';
 import { Input } from '@/components/ui/input';
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerFooter,
   DrawerHeader,
@@ -167,15 +166,9 @@ export function ExpenseFormDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[92vh]">
-        <DrawerHeader className="flex items-center justify-between gap-2 pb-2">
+      <DrawerContent>
+        <DrawerHeader>
           <DrawerTitle>{expense ? 'Sửa khoản chi' : 'Thêm khoản chi'}</DrawerTitle>
-          <DrawerClose
-            aria-label="Đóng"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </DrawerClose>
         </DrawerHeader>
 
         <div className="space-y-3.5 overflow-y-auto px-4 pb-2 pt-1">
@@ -332,7 +325,7 @@ export function ExpenseFormDrawer({
           )}
         </div>
 
-        <DrawerFooter className="pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <DrawerFooter>
           {error && (
             <p className="text-sm text-destructive" role="alert">
               {error}

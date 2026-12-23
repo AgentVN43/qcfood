@@ -78,14 +78,23 @@ export async function getRatingSummaries(
 ): Promise<Record<string, RatingSummary>> {
   const ctx = await activeCtx();
   if (!ctx || placeIds.length === 0) return {};
-  const { data, error } = await ctx.client
-    .from('reviews')
-    .select('place_id,rating')
-    .in('place_id', placeIds)
-    .not('rating', 'is', null);
+  // The ids travel in the URL, which a whole directory of them would overflow.
+  const chunks: string[][] = [];
+  for (let i = 0; i < placeIds.length; i += 100) chunks.push(placeIds.slice(i, i + 100));
+  const answers = await Promise.all(
+    chunks.map((ids) =>
+      ctx.client
+        .from('reviews')
+        .select('place_id,rating')
+        .in('place_id', ids)
+        .not('rating', 'is', null)
+    )
+  );
+  const error = answers.find((a) => a.error)?.error;
   if (error) throw new Error(error.message);
+  const data = answers.flatMap((a) => a.data ?? []);
   const acc: Record<string, { sum: number; count: number }> = {};
-  for (const row of (data ?? []) as { place_id: string; rating: number }[]) {
+  for (const row of data as { place_id: string; rating: number }[]) {
     const entry = (acc[row.place_id] ??= { sum: 0, count: 0 });
     entry.sum += row.rating;
     entry.count += 1;

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { format } from 'date-fns';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, MessageSquare } from 'lucide-react';
+import { EmptyState } from '@/components/EmptyState';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Badge } from '@/components/ui/badge';
 import { ImageTile } from '@/components/ImageTile';
@@ -91,7 +92,7 @@ export function ReviewListPage() {
           {loading ? (
             <p className="text-sm text-muted-foreground">Đang tải…</p>
           ) : items.length === 0 ? (
-            <p className="py-12 text-center text-sm text-muted-foreground">Chưa có đánh giá nào.</p>
+            <EmptyState icon={MessageSquare} title="Chưa có đánh giá nào" />
           ) : (
             items.map((review) => (
               <ReviewItem

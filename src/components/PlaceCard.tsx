@@ -1,12 +1,12 @@
-import { Bookmark, Plus, UndoDot } from 'lucide-react';
+import { AlertTriangle, Bookmark, Clock, Plus, UndoDot } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PlaceThumb } from '@/components/PlaceThumb';
 import { placeGroup } from '@/lib/placeTypes';
 import { travelCategory } from '@/lib/travelCategories';
 import { cn } from '@/lib/utils';
-import type { FoodNote, RatingSummary } from '@/types';
+import { isNoteFailed, isNotePending, type FoodNote, type RatingSummary } from '@/types';
 
-export interface SavedPlaceCardProps {
+export interface PlaceCardProps {
   place: FoodNote;
   typeName: string;
   destinationName: string;
@@ -18,19 +18,20 @@ export interface SavedPlaceCardProps {
   /** Offline: neither saving nor adding to a trip can be written. */
   disabled?: boolean;
   onOpen: () => void;
-  onToggleSaved: () => void;
-  onAddToTrip: () => void;
+  /** Both absent without an account: there is no list or trip to add to. */
+  onToggleSaved?: () => void;
+  onAddToTrip?: () => void;
 }
 
 const ROUND =
   'relative z-10 flex h-10 w-10 items-center justify-center rounded-full border disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2';
 
 /**
- * A place in «Muốn đi», as the prototype's place card: photo, what it is, and
- * the two things to do with it. The name's button stretches over the whole card,
+ * A place in any list, as the prototype's place card: photo, what it is, and the
+ * two things to do with it. The name's button stretches over the whole card,
  * so the card is one tap without nesting buttons inside a button.
  */
-export function SavedPlaceCard({
+export function PlaceCard({
   place,
   typeName,
   destinationName,
@@ -42,11 +43,16 @@ export function SavedPlaceCard({
   onOpen,
   onToggleSaved,
   onAddToTrip,
-}: SavedPlaceCardProps) {
+}: PlaceCardProps) {
   const group = travelCategory(placeGroup(place.categoryId));
+  const failed = isNoteFailed(place);
+  const pending = !failed && isNotePending(place);
 
   return (
-    <article className="relative flex gap-3 rounded-2xl border border-border/70 bg-surface p-2.5 shadow-card">
+    <article
+      data-testid="note-card"
+      className="relative flex gap-3 rounded-2xl border border-border/70 bg-surface p-2.5 shadow-card"
+    >
       <div className="relative shrink-0 self-start">
         <PlaceThumb
           place={place}
@@ -79,6 +85,19 @@ export function SavedPlaceCard({
             </Badge>
           </div>
           <div className="mt-1 flex flex-wrap gap-1">
+            {(failed || pending) && (
+              <Badge
+                variant={failed ? 'destructive' : 'warning'}
+                data-testid={failed ? 'note-failed-indicator' : 'note-pending-indicator'}
+              >
+                {failed ? (
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                )}
+                {failed ? 'Ảnh upload lỗi' : 'Ảnh chờ upload'}
+              </Badge>
+            )}
             {ratingSummary && ratingSummary.count > 0 && (
               <Badge variant="success" className="tabular">
                 <UndoDot className="h-3 w-3" aria-hidden="true" />
@@ -100,30 +119,34 @@ export function SavedPlaceCard({
         <div className="flex items-center justify-between gap-2">
           <span className="min-w-0 truncate text-xs text-muted-foreground">{destinationName}</span>
           <div className="flex shrink-0 gap-1.5">
-            <button
-              type="button"
-              aria-pressed={saved}
-              aria-label={`Muốn đi: ${place.placeName}`}
-              disabled={disabled}
-              onClick={onToggleSaved}
-              className={cn(
-                ROUND,
-                saved
-                  ? 'border-primary bg-primary-soft text-primary'
-                  : 'border-border bg-surface-subtle text-muted-foreground'
-              )}
-            >
-              <Bookmark className={cn('h-4 w-4', saved && 'fill-current')} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-label={`Thêm ${place.placeName} vào chuyến`}
-              disabled={disabled}
-              onClick={onAddToTrip}
-              className={cn(ROUND, 'border-primary bg-primary text-primary-foreground')}
-            >
-              <Plus className="h-5 w-5" aria-hidden="true" />
-            </button>
+            {onToggleSaved && (
+              <button
+                type="button"
+                aria-pressed={saved}
+                aria-label={`Muốn đi: ${place.placeName}`}
+                disabled={disabled}
+                onClick={onToggleSaved}
+                className={cn(
+                  ROUND,
+                  saved
+                    ? 'border-primary bg-primary-soft text-primary'
+                    : 'border-border bg-surface-subtle text-muted-foreground'
+                )}
+              >
+                <Bookmark className={cn('h-4 w-4', saved && 'fill-current')} aria-hidden="true" />
+              </button>
+            )}
+            {onAddToTrip && (
+              <button
+                type="button"
+                aria-label={`Thêm ${place.placeName} vào chuyến`}
+                disabled={disabled}
+                onClick={onAddToTrip}
+                className={cn(ROUND, 'border-primary bg-primary text-primary-foreground')}
+              >
+                <Plus className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </div>

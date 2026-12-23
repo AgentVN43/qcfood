@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Flag } from 'lucide-react';
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -81,7 +80,7 @@ export function ReportButton({ placeId, className }: { placeId: string; classNam
             <DrawerTitle>Báo lỗi địa điểm</DrawerTitle>
             <DrawerDescription>Chọn những chỗ chưa đúng, admin sẽ kiểm tra lại.</DrawerDescription>
           </DrawerHeader>
-          <fieldset className="space-y-4 px-4" disabled={loading || sending}>
+          <fieldset className="space-y-4 overflow-y-auto px-4" disabled={loading || sending}>
             <ToggleChips options={REPORT_REASONS} value={reasons} onChange={setReasons} />
             <div className="space-y-1">
               <label htmlFor="report-note" className="text-sm font-medium">
@@ -101,9 +100,6 @@ export function ReportButton({ placeId, className }: { placeId: string; classNam
             <Button disabled={loading || sending} onClick={() => void send()}>
               {sending ? 'Đang gửi…' : 'Gửi báo lỗi'}
             </Button>
-            <DrawerClose asChild>
-              <Button variant="outline">Huỷ</Button>
-            </DrawerClose>
           </DrawerFooter>
         </DrawerContent>
       </Drawer>

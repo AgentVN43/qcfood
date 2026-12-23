@@ -16,11 +16,11 @@ import { DashboardPage } from "@/pages/Dashboard";
 const PlaceListPage = lazy(() =>
   import("@/pages/PlaceList").then((m) => ({ default: m.PlaceListPage })),
 );
-const SearchInputPage = lazy(() =>
-  import("@/pages/SearchInput").then((m) => ({ default: m.SearchInputPage })),
+const SearchPage = lazy(() =>
+  import("@/pages/Search").then((m) => ({ default: m.SearchPage })),
 );
-const SearchResultPage = lazy(() =>
-  import("@/pages/SearchResult").then((m) => ({ default: m.SearchResultPage })),
+const OldSearchRedirect = lazy(() =>
+  import("@/pages/Search").then((m) => ({ default: m.OldSearchRedirect })),
 );
 const PlaceDetailPage = lazy(() =>
   import("@/pages/PlaceDetail").then((m) => ({ default: m.PlaceDetailPage })),
@@ -100,6 +100,7 @@ export default function App() {
               <Route element={<PrivateArea />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/destinations" element={<DestinationListPage />} />
+                <Route path="/search" element={<SearchPage />} />
                 <Route path="/saved" element={<SavedPage />} />
                 {/* Its old address, kept for links people already have. */}
                 <Route
@@ -113,11 +114,11 @@ export default function App() {
                 <Route path="/destination/:id" element={<PlaceListPage />} />
                 <Route
                   path="/destination/:id/search"
-                  element={<SearchInputPage />}
+                  element={<OldSearchRedirect />}
                 />
                 <Route
                   path="/destination/:id/results"
-                  element={<SearchResultPage />}
+                  element={<OldSearchRedirect />}
                 />
                 <Route path="/place/:id" element={<PlaceDetailPage />} />
                 <Route path="/place/:id/reviews" element={<ReviewListPage />} />

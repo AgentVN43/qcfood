@@ -268,7 +268,7 @@ export function QuickAddDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[92vh]">
+      <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>{day === null ? 'Thêm địa điểm' : `Thêm vào Ngày ${day}`}</DrawerTitle>
           <DrawerDescription>
@@ -492,10 +492,8 @@ export function QuickAddDrawer({
             </p>
           )}
 
-          {view !== 'new' && (
-            <Button variant={added > 0 ? 'default' : 'outline'} onClick={() => onOpenChange(false)}>
-              {added > 0 ? `Xong · đã thêm ${added}` : 'Đóng'}
-            </Button>
+          {view !== 'new' && added > 0 && (
+            <Button onClick={() => onOpenChange(false)}>Xong · đã thêm {added}</Button>
           )}
 
           {view === 'new' && step === 'identify' && (

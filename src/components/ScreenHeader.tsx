@@ -1,6 +1,6 @@
-import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useGoBack } from '@/hooks/useGoBack';
 
 interface ScreenHeaderProps {
   title: string;
@@ -12,11 +12,7 @@ interface ScreenHeaderProps {
 
 /** Shared screen header with a back arrow (history back, or fallback route). */
 export function ScreenHeader({ title, fallback = '/', children }: ScreenHeaderProps) {
-  const navigate = useNavigate();
-  const goBack = () => {
-    if (window.history.length > 1) navigate(-1);
-    else navigate(fallback);
-  };
+  const goBack = useGoBack(fallback);
   return (
     <div className="mb-3 flex items-center gap-2">
       <Button size="icon" variant="ghost" aria-label="Quay lại" onClick={goBack}>

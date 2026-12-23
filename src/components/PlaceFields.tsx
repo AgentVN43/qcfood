@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { Camera, Link2, LocateFixed, MapPin, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
 import { CategoryChips } from '@/components/CategoryChips';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
@@ -292,20 +293,13 @@ export function ToggleChips({
       {options.map(({ id, label }) => {
         const active = value.includes(id);
         return (
-          <button
+          <Chip
             key={id}
-            type="button"
-            aria-pressed={active}
+            active={active}
             onClick={() => onChange(active ? value.filter((v) => v !== id) : [...value, id])}
-            className={cn(
-              'rounded-full border px-3 py-1.5 text-xs font-medium',
-              active
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-surface text-muted-foreground'
-            )}
           >
             {label}
-          </button>
+          </Chip>
         );
       })}
     </div>

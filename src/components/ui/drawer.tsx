@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { X } from 'lucide-react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +36,7 @@ const DrawerContent = React.forwardRef<
     <DrawerPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed inset-x-0 bottom-0 z-50 mx-auto flex h-auto max-w-lg flex-col rounded-t-3xl border border-border/70 bg-surface',
+        'fixed inset-x-0 bottom-0 z-50 mx-auto flex h-auto max-h-[92vh] max-w-lg flex-col rounded-t-3xl border border-border/70 bg-surface',
         className
       )}
       {...props}
@@ -47,13 +48,35 @@ const DrawerContent = React.forwardRef<
 ));
 DrawerContent.displayName = 'DrawerContent';
 
-const DrawerHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('grid gap-1 p-4 text-left', className)} {...props} />
+/** Title (and a line of explanation) on the left, the way out on the right. */
+const DrawerHeader = ({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
+  <div
+    className={cn('flex shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-3', className)}
+    {...props}
+  >
+    <div className="grid min-w-0 flex-1 gap-1 pt-1.5 text-left">{children}</div>
+    <DrawerPrimitive.Close
+      aria-label="Đóng"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <X className="h-5 w-5" aria-hidden="true" />
+    </DrawerPrimitive.Close>
+  </div>
 );
 DrawerHeader.displayName = 'DrawerHeader';
 
 const DrawerFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...props} />
+  <div
+    className={cn(
+      'mt-auto flex shrink-0 flex-col gap-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3',
+      className
+    )}
+    {...props}
+  />
 );
 DrawerFooter.displayName = 'DrawerFooter';
 

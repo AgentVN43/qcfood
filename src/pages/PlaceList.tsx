@@ -1,264 +1,129 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, UtensilsCrossed } from 'lucide-react';
-import { ScreenHeader } from '@/components/ScreenHeader';
-import { NoteCard } from '@/components/NoteCard';
-import { Button } from '@/components/ui/button';
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, MapPin, Plus, Search } from 'lucide-react';
+import { EmptyState } from '@/components/EmptyState';
+import { FilterButton } from '@/components/FilterButton';
+import { PlaceCardList, PlaceCardSkeletons } from '@/components/PlaceCardList';
 import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from '@/components/ui/drawer';
-import { ToggleChips } from '@/components/PlaceFields';
-import {
-  asksAboutFood,
-  countFilters,
-  matchesFilters,
-  NO_FILTERS,
-  withGroups,
-  type PlaceFilters,
-} from '@/lib/placeFilter';
-import { placeGroup, placeTypeName } from '@/lib/placeTypes';
-import { TRAVEL_CATEGORIES, type TravelCategoryId } from '@/lib/travelCategories';
-import * as places from '@/services/placesService';
-import * as reviews from '@/services/reviewsService';
-import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RatingSummary, type Tag } from '@/types';
+  ActiveFilterChips,
+  activeFilters,
+  GroupChips,
+  useFilterOptions,
+} from '@/components/PlaceFilterBar';
+import { HERO_BUTTON } from '@/components/PlaceHero';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { useDirectory } from '@/hooks/useDirectory';
+import { useGoBack } from '@/hooks/useGoBack';
+import { countFilters, matchesFilters, NO_FILTERS, withGroups } from '@/lib/placeFilter';
 
-interface Option<T extends string = string> {
-  id: T;
-  label: string;
-}
-
-interface FilterDrawerProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  /** Only what this destination's places actually use. */
-  groups: Option<TravelCategoryId>[];
-  types: Option[];
-  tags: Option[];
-  filters: PlaceFilters;
-  onApply: (filters: PlaceFilters) => void;
-}
-
-function FilterDrawer({
-  open,
-  onOpenChange,
-  groups,
-  types,
-  tags,
-  filters,
-  onApply,
-}: FilterDrawerProps) {
-  const [draft, setDraft] = useState(filters);
-
-  // Sync draft from applied values each time the drawer opens.
-  useEffect(() => {
-    if (open) setDraft(filters);
-  }, [open, filters]);
-
-  const food = asksAboutFood(draft.groups);
-  const typesShown = types.filter(
-    (t) => draft.groups.length === 0 || draft.groups.includes(placeGroup(t.id))
-  );
-
-  const row = (
-    label: string,
-    options: Option[],
-    value: readonly string[],
-    onChange: (next: string[]) => void
-  ) =>
-    options.length > 0 && (
-      <div role="group" aria-label={label} className="space-y-2">
-        <p className="text-sm font-medium">{label}</p>
-        <ToggleChips options={options} value={value} onChange={onChange} />
-      </div>
-    );
-
-  return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[88vh]">
-        <DrawerHeader>
-          <DrawerTitle>Bộ lọc</DrawerTitle>
-        </DrawerHeader>
-        <div className="space-y-4 overflow-y-auto px-4">
-          {row('Nhóm', groups, draft.groups, (next) =>
-            setDraft((d) => withGroups(d, next as TravelCategoryId[]))
-          )}
-          {row('Phân loại', typesShown, draft.types, (next) =>
-            setDraft((d) => ({ ...d, types: next }))
-          )}
-          {food && row('Món', tags, draft.tags, (next) => setDraft((d) => ({ ...d, tags: next })))}
-          {food &&
-            row('Bữa', [...MEAL_TIMES], draft.meals, (next) =>
-              setDraft((d) => ({ ...d, meals: next }))
-            )}
-        </div>
-        <DrawerFooter>
-          <Button
-            onClick={() => {
-              onApply(draft);
-              onOpenChange(false);
-            }}
-          >
-            Áp dụng
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onApply(NO_FILTERS);
-              onOpenChange(false);
-            }}
-          >
-            Xoá lọc
-          </Button>
-          <DrawerClose asChild>
-            <Button variant="ghost">Đóng</Button>
-          </DrawerClose>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
-  );
-}
-
+/** One destination and everything in it, laid out as SCR-05 of the prototype. */
 export function PlaceListPage() {
   const { id = '' } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  const goBack = useGoBack('/');
+  const directory = useDirectory();
+  const { data, failed, reload } = directory;
+  const [filters, setFilters] = useState(NO_FILTERS);
 
-  const [notes, setNotes] = useState<FoodNote[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
-  const [allTags, setAllTags] = useState<Tag[]>([]);
-  const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
-  const [filters, setFilters] = useState<PlaceFilters>(NO_FILTERS);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  const reload = useCallback(async () => {
-    const [visible, cats, dests, tags] = await Promise.all([
-      places.getVisiblePlaces(),
-      places.getCategories(),
-      places.getLocationAlbums(),
-      places.getTags(),
-    ]);
-    const scoped = visible
-      .filter((p) => p.locationAlbumId === id)
-      .sort((a, b) => b.createdAt - a.createdAt);
-    setNotes(scoped);
-    setCategories(cats);
-    setDestinations(dests);
-    setAllTags(tags);
-    setLoading(false);
-    setSummaries(await reviews.getRatingSummaries(scoped.map((n) => n.id)));
-  }, [id]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  const destinationName = useMemo(
-    () => destinations.find((d) => d.id === id)?.name ?? 'Điểm đến',
-    [destinations, id]
+  const here = useMemo(
+    () => (data?.places ?? []).filter((p) => p.locationAlbumId === id),
+    [data, id]
   );
-  const categoryName = useCallback(
-    (cid: string) => placeTypeName(cid, categories),
-    [categories]
-  );
+  const options = useFilterOptions(here, data?.categories ?? [], data?.tags ?? []);
+  const shown = useMemo(() => here.filter((p) => matchesFilters(p, filters)), [here, filters]);
+  const visitedCount = here.filter((p) => data?.visitedIds.has(p.id)).length;
 
-  // Offer only what this destination's places actually use.
-  const usedGroups = useMemo(() => {
-    const ids = new Set(notes.map((n) => placeGroup(n.categoryId)));
-    return TRAVEL_CATEGORIES.filter((g) => ids.has(g.id)).map((g) => ({
-      id: g.id,
-      label: g.id === 'other' ? 'Chưa phân loại' : g.label,
-    }));
-  }, [notes]);
-
-  const usedTypes = useMemo(
-    () =>
-      [...new Set(notes.map((n) => n.categoryId).filter(Boolean))].map((typeId) => ({
-        id: typeId,
-        label: placeTypeName(typeId, categories),
-      })),
-    [notes, categories]
-  );
-
-  const usedTags = useMemo(() => {
-    const ids = new Set(notes.flatMap((n) => n.tags));
-    return allTags.filter((t) => ids.has(t.id)).map((t) => ({ id: t.id, label: t.name }));
-  }, [notes, allTags]);
-
-  const activeFilterCount = countFilters(filters);
-  const visible = useMemo(() => notes.filter((n) => matchesFilters(n, filters)), [notes, filters]);
+  const destination = data?.destinations.find((d) => d.id === id);
+  const name = destination?.name ?? 'Điểm đến';
 
   return (
-    <div>
-      <ScreenHeader title={destinationName} />
-
-      <div className="mb-3 flex items-center gap-2">
-        {/* Tap-to-search box → dedicated search screen (keeps destination in URL). */}
-        <button
-          type="button"
-          onClick={() => navigate(`/destination/${id}/search`)}
-          className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground"
-          aria-label={`Tìm quán ở ${destinationName}`}
-        >
-          <Search className="h-4 w-4" />
-          Tìm quán ở {destinationName}…
-        </button>
-        <Button
-          size="icon"
-          variant="outline"
-          aria-label="Bộ lọc"
-          className="relative shrink-0"
-          onClick={() => setFilterOpen(true)}
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-          {activeFilterCount > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-              {activeFilterCount}
-            </span>
+    <div className="space-y-3">
+      <header className="relative -mx-4 -mt-4 flex h-[200px] flex-col justify-between overflow-hidden bg-gradient-to-br from-primary to-primary-hover px-4 py-3 text-white">
+        {destination?.imageUrl && (
+          <>
+            <img
+              src={destination.imageUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+            <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/75 to-transparent" />
+          </>
+        )}
+        <div className="relative flex justify-between">
+          <button type="button" aria-label="Quay lại" onClick={goBack} className={HERO_BUTTON}>
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+          </button>
+          <Link to={`/search?dest=${id}`} aria-label={`Tìm trong ${name}`} className={HERO_BUTTON}>
+            <Search className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="relative">
+          <h1 className="truncate text-2xl font-bold leading-tight tracking-tight drop-shadow-md">
+            {name}
+          </h1>
+          {data && (
+            <p className="tabular mt-0.5 text-sm text-white/90">
+              {here.length} địa điểm
+              {visitedCount > 0 && ` · bạn đã đến ${visitedCount}`}
+            </p>
           )}
-        </Button>
-      </div>
+        </div>
+      </header>
 
-      <FilterDrawer
-        open={filterOpen}
-        onOpenChange={setFilterOpen}
-        groups={usedGroups}
-        types={usedTypes}
-        tags={usedTags}
-        filters={filters}
-        onApply={setFilters}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">
+          {countFilters(filters) > 0 ? 'Địa điểm phù hợp' : 'Tất cả địa điểm'}
+          {data && <span className="tabular"> ({shown.length})</span>}
+        </h2>
+        {here.length > 0 && (
+          <FilterButton options={options} filters={filters} onApply={setFilters} />
+        )}
+      </div>
+      <GroupChips
+        options={options.groups}
+        value={filters.groups}
+        onChange={(groups) => setFilters((f) => withGroups(f, groups))}
+      />
+      <ActiveFilterChips
+        items={activeFilters(filters, options, setFilters)}
+        onClear={() => setFilters(NO_FILTERS)}
       />
 
-      {loading ? (
-        <p className="text-sm text-muted-foreground">Đang tải…</p>
-      ) : visible.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
-          <UtensilsCrossed className="h-10 w-10" />
-          <p>
-            {notes.length === 0
-              ? `Chưa có quán nào ở ${destinationName}.`
-              : 'Không có quán khớp bộ lọc.'}
-          </p>
-        </div>
+      {failed ? (
+        <EmptyState
+          icon={MapPin}
+          title="Không tải được địa điểm"
+          description="Kiểm tra kết nối mạng rồi thử lại."
+          action={
+            <Button variant="outline" onClick={reload}>
+              Thử lại
+            </Button>
+          }
+        />
+      ) : !data ? (
+        <PlaceCardSkeletons />
+      ) : here.length === 0 ? (
+        <EmptyState
+          icon={MapPin}
+          title={`Chưa có địa điểm nào ở ${name}`}
+          description="Thêm nơi đầu tiên từ link Google Maps hoặc nhập tay."
+          action={
+            <Link to="/add" className={buttonVariants()}>
+              <Plus className="h-4 w-4" aria-hidden="true" /> Thêm địa điểm
+            </Link>
+          }
+        />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          icon={MapPin}
+          title="Không có địa điểm khớp bộ lọc"
+          action={
+            <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+              Xoá lọc
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-2 gap-3">
-          {visible.map((note) => (
-            <NoteCard
-              key={note.id}
-              note={note}
-              categoryName={categoryName(note.categoryId)}
-              locationName={destinationName}
-              layout="grid"
-              ratingSummary={summaries[note.id]}
-              onOpen={(n) => navigate(`/place/${n.id}`)}
-            />
-          ))}
-        </div>
+        <PlaceCardList directory={directory} places={shown} />
       )}
     </div>
   );

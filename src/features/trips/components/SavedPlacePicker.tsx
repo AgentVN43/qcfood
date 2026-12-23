@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Chip, ChipRow } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
 import { PlaceRow } from '@/components/PlaceRow';
 import { placeGroup } from '@/lib/placeTypes';
@@ -169,27 +170,20 @@ export function SavedPlacePicker({
       </div>
 
       {groups.length > 1 && (
-        <div role="group" aria-label="Lọc theo nhóm" className="flex gap-1.5 overflow-x-auto pb-1">
+        <ChipRow aria-label="Lọc theo nhóm">
           {[{ id: null, label: 'Tất cả' }, ...groups].map(({ id, label }) => (
-            <button
+            <Chip
               key={id ?? 'all'}
-              type="button"
-              aria-pressed={activeGroup === id}
+              active={activeGroup === id}
               onClick={() => {
                 setLimit(PAGE);
                 setGroup(id);
               }}
-              className={cn(
-                'h-9 shrink-0 rounded-full border px-3 text-xs font-medium',
-                activeGroup === id
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border bg-surface text-muted-foreground'
-              )}
             >
               {label}
-            </button>
+            </Chip>
           ))}
-        </div>
+        </ChipRow>
       )}
 
       {/* The empty case states which one it is, so a filter that is working is

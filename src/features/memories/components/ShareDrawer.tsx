@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import {
   Drawer,
   DrawerContent,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
@@ -90,7 +89,7 @@ export function ShareDrawer({
           <DrawerTitle>Chia sẻ link xem</DrawerTitle>
         </DrawerHeader>
 
-        <div className="space-y-4 overflow-y-auto px-4 pb-2">
+        <div className="space-y-4 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {link ? (
             <>
               <div className="space-y-1.5">
@@ -154,12 +153,6 @@ export function ShareDrawer({
             </p>
           )}
         </div>
-
-        <DrawerFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Đóng
-          </Button>
-        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   );

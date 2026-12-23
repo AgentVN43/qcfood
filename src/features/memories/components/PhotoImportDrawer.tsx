@@ -257,9 +257,6 @@ export function PhotoImportDrawer({
             <Check className="h-4 w-4" />
             {saving ? 'Đang nhập…' : `Nhập ${photos.length || ''} ảnh`}
           </Button>
-          <Button variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>
-            Hủy
-          </Button>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>
