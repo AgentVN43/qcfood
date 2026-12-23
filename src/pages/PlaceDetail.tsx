@@ -20,12 +20,8 @@ import { placeAccess } from '@/lib/placeAccess';
 import { isMarkedVisitedBy } from '@/lib/visited';
 import * as checkins from '@/services/checkinsService';
 import * as wishlist from '@/services/wishlistService';
-import * as trips from '@/services/tripsService';
-import * as tripPlaces from '@/features/trips/services/tripPlacesService';
-import { groupForSavedPlace } from '@/features/trips/utils/placeFromTrip';
 import { directionsUrl, openMapsUrl } from '@/features/trips/utils/directions';
-import { AddToTripDrawer } from '@/features/trips/components/AddToTripDrawer';
-import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
+import { PlaceTripDrawer } from '@/features/trips/components/PlaceTripDrawer';
 import { placeGroup, placeTypeName } from '@/lib/placeTypes';
 import * as places from '@/services/placesService';
 import { setVisited } from '@/services/visitsService';
@@ -37,7 +33,6 @@ import {
   type LocationAlbum,
   type Review,
   type Tag,
-  type Trip,
 } from '@/types';
 import {
   Bookmark,
@@ -86,9 +81,6 @@ export function PlaceDetailPage() {
   const [checkingIn, setCheckingIn] = useState(false);
   const [wanted, setWanted] = useState(false);
   const [tripDrawer, setTripDrawer] = useState(false);
-  const [myTrips, setMyTrips] = useState<Trip[]>([]);
-  const [tripIdsWithPlace, setTripIdsWithPlace] = useState<Set<string>>(new Set());
-  const [loadingTrips, setLoadingTrips] = useState(false);
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
@@ -192,45 +184,6 @@ export function PlaceDetailPage() {
       setWanted(!next); // revert
       toast(error instanceof Error ? error.message : 'Không lưu được "Muốn đi".', 'error');
     }
-  };
-
-  /**
-   * Trips are fetched when the drawer opens, not with the place: most visits to
-   * this screen never add anything to a trip.
-   */
-  const openTripDrawer = async () => {
-    setTripDrawer(true);
-    setLoadingTrips(true);
-    try {
-      const [mine, used] = await Promise.all([
-        trips.getMyTrips(),
-        tripPlaces.getTripIdsWithPlace(note.id),
-      ]);
-      setMyTrips(mine);
-      setTripIdsWithPlace(used);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Không tải được danh sách chuyến.', 'error');
-    } finally {
-      setLoadingTrips(false);
-    }
-  };
-
-  const addToTrip = async (tripId: string) => {
-    // The trip's own rhythm decides which slot a meal time maps to, so read it
-    // from the trip we are adding to rather than assuming the standard four.
-    const target = myTrips.find((t) => t.id === tripId);
-    const slot = suggestSlot(note.mealTimes, slotsOf(target?.slots));
-    await tripPlaces.addTripPlace({
-      tripId,
-      placeId: note.id,
-      status: 'inbox',
-      travelCategory: groupForSavedPlace(note),
-      title: note.placeName,
-      ...(slot ? { timeSlot: slot } : {}),
-      ...(note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : {}),
-    });
-    setTripIdsWithPlace((current) => new Set(current).add(tripId));
-    toast('Đã thêm vào hộp gom của chuyến.', 'success');
   };
 
   const saveVisit: VisitNoteProps['onSave'] = async (changes) => {
@@ -451,7 +404,7 @@ export function PlaceDetailPage() {
             {/* One list, named for where you are with the place. */}
             {wanted ? 'Đã lưu' : visited ? 'Muốn quay lại' : 'Muốn đi'}
           </Button>
-          <Button className="flex-1" disabled={!online} onClick={() => void openTripDrawer()}>
+          <Button className="flex-1" disabled={!online} onClick={() => setTripDrawer(true)}>
             <Luggage className="h-4 w-4" />
             Thêm vào chuyến
           </Button>
@@ -468,16 +421,7 @@ export function PlaceDetailPage() {
         />
       )}
 
-      <AddToTripDrawer
-        open={tripDrawer}
-        onOpenChange={setTripDrawer}
-        placeName={note.placeName}
-        trips={myTrips}
-        tripIdsWithPlace={tripIdsWithPlace}
-        loading={loadingTrips}
-        onAdd={addToTrip}
-        onCreateTrip={() => navigate('/trips/new')}
-      />
+      <PlaceTripDrawer place={tripDrawer ? note : null} onClose={() => setTripDrawer(false)} />
 
       <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
         <DrawerContent>
