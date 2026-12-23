@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { TripExpense, TripMember } from '@/types';
+import { splitEvenly } from '../utils/splitCalculator';
+import { ExpensesTab } from './ExpensesTab';
+
+const member = (id: string) =>
+  ({ id, tripId: 't', userId: id, displayName: id, role: 'editor', createdAt: 0 }) satisfies TripMember;
+
+const expense = (id: string, category: string, amount: number, among: string[]) =>
+  ({
+    id,
+    tripId: 't',
+    amount,
+    description: id,
+    category,
+    expenseDate: '2026-06-12',
+    paidByMemberId: 'An',
+    splits: splitEvenly(amount, among),
+  }) as unknown as TripExpense;
+
+function renderTab(names: string[], expenses: TripExpense[]) {
+  const handlers = { onSettle: vi.fn(), onMembers: vi.fn() };
+  render(
+    <ExpensesTab
+      expenses={expenses}
+      members={names.map(member)}
+      budget={null}
+      settlements={[]}
+      onAdd={vi.fn()}
+      onEdit={vi.fn()}
+      onUndoSettlement={vi.fn()}
+      {...handlers}
+    />
+  );
+  return handlers;
+}
+
+describe('ExpensesTab', () => {
+  it('puts who owes whom ahead of the breakdown', async () => {
+    const names = ['An', 'Bình'];
+    const h = renderTab(names, [expense('Lẩu', 'food', 200_000, names)]);
+    const headings = screen.getAllByRole('heading').map((el) => el.textContent);
+    expect(headings.slice(0, 2)).toEqual(['Ai trả ai bao nhiêu', 'Các khoản đã chi (1)']);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Đã trả' }));
+    expect(h.onSettle).toHaveBeenCalledWith({
+      fromMemberId: 'Bình',
+      toMemberId: 'An',
+      amount: 100_000,
+    });
+    await userEvent.click(screen.getByRole('button', { name: '2 người' }));
+    expect(h.onMembers).toHaveBeenCalledOnce();
+  });
+
+  it('shows each group as a share of the total', () => {
+    renderTab(['An'], [
+      expense('Lẩu', 'food', 300_000, ['An']),
+      expense('Taxi', 'transport', 100_000, ['An']),
+    ]);
+    expect(screen.getByText(/75%/)).toBeInTheDocument();
+    expect(screen.getByText(/25%/)).toBeInTheDocument();
+  });
+
+  it('says nothing about settling when travelling alone', () => {
+    renderTab(['An'], [expense('Lẩu', 'food', 300_000, ['An'])]);
+    expect(screen.queryByText('Ai trả ai bao nhiêu')).not.toBeInTheDocument();
+  });
+});

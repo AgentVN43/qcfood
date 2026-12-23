@@ -584,6 +584,7 @@ export function TripHubPage() {
           onEdit={(expense) => openExpense(expense)}
           onSettle={(transfer) => void markSettled(transfer)}
           onUndoSettlement={(settlementId) => void undoSettled(settlementId)}
+          onMembers={() => setMembersOpen(true)}
         />
       )}
 

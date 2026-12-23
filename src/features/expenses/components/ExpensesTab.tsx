@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ArrowRight, Check, Pencil, Receipt, Undo2, Wallet } from 'lucide-react';
+import { ArrowRight, Check, Pencil, Receipt, Undo2, Users, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/EmptyState';
@@ -27,11 +27,13 @@ export interface ExpensesTabProps {
   onEdit: (expense: TripExpense) => void;
   onSettle: (transfer: Transfer) => void;
   onUndoSettlement: (settlementId: string) => void;
+  /** Opens the roster: who is on the trip decides how a cost is split. */
+  onMembers: () => void;
   /** Offline: the screen still reads, but nothing here can be written. */
   readOnly?: boolean;
 }
 
-/** Expenses grouped by day, the per-group totals, and who owes whom. */
+/** The total, then who owes whom — the part people act on — then the detail. */
 export function ExpensesTab({
   expenses,
   members,
@@ -41,6 +43,7 @@ export function ExpensesTab({
   onEdit,
   onSettle,
   onUndoSettlement,
+  onMembers,
   readOnly = false,
 }: ExpensesTabProps) {
   const nameOf = useMemo(() => {
@@ -110,97 +113,119 @@ export function ExpensesTab({
               : `Còn lại ${formatVnd(budget - total)} / ${formatVnd(budget)}`}
           </p>
         )}
-
-        <ul className="mt-3 space-y-1.5">
-          {TRAVEL_CATEGORIES.filter((c) => (byCategory[c.id] ?? 0) > 0).map((c) => {
-            const amount = byCategory[c.id] ?? 0;
-            const pct = total > 0 ? (amount / total) * 100 : 0;
-            return (
-              <li key={c.id} className="flex items-center gap-2">
-                <c.icon className={cn('h-4 w-4 shrink-0', c.text)} aria-hidden="true" />
-                <span className="w-20 shrink-0 text-xs">{c.label}</span>
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-subtle">
-                  <span
-                    className={cn('block h-full rounded-full', c.fill)}
-                    style={{ width: `${pct}%` }}
-                  />
-                </span>
-                <span className="tabular w-24 shrink-0 text-right text-xs">
-                  {formatVnd(amount)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
       </section>
 
-      <section className="space-y-2">
-        <h3 className="text-base font-semibold tracking-tight">Ai trả ai bao nhiêu</h3>
-        {transfers.length === 0 ? (
-          <p className="rounded-2xl bg-success-soft px-3.5 py-3 text-sm text-success">
-            Cả nhóm đã sòng phẳng.
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {transfers.map((t, i) => (
-              <li
-                key={`${t.fromMemberId}-${t.toMemberId}-${i}`}
-                className="space-y-2 rounded-2xl border border-border/70 bg-surface px-3.5 py-3 text-sm shadow-card"
-              >
-                <p className="flex items-center gap-2 font-medium">
-                  <span className="min-w-0 truncate">{nameOf(t.fromMemberId)}</span>
-                  <ArrowRight
-                    className="h-4 w-4 shrink-0 text-muted-foreground"
-                    aria-label="trả cho"
-                  />
-                  <span className="min-w-0 truncate">{nameOf(t.toMemberId)}</span>
-                </p>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="tabular text-base font-semibold text-primary">
-                    {formatVnd(t.amount)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={readOnly}
-                    onClick={() => onSettle(t)}
-                    className="shrink-0"
-                  >
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                    Đã trả
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {settlements.length > 0 && (
-          <ul className="space-y-1.5 pt-1">
-            {settlements.map((paid) => (
-              <li
-                key={paid.id}
-                className="flex items-center gap-2 rounded-2xl bg-surface-subtle px-3.5 py-2 text-sm text-muted-foreground"
-              >
-                <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-                <span className="truncate">
-                  {nameOf(paid.fromMemberId)} đã trả {nameOf(paid.toMemberId)}
-                </span>
-                <span className="tabular ml-auto shrink-0">{formatVnd(paid.amount)}</span>
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  onClick={() => onUndoSettlement(paid.id)}
-                  aria-label={`Hoàn tác: ${nameOf(paid.fromMemberId)} đã trả ${nameOf(paid.toMemberId)} ${formatVnd(paid.amount)}`}
-                  className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+      {/* Alone there is nobody to settle with, and "cả nhóm đã sòng phẳng" is noise. */}
+      {(members.length > 1 || transfers.length > 0 || settlements.length > 0) && (
+        <section className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-semibold tracking-tight">Ai trả ai bao nhiêu</h3>
+            <Button variant="ghost" size="sm" onClick={onMembers}>
+              <Users className="h-4 w-4" aria-hidden="true" />
+              {members.length} người
+            </Button>
+          </div>
+          {transfers.length === 0 ? (
+            <p className="rounded-2xl bg-success-soft px-3.5 py-3 text-sm text-success">
+              Cả nhóm đã sòng phẳng.
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {transfers.map((t, i) => (
+                <li
+                  key={`${t.fromMemberId}-${t.toMemberId}-${i}`}
+                  className="space-y-2 rounded-2xl border border-border/70 bg-surface px-3.5 py-3 text-sm shadow-card"
                 >
-                  <Undo2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
+                  <p className="flex items-center gap-2 font-medium">
+                    <span className="min-w-0 truncate">{nameOf(t.fromMemberId)}</span>
+                    <ArrowRight
+                      className="h-4 w-4 shrink-0 text-muted-foreground"
+                      aria-label="trả cho"
+                    />
+                    <span className="min-w-0 truncate">{nameOf(t.toMemberId)}</span>
+                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="tabular text-base font-semibold text-primary">
+                      {formatVnd(t.amount)}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={readOnly}
+                      onClick={() => onSettle(t)}
+                      className="shrink-0"
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Đã trả
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {settlements.length > 0 && (
+            <ul className="space-y-1.5 pt-1">
+              {settlements.map((paid) => (
+                <li
+                  key={paid.id}
+                  className="flex items-center gap-2 rounded-2xl bg-surface-subtle px-3.5 py-2 text-sm text-muted-foreground"
+                >
+                  <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                  <span className="truncate">
+                    {nameOf(paid.fromMemberId)} đã trả {nameOf(paid.toMemberId)}
+                  </span>
+                  <span className="tabular ml-auto shrink-0">{formatVnd(paid.amount)}</span>
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    onClick={() => onUndoSettlement(paid.id)}
+                    aria-label={`Hoàn tác: ${nameOf(paid.fromMemberId)} đã trả ${nameOf(paid.toMemberId)} ${formatVnd(paid.amount)}`}
+                    className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                  >
+                    <Undo2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {expenses.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="text-base font-semibold tracking-tight">
+            Các khoản đã chi ({expenses.length})
+          </h3>
+          <ul className="space-y-3 rounded-2xl border border-border/70 bg-surface p-4 shadow-card">
+            {TRAVEL_CATEGORIES.filter((c) => (byCategory[c.id] ?? 0) > 0).map((c) => {
+              const amount = byCategory[c.id] ?? 0;
+              const pct = total > 0 ? (amount / total) * 100 : 0;
+              return (
+                <li key={c.id} className="space-y-1">
+                  <div className="flex items-center gap-2 text-xs">
+                    <c.icon className={cn('h-4 w-4 shrink-0', c.text)} aria-hidden="true" />
+                    <span className="flex-1 font-medium">{c.label}</span>
+                    <span className="tabular">
+                      {formatVnd(amount)}
+                      <span className="text-muted-foreground">
+                        {' '}
+                        · {pct < 1 ? '<1' : Math.round(pct)}%
+                      </span>
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-subtle">
+                    <div
+                      className={cn('h-full rounded-full', c.fill)}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </li>
+              );
+            })}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
 
       {byDay.map(([day, items]) => (
         <section key={day} className="space-y-2">
