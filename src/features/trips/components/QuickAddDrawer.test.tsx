@@ -15,6 +15,11 @@ function renderDrawer(props: Partial<QuickAddDrawerProps> = {}) {
       onOpenChange={vi.fn()}
       tripId="trip-1"
       savedPlaces={[]}
+      mineIds={new Set()}
+      day={null}
+      onDayChange={vi.fn()}
+      dayCount={3}
+      direct={false}
       destinationId="loc-ha-noi"
       destinationName="Hà Nội"
       slots={slotsOf(undefined)}
@@ -35,7 +40,7 @@ describe('QuickAddDrawer', () => {
     const user = userEvent.setup();
     const { onAdd } = renderDrawer();
 
-    await user.click(screen.getByRole('button', { name: /Thêm địa điểm mới/ }));
+    await user.click(screen.getByRole('button', { name: 'Thêm mới' }));
     await user.type(screen.getByLabelText(/Tên quán/), 'Cà phê Giảng');
     await screen.findByRole('option', { name: 'Cafe' });
     await user.selectOptions(screen.getByLabelText('Phân loại'), 'cat-cafe');
@@ -61,9 +66,10 @@ describe('QuickAddDrawer', () => {
 
   it('finishes a journey leg on one step and saves no place', async () => {
     const user = userEvent.setup();
-    const { onAdd } = renderDrawer({ defaultCategory: 'transport' });
+    const { onAdd } = renderDrawer();
 
-    expect(screen.queryByLabelText('Phân loại')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Thêm mới' }));
+    await user.click(screen.getByRole('button', { name: 'Di chuyển' }));
     await user.type(screen.getByLabelText(/Tên địa điểm/), 'Xe khách 7h');
     await user.click(screen.getByRole('button', { name: 'Thêm vào hộp gom' }));
 
@@ -75,21 +81,24 @@ describe('QuickAddDrawer', () => {
 
   it('does not file a hotel as a place to eat', async () => {
     const user = userEvent.setup();
-    renderDrawer({ defaultCategory: 'stay' });
+    renderDrawer();
 
-    await user.click(screen.getByRole('button', { name: /Thêm địa điểm mới/ }));
+    await user.click(screen.getByRole('button', { name: 'Thêm mới' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu trú' }));
+    await user.selectOptions(screen.getByLabelText('Phân loại'), 'type-stay-hotel');
     await user.type(screen.getByLabelText(/Tên địa điểm/), 'Khách sạn A');
     await user.click(screen.getByRole('button', { name: 'Thêm vào hộp gom' }));
 
-    expect((await db.getAllNotes())[0]).toMatchObject({ categoryId: '' });
+    expect((await db.getAllNotes())[0]).toMatchObject({ categoryId: 'type-stay-hotel' });
   });
 
   it('keeps one copy of the place when the first try fails', async () => {
     const user = userEvent.setup();
     const onAdd = vi.fn().mockRejectedValueOnce(new Error('Mất mạng')).mockResolvedValue(undefined);
-    renderDrawer({ defaultCategory: 'activity', onAdd });
+    renderDrawer({ onAdd });
 
-    await user.click(screen.getByRole('button', { name: /Thêm địa điểm mới/ }));
+    await user.click(screen.getByRole('button', { name: 'Thêm mới' }));
+    await user.click(screen.getByRole('button', { name: 'Hoạt động' }));
     await user.type(screen.getByLabelText(/Tên địa điểm/), 'Hồ Gươm');
     await user.click(screen.getByRole('button', { name: 'Thêm vào hộp gom' }));
     await screen.findByText('Mất mạng');
@@ -108,8 +117,54 @@ describe('QuickAddDrawer', () => {
       ],
     });
 
-    expect(screen.getByText('Chưa gán điểm đến')).toBeInTheDocument();
+    expect(screen.getByText(/Chưa gán điểm đến/)).toBeInTheDocument();
     expect(screen.getByText('Quán chưa gán')).toBeInTheDocument();
     expect(screen.queryByText('Quán Sài Gòn')).not.toBeInTheDocument();
+  });
+
+  const cafe = draftPlaceFromTrip({
+    placeName: 'Tiệm Cafe',
+    destinationId: 'loc-ha-noi',
+    categoryId: 'cat-cafe',
+    mealTimes: ['breakfast', 'lunch', 'snack'],
+  });
+  const hotel = draftPlaceFromTrip({
+    placeName: 'Khách sạn B',
+    destinationId: 'loc-ha-noi',
+    categoryId: 'type-stay-hotel',
+  });
+
+  it('adds several places without closing, each listed once under its own group', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const { onAdd } = renderDrawer({ savedPlaces: [cafe, hotel], onOpenChange });
+
+    await user.click(screen.getByRole('button', { name: /^Tiệm Cafe/ }));
+    await user.click(screen.getByRole('button', { name: /^Khách sạn B/ }));
+
+    expect(onAdd.mock.calls.map(([input]) => input.travelCategory)).toEqual(['food', 'stay']);
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Xong · đã thêm 2' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps other people\'s places out of «Đã lưu» and narrows by group', async () => {
+    const user = userEvent.setup();
+    renderDrawer({ savedPlaces: [cafe, hotel], mineIds: new Set([hotel.id]) });
+
+    await user.click(screen.getByRole('button', { name: 'Ăn uống' }));
+    expect(screen.queryByText('Khách sạn B')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đã lưu (1)' }));
+    expect(screen.getByText('Khách sạn B')).toBeInTheDocument();
+    expect(screen.queryByText('Tiệm Cafe')).not.toBeInTheDocument();
+  });
+
+  it('turns a search with no result into a new place with that name', async () => {
+    const user = userEvent.setup();
+    renderDrawer({ savedPlaces: [cafe] });
+
+    await user.type(screen.getByLabelText('Tìm địa điểm'), 'Phở Thìn');
+    await user.click(screen.getByRole('button', { name: /Thêm mới «Phở Thìn»/ }));
+    expect(screen.getByLabelText(/Tên quán/)).toHaveValue('Phở Thìn');
   });
 });

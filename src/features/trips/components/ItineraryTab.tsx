@@ -8,7 +8,7 @@ import { InboxItemCard } from './InboxItemCard';
 import { ItineraryBoard } from './ItineraryBoard';
 import { ClusterMap, type MapPin } from './ClusterMap';
 import { suggestDays } from '../utils/geoCluster';
-import { tallyMemberVotes, voteOutcome } from '../utils/voteOutcome';
+import { isSolo, tallyMemberVotes, voteOutcome } from '../utils/voteOutcome';
 import type { DaySlot } from '@/lib/dayRhythms';
 
 export interface ItineraryTabProps {
@@ -26,7 +26,11 @@ export interface ItineraryTabProps {
   myUserId: string | null;
   /** Only the trip's owner breaks a tie; see `voteOutcome`. */
   isOwner: boolean;
-  onAdd: () => void;
+  /** `day` is null when it was not asked for from a particular day. */
+  onAdd: (day: number | null) => void;
+  onSaveNote: (item: TripPlaceItem, note: string) => Promise<void>;
+  onReorder: (changes: { id: string; sortOrder: number }[]) => void;
+  onViewDay?: (day: number | null) => void;
   onVote: (item: TripPlaceItem, vote: VoteValue | null) => void;
   onConfirm: (item: TripPlaceItem) => void;
   /** Promotes everything the group has already agreed on, in one go. */
@@ -54,6 +58,9 @@ export function ItineraryTab({
   myUserId,
   isOwner,
   onAdd,
+  onSaveNote,
+  onReorder,
+  onViewDay,
   onVote,
   onConfirm,
   onConfirmAgreed,
@@ -88,7 +95,7 @@ export function ItineraryTab({
     [inbox, members]
   );
   /** Nobody else to ask, so the voting wording would be nonsense. */
-  const solo = members.filter((m) => m.userId !== null).length <= 1;
+  const solo = isSolo(members);
   const planned = items.filter((i) => i.status === 'planned');
 
   /**
@@ -141,7 +148,7 @@ export function ItineraryTab({
         title="Hộp gom còn trống"
         description="Dán link Google Maps hoặc chọn quán đã lưu — cả nhóm cùng bỏ phiếu rồi mới chốt vào lịch trình."
         action={
-          <Button onClick={onAdd} disabled={readOnly}>
+          <Button onClick={() => onAdd(null)} disabled={readOnly}>
             Thêm địa điểm
           </Button>
         }
@@ -184,7 +191,7 @@ export function ItineraryTab({
               </button>
             </h3>
             {inboxOpen && (
-              <Button variant="ghost" size="sm" disabled={readOnly} onClick={onAdd}>
+              <Button variant="ghost" size="sm" disabled={readOnly} onClick={() => onAdd(null)}>
                 Thêm
               </Button>
             )}
@@ -256,25 +263,29 @@ export function ItineraryTab({
 
         {showMap && <ClusterMap pins={pins} drawRoute />}
 
-        {planned.length === 0 ? (
-          <p className="rounded-2xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-6 text-center text-sm text-muted-foreground">
+        {planned.length === 0 && !solo && (
+          <p className="text-xs text-muted-foreground">
             Chưa chốt điểm nào. Bỏ phiếu ở hộp gom, rồi chốt những điểm cả nhóm đã đồng ý.
           </p>
-        ) : (
-          <ItineraryBoard
-            items={planned}
-            place={(placeId) => placesById.get(placeId)}
-            dayDates={dayDates}
-            slots={slots}
-            onMove={onMove}
-            onUnschedule={(item) => onMove(item, null, null)}
-            onReturnToInbox={onReturnToInbox}
-            visitedPlaceIds={visitedPlaceIds}
-            onToggleVisited={onToggleVisited}
-            onOpenPlace={onOpenPlace}
-            readOnly={readOnly}
-          />
         )}
+        <ItineraryBoard
+          items={planned}
+          place={(placeId) => placesById.get(placeId)}
+          dayDates={dayDates}
+          slots={slots}
+          onMove={onMove}
+          onUnschedule={(item) => onMove(item, null, null)}
+          onReturnToInbox={onReturnToInbox}
+          onRemove={onRemove}
+          onSaveNote={onSaveNote}
+          onReorder={onReorder}
+          onAdd={onAdd}
+          {...(onViewDay ? { onViewDay } : {})}
+          visitedPlaceIds={visitedPlaceIds}
+          onToggleVisited={onToggleVisited}
+          onOpenPlace={onOpenPlace}
+          readOnly={readOnly}
+        />
 
         {coords.length > 1 && (
           <p className="text-xs text-muted-foreground">

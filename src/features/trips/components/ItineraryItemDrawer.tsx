@@ -1,4 +1,15 @@
-import { Check, ExternalLink, Footprints, Info, Navigation, Undo2 } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ExternalLink,
+  Footprints,
+  Info,
+  Navigation,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Drawer,
@@ -7,6 +18,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
+import { Textarea } from '@/components/ui/textarea';
 import type { DaySlot } from '@/lib/dayRhythms';
 import { cn } from '@/lib/utils';
 import type { TimeSlot, TripPlaceItem } from '@/types';
@@ -23,6 +35,11 @@ export interface ItineraryItemDrawerProps {
   visited: boolean;
   onMove: (dayNumber: number | null, slot: TimeSlot | null) => void;
   onReturnToInbox: () => void;
+  /** Within its own buổi. Absent at that end of it. */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onSaveNote: (note: string) => Promise<void>;
+  onRemove: () => void;
   /** Absent when no saved place is behind the stop: nothing to open or check in to. */
   onOpenPlace?: () => void;
   onToggleVisited?: () => void;
@@ -58,10 +75,85 @@ function Choice({
   );
 }
 
+/** The note everyone on the trip reads. Typed text needs a save; a tap does not. */
+function StopNote({
+  note,
+  readOnly,
+  onSave,
+}: {
+  note: string;
+  readOnly: boolean;
+  onSave: (note: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(note);
+  const [saving, setSaving] = useState(false);
+  const changed = draft.trim() !== note.trim();
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await onSave(draft);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <label htmlFor="stop-note" className="text-sm font-medium">
+        Ghi chú cho cả nhóm
+      </label>
+      <Textarea
+        id="stop-note"
+        rows={2}
+        value={draft}
+        readOnly={readOnly}
+        placeholder="VD: nên đặt bàn trước"
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      {changed && (
+        <Button size="sm" disabled={readOnly || saving} onClick={() => void save()}>
+          {saving ? 'Đang lưu…' : 'Lưu ghi chú'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Asks once, in place: a second dialog over a closing sheet is hard to reach. */
+function RemoveStop({ readOnly, onRemove }: { readOnly: boolean; onRemove: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <Button
+        variant="ghost"
+        className="w-full text-destructive"
+        disabled={readOnly}
+        onClick={() => setAsking(true)}
+      >
+        <Trash2 className="h-4 w-4" /> Xoá khỏi chuyến
+      </Button>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-xl bg-surface-subtle p-3" role="alert">
+      <p className="text-sm">Xoá điểm này cùng ghi chú và phiếu của cả nhóm?</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" onClick={() => setAsking(false)}>
+          Giữ lại
+        </Button>
+        <Button variant="destructive" disabled={readOnly} onClick={onRemove}>
+          Xoá
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Everything you can do to one stop. It keeps the itinerary itself readable:
  * two selects and three icons on every row made the plan look like a form.
- * Choices apply at once, so there is no save button to forget.
+ * Choices apply at once; only the note, being typed, has a save button.
  */
 export function ItineraryItemDrawer({
   item,
@@ -74,6 +166,10 @@ export function ItineraryItemDrawer({
   visited,
   onMove,
   onReturnToInbox,
+  onMoveUp,
+  onMoveDown,
+  onSaveNote,
+  onRemove,
   onOpenPlace,
   onToggleVisited,
   readOnly = false,
@@ -84,7 +180,7 @@ export function ItineraryItemDrawer({
       <DrawerContent className="max-h-[88vh]">
         <DrawerHeader>
           <DrawerTitle>{name}</DrawerTitle>
-          <DrawerDescription>{item?.note || 'Đổi ngày, buổi hoặc mở địa điểm.'}</DrawerDescription>
+          <DrawerDescription>Đổi ngày, buổi, thứ tự hoặc ghi chú.</DrawerDescription>
         </DrawerHeader>
 
         {item && (
@@ -131,6 +227,23 @@ export function ItineraryItemDrawer({
               </div>
             </div>
 
+            {(onMoveUp || onMoveDown) && (
+              <div role="group" aria-label="Thứ tự trong buổi" className="space-y-2">
+                <p className="text-sm font-medium">Thứ tự trong buổi</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="outline" disabled={readOnly || !onMoveUp} onClick={onMoveUp}>
+                    <ArrowUp className="h-4 w-4" /> Đi trước
+                  </Button>
+                  <Button variant="outline" disabled={readOnly || !onMoveDown} onClick={onMoveDown}>
+                    <ArrowDown className="h-4 w-4" /> Đi sau
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Keyed by stop, so one stop's unsaved text never shows on another. */}
+            <StopNote key={item.id} note={item.note} readOnly={readOnly} onSave={onSaveNote} />
+
             <div className="grid grid-cols-2 gap-2">
               {mapsHref && (
                 <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={linkClass}>
@@ -173,6 +286,7 @@ export function ItineraryItemDrawer({
             >
               <Undo2 className="h-4 w-4" /> Trả về hộp gom
             </Button>
+            <RemoveStop key={`remove-${item.id}`} readOnly={readOnly} onRemove={onRemove} />
           </div>
         )}
       </DrawerContent>

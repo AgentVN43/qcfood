@@ -12,122 +12,94 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
-import { cn } from '@/lib/utils';
+import { ToggleChips } from '@/components/PlaceFields';
+import {
+  asksAboutFood,
+  countFilters,
+  matchesFilters,
+  NO_FILTERS,
+  withGroups,
+  type PlaceFilters,
+} from '@/lib/placeFilter';
+import { placeGroup, placeTypeName } from '@/lib/placeTypes';
+import { TRAVEL_CATEGORIES, type TravelCategoryId } from '@/lib/travelCategories';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type RatingSummary, type Tag } from '@/types';
 
-function chipClass(active: boolean) {
-  return cn(
-    'whitespace-nowrap rounded-full border px-3 py-1 text-sm font-medium',
-    active
-      ? 'border-primary bg-primary text-primary-foreground'
-      : 'border-border bg-surface text-muted-foreground'
-  );
+interface Option<T extends string = string> {
+  id: T;
+  label: string;
 }
 
 interface FilterDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  categories: Category[];
-  tags: Tag[];
-  category: string;
-  meal: string;
-  tag: string;
-  onApply: (category: string, meal: string, tag: string) => void;
+  /** Only what this destination's places actually use. */
+  groups: Option<TravelCategoryId>[];
+  types: Option[];
+  tags: Option[];
+  filters: PlaceFilters;
+  onApply: (filters: PlaceFilters) => void;
 }
 
 function FilterDrawer({
   open,
   onOpenChange,
-  categories,
+  groups,
+  types,
   tags,
-  category,
-  meal,
-  tag,
+  filters,
   onApply,
 }: FilterDrawerProps) {
-  const [draftCat, setDraftCat] = useState(category);
-  const [draftMeal, setDraftMeal] = useState(meal);
-  const [draftTag, setDraftTag] = useState(tag);
+  const [draft, setDraft] = useState(filters);
 
   // Sync draft from applied values each time the drawer opens.
   useEffect(() => {
-    if (open) {
-      setDraftCat(category);
-      setDraftMeal(meal);
-      setDraftTag(tag);
-    }
-  }, [open, category, meal, tag]);
+    if (open) setDraft(filters);
+  }, [open, filters]);
+
+  const food = asksAboutFood(draft.groups);
+  const typesShown = types.filter(
+    (t) => draft.groups.length === 0 || draft.groups.includes(placeGroup(t.id))
+  );
+
+  const row = (
+    label: string,
+    options: Option[],
+    value: readonly string[],
+    onChange: (next: string[]) => void
+  ) =>
+    options.length > 0 && (
+      <div role="group" aria-label={label} className="space-y-2">
+        <p className="text-sm font-medium">{label}</p>
+        <ToggleChips options={options} value={value} onChange={onChange} />
+      </div>
+    );
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent>
+      <DrawerContent className="max-h-[88vh]">
         <DrawerHeader>
           <DrawerTitle>Bộ lọc</DrawerTitle>
         </DrawerHeader>
-        <div className="space-y-4 px-4">
-          {tags.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Món</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setDraftTag('all')} className={chipClass(draftTag === 'all')}>
-                  Tất cả
-                </button>
-                {tags.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setDraftTag(t.id)}
-                    className={chipClass(draftTag === t.id)}
-                  >
-                    {t.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <div className="space-y-4 overflow-y-auto px-4">
+          {row('Nhóm', groups, draft.groups, (next) =>
+            setDraft((d) => withGroups(d, next as TravelCategoryId[]))
           )}
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Loại quán</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setDraftCat('all')} className={chipClass(draftCat === 'all')}>
-                Mọi loại
-              </button>
-              {categories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setDraftCat(cat.id)}
-                  className={chipClass(draftCat === cat.id)}
-                >
-                  {cat.name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Bữa</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setDraftMeal('all')} className={chipClass(draftMeal === 'all')}>
-                Mọi bữa
-              </button>
-              {MEAL_TIMES.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setDraftMeal(m.id)}
-                  className={chipClass(draftMeal === m.id)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {row('Phân loại', typesShown, draft.types, (next) =>
+            setDraft((d) => ({ ...d, types: next }))
+          )}
+          {food && row('Món', tags, draft.tags, (next) => setDraft((d) => ({ ...d, tags: next })))}
+          {food &&
+            row('Bữa', [...MEAL_TIMES], draft.meals, (next) =>
+              setDraft((d) => ({ ...d, meals: next }))
+            )}
         </div>
         <DrawerFooter>
           <Button
             onClick={() => {
-              onApply(draftCat, draftMeal, draftTag);
+              onApply(draft);
               onOpenChange(false);
             }}
           >
@@ -136,7 +108,7 @@ function FilterDrawer({
           <Button
             variant="outline"
             onClick={() => {
-              onApply('all', 'all', 'all');
+              onApply(NO_FILTERS);
               onOpenChange(false);
             }}
           >
@@ -160,9 +132,7 @@ export function PlaceListPage() {
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
-  const [categoryFilter, setCategoryFilter] = useState('all');
-  const [mealFilter, setMealFilter] = useState('all');
-  const [tagFilter, setTagFilter] = useState('all');
+  const [filters, setFilters] = useState<PlaceFilters>(NO_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -193,37 +163,35 @@ export function PlaceListPage() {
     [destinations, id]
   );
   const categoryName = useCallback(
-    (cid: string) => categories.find((c) => c.id === cid)?.name ?? 'Không rõ',
+    (cid: string) => placeTypeName(cid, categories),
     [categories]
   );
 
-  // Offer only categories actually present among this destination's places.
-  const usedCategories = useMemo(() => {
-    const ids = new Set(notes.map((n) => n.categoryId));
-    return categories.filter((c) => ids.has(c.id));
-  }, [notes, categories]);
+  // Offer only what this destination's places actually use.
+  const usedGroups = useMemo(() => {
+    const ids = new Set(notes.map((n) => placeGroup(n.categoryId)));
+    return TRAVEL_CATEGORIES.filter((g) => ids.has(g.id)).map((g) => ({
+      id: g.id,
+      label: g.id === 'other' ? 'Chưa phân loại' : g.label,
+    }));
+  }, [notes]);
 
-  // Offer only tags actually used by this destination's places.
+  const usedTypes = useMemo(
+    () =>
+      [...new Set(notes.map((n) => n.categoryId).filter(Boolean))].map((typeId) => ({
+        id: typeId,
+        label: placeTypeName(typeId, categories),
+      })),
+    [notes, categories]
+  );
+
   const usedTags = useMemo(() => {
     const ids = new Set(notes.flatMap((n) => n.tags));
-    return allTags.filter((t) => ids.has(t.id));
+    return allTags.filter((t) => ids.has(t.id)).map((t) => ({ id: t.id, label: t.name }));
   }, [notes, allTags]);
 
-  const activeFilterCount =
-    (categoryFilter !== 'all' ? 1 : 0) +
-    (mealFilter !== 'all' ? 1 : 0) +
-    (tagFilter !== 'all' ? 1 : 0);
-
-  const visible = useMemo(
-    () =>
-      notes.filter((n) => {
-        if (categoryFilter !== 'all' && n.categoryId !== categoryFilter) return false;
-        if (mealFilter !== 'all' && !n.mealTimes.includes(mealFilter)) return false;
-        if (tagFilter !== 'all' && !n.tags.includes(tagFilter)) return false;
-        return true;
-      }),
-    [notes, categoryFilter, mealFilter, tagFilter]
-  );
+  const activeFilterCount = countFilters(filters);
+  const visible = useMemo(() => notes.filter((n) => matchesFilters(n, filters)), [notes, filters]);
 
   return (
     <div>
@@ -259,16 +227,11 @@ export function PlaceListPage() {
       <FilterDrawer
         open={filterOpen}
         onOpenChange={setFilterOpen}
-        categories={usedCategories}
+        groups={usedGroups}
+        types={usedTypes}
         tags={usedTags}
-        category={categoryFilter}
-        meal={mealFilter}
-        tag={tagFilter}
-        onApply={(cat, meal, tag) => {
-          setCategoryFilter(cat);
-          setMealFilter(meal);
-          setTagFilter(tag);
-        }}
+        filters={filters}
+        onApply={setFilters}
       />
 
       {loading ? (

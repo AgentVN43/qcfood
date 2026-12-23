@@ -6,6 +6,7 @@ import { NoteCard } from '@/components/NoteCard';
 import { cn } from '@/lib/utils';
 import { isWorthRevisiting, matchesQuery } from '@/lib/placeSearch';
 import { getThumbnailUrl } from '@/services/imageUpload';
+import { placeTypeName } from '@/lib/placeTypes';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import * as wishlist from '@/services/wishlistService';
@@ -46,7 +47,7 @@ export function SearchResultPage() {
           p.locationAlbumId === id &&
           matchesQuery(p, query, {
             destinationName: destinationLabel,
-            categoryName: cats.find((c) => c.id === p.categoryId)?.name ?? '',
+            categoryName: p.categoryId ? placeTypeName(p.categoryId, cats) : '',
             tagNames: p.tags.map(tagName).filter(Boolean),
           })
       )
@@ -68,7 +69,7 @@ export function SearchResultPage() {
     [destinations, id]
   );
   const categoryName = useCallback(
-    (cid: string) => categories.find((c) => c.id === cid)?.name ?? 'Không rõ',
+    (cid: string) => placeTypeName(cid, categories),
     [categories]
   );
 

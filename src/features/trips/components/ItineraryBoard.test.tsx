@@ -49,6 +49,11 @@ function renderBoard(props: Partial<ItineraryBoardProps> = {}) {
     onReturnToInbox: vi.fn(),
     onToggleVisited: vi.fn(),
     onOpenPlace: vi.fn(),
+    onRemove: vi.fn(),
+    onSaveNote: vi.fn().mockResolvedValue(undefined),
+    onReorder: vi.fn(),
+    onAdd: vi.fn(),
+    onViewDay: vi.fn(),
   };
   render(
     <ItineraryBoard
@@ -106,5 +111,58 @@ describe('ItineraryBoard', () => {
       items: [item({}), item({ id: 'i2', dayNumber: null })],
     });
     expect(screen.getByRole('tab', { name: /Ngày 2/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('offers to add to an empty day, and says which day is being viewed', async () => {
+    const user = userEvent.setup();
+    const h = renderBoard();
+    // Resting on day 1 is not a choice, so nothing is assumed from it.
+    expect(h.onViewDay).toHaveBeenLastCalledWith(null);
+    await user.click(screen.getByRole('tab', { name: /Ngày 2/ }));
+    expect(h.onViewDay).toHaveBeenLastCalledWith(2);
+    await user.click(screen.getByRole('button', { name: 'Thêm vào Ngày 2' }));
+    expect(h.onAdd).toHaveBeenCalledWith(2);
+  });
+
+  it('edits the note and asks before removing a stop', async () => {
+    const user = userEvent.setup();
+    const h = renderBoard();
+    await user.click(screen.getByRole('button', { name: /^Bánh căn Lệ/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+
+    await user.type(sheet.getByLabelText('Ghi chú cho cả nhóm'), 'đặt bàn');
+    await user.click(sheet.getByRole('button', { name: 'Lưu ghi chú' }));
+    expect(h.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }), 'đặt bàn');
+
+    await user.click(sheet.getByRole('button', { name: 'Xoá khỏi chuyến' }));
+    expect(h.onRemove).not.toHaveBeenCalled();
+    await user.click(sheet.getByRole('button', { name: 'Xoá' }));
+    expect(h.onRemove).toHaveBeenCalledOnce();
+  });
+
+  it('reorders within a buổi only', async () => {
+    const user = userEvent.setup();
+    const slot = slots[0]!.id;
+    const h = renderBoard({
+      items: [
+        item({ id: 'i1', timeSlot: slot }),
+        item({ id: 'i2', placeId: null, title: 'Chợ', timeSlot: slot, createdAt: 1 }),
+        item({ id: 'i3', placeId: null, title: 'Hồ', timeSlot: null, createdAt: 2 }),
+      ],
+    });
+    await user.click(screen.getByRole('button', { name: /^Chợ/ }));
+    const sheet = within(await screen.findByRole('dialog'));
+    // Last of its buổi, even though another stop follows later in the day.
+    expect(sheet.getByRole('button', { name: 'Đi sau' })).toBeDisabled();
+    await user.click(sheet.getByRole('button', { name: 'Đi trước' }));
+    expect(h.onReorder).toHaveBeenCalledWith([
+      { id: 'i2', sortOrder: -2 },
+      { id: 'i1', sortOrder: -1 },
+    ]);
+  });
+
+  it('keeps a stop visible when the trip got shorter than its day', () => {
+    renderBoard({ items: [item({ dayNumber: 9 })] });
+    expect(screen.getByRole('tab', { name: /Chưa xếp \(1\)/ })).toBeInTheDocument();
   });
 });

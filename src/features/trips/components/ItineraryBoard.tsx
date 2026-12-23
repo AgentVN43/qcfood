@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, Check, Footprints, Navigation, Undo2 } from 'lucide-react';
+import { ArrowDown, Check, Footprints, Navigation, Plus, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
 import { shortDate, todayIso } from '@/lib/format';
@@ -9,6 +9,7 @@ import { PlaceRow } from '@/components/PlaceRow';
 import type { FoodNote, TimeSlot, TripPlaceItem } from '@/types';
 import { dayRouteUrl, directionsUrl, openMapsUrl, routeLengthKm } from '../utils/directions';
 import { distanceKm } from '../utils/geoCluster';
+import { reorder } from '../utils/reorder';
 import { ItineraryItemDrawer } from './ItineraryItemDrawer';
 
 export interface ItineraryBoardProps {
@@ -24,6 +25,13 @@ export interface ItineraryBoardProps {
   onUnschedule: (item: TripPlaceItem) => void;
   /** Back to the inbox with its votes, so a confirmed plan can be redone. */
   onReturnToInbox: (item: TripPlaceItem) => void;
+  onRemove: (item: TripPlaceItem) => void;
+  onSaveNote: (item: TripPlaceItem, note: string) => Promise<void>;
+  onReorder: (changes: { id: string; sortOrder: number }[]) => void;
+  /** Adds something to this day. */
+  onAdd: (dayNumber: number) => void;
+  /** The day someone chose to look at, or today mid-trip; null until then. */
+  onViewDay?: (dayNumber: number | null) => void;
   /** Saved places this person has already been to. */
   visitedPlaceIds: ReadonlySet<string>;
   onToggleVisited: (place: FoodNote) => void;
@@ -46,13 +54,22 @@ export function ItineraryBoard({
   onMove,
   onUnschedule,
   onReturnToInbox,
+  onRemove,
+  onSaveNote,
+  onReorder,
+  onAdd,
+  onViewDay,
   visitedPlaceIds,
   onToggleVisited,
   onOpenPlace,
   readOnly = false,
 }: ItineraryBoardProps) {
   const dayCount = Math.max(1, dayDates.length);
-  const unscheduled = items.filter((i) => i.dayNumber == null);
+  const unscheduled = items.filter(
+    // A trip that got shorter leaves stops on days that no longer exist; they
+    // belong here, not nowhere.
+    (i) => i.dayNumber == null || i.dayNumber > dayCount
+  );
 
   const days = useMemo(
     () =>
@@ -156,6 +173,20 @@ export function ItineraryBoard({
     return today > 0 ? today : unscheduled.length > 0 ? 0 : 1;
   });
 
+  /** Whether the day on screen was chosen. Resting on day 1 by default says
+   *  nothing about where the next place should go. */
+  const [chosen, setChosen] = useState(() => dayDates.includes(todayIso()));
+  const viewed = chosen && activeDay > 0 ? activeDay : null;
+  useEffect(() => {
+    onViewDay?.(viewed);
+    return () => onViewDay?.(null);
+  }, [viewed, onViewDay]);
+
+  const choose = (day: number) => {
+    setActiveDay(day);
+    setChosen(true);
+  };
+
   // A trip can get shorter, and a day that no longer exists must not stay
   // selected with nothing under it.
   useEffect(() => {
@@ -164,6 +195,14 @@ export function ItineraryBoard({
       return Math.min(current, dayCount);
     });
   }, [dayCount, unscheduled.length]);
+
+  /** The open stop's neighbours: moving never crosses into another buổi. */
+  const siblings = openItem
+    ? (days.find((d) => d.dayNumber === openItem.dayNumber)?.ordered ?? []).filter(
+        (i) => slotIndex(i.timeSlot, slots) === slotIndex(openItem.timeSlot, slots)
+      )
+    : [];
+  const position = siblings.findIndex((i) => i.id === openId);
 
   const shown = days.find((d) => d.dayNumber === activeDay);
 
@@ -179,7 +218,7 @@ export function ItineraryBoard({
             type="button"
             role="tab"
             aria-selected={activeDay === 0}
-            onClick={() => setActiveDay(0)}
+            onClick={() => choose(0)}
             className={cn(
               'shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors',
               activeDay === 0
@@ -196,7 +235,7 @@ export function ItineraryBoard({
             type="button"
             role="tab"
             aria-selected={activeDay === dayNumber}
-            onClick={() => setActiveDay(dayNumber)}
+            onClick={() => choose(dayNumber)}
             className={cn(
               'shrink-0 rounded-xl border px-3.5 py-2 text-center text-xs font-semibold transition-colors',
               activeDay === dayNumber
@@ -245,9 +284,17 @@ export function ItineraryBoard({
             </div>
 
             {shown.ordered.length === 0 ? (
-              <p className="py-3 text-xs text-muted-foreground">
-                Ngày này còn trống. Chạm vào một điểm đã chốt rồi chọn ngày này để xếp vào đây.
-              </p>
+              <div className="space-y-3 rounded-2xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-5 text-center">
+                <p className="text-sm text-muted-foreground">Ngày này còn trống.</p>
+                <Button
+                  variant="outline"
+                  disabled={readOnly}
+                  onClick={() => onAdd(shown.dayNumber)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Thêm vào Ngày {shown.dayNumber}
+                </Button>
+              </div>
             ) : (
               <>
                 <ol>
@@ -335,6 +382,19 @@ export function ItineraryBoard({
           if (openItem) onReturnToInbox(openItem);
           setOpenId(null);
         }}
+        onRemove={() => {
+          if (openItem) onRemove(openItem);
+          setOpenId(null);
+        }}
+        onSaveNote={async (note) => {
+          if (openItem) await onSaveNote(openItem, note);
+        }}
+        {...(position > 0
+          ? { onMoveUp: () => onReorder(reorder(siblings, siblings[position]!.id, -1)) }
+          : {})}
+        {...(position >= 0 && position < siblings.length - 1
+          ? { onMoveDown: () => onReorder(reorder(siblings, siblings[position]!.id, 1)) }
+          : {})}
         {...(openPlace
           ? {
               onOpenPlace: () => onOpenPlace(openPlace.id),

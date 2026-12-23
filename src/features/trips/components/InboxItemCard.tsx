@@ -94,6 +94,9 @@ export function InboxItemCard({
           <h4 className="truncate text-sm font-semibold">{name}</h4>
           <p className="text-xs text-muted-foreground">
             {category.label}
+            {item.dayNumber != null && (
+              <span className="ml-1 text-primary">· Ngày {item.dayNumber}</span>
+            )}
             {item.timeSlot && (
               <span className="ml-1 text-primary">· {slotLabel(item.timeSlot)}</span>
             )}

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { formatDateRange } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { placeTypeName } from '@/lib/placeTypes';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import * as wishlist from '@/services/wishlistService';
@@ -72,7 +73,7 @@ export function WishlistPanel() {
   }, [reload]);
 
   const categoryName = useCallback(
-    (id: string) => categories.find((c) => c.id === id)?.name ?? 'Không rõ',
+    (id: string) => placeTypeName(id, categories),
     [categories]
   );
 

@@ -26,6 +26,7 @@ import { groupForSavedPlace } from '@/features/trips/utils/placeFromTrip';
 import { directionsUrl, openMapsUrl } from '@/features/trips/utils/directions';
 import { AddToTripDrawer } from '@/features/trips/components/AddToTripDrawer';
 import { slotsOf, suggestSlot } from '@/lib/dayRhythms';
+import { placeGroup, placeTypeName } from '@/lib/placeTypes';
 import * as places from '@/services/placesService';
 import { setVisited } from '@/services/visitsService';
 import * as reviews from '@/services/reviewsService';
@@ -151,7 +152,7 @@ export function PlaceDetailPage() {
   /** Been here, whichever way it was recorded. */
   const visited = visitedAt !== null || isMarkedVisitedBy(note, user?.id ?? null);
   const destinationName = destinations.find((d) => d.id === note.locationAlbumId)?.name;
-  const categoryName = categories.find((c) => c.id === note.categoryId)?.name;
+  const categoryName = note.categoryId ? placeTypeName(note.categoryId, categories) : null;
   const point = note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : null;
   const mapsHref = openMapsUrl(note.mapsUrl, null, point);
   /** The saved listing has its own directions button, for a place with no coordinates. */
@@ -274,7 +275,7 @@ export function PlaceDetailPage() {
       <PlaceHero
         images={note.images}
         title={note.placeName}
-        isFood={note.categoryId !== ''}
+        isFood={placeGroup(note.categoryId) === 'food'}
         onBack={goBack}
         {...(canAddPhoto ? { onAddPhoto: edit } : {})}
       >

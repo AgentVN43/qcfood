@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  groupByMeal,
-  pickWishlisted,
+  wantedFirst,
   rankPlaces,
   splitByDestination,
   type Rating,
@@ -88,40 +87,6 @@ describe('rankPlaces', () => {
   });
 });
 
-describe('groupByMeal', () => {
-  it('lists a place under every meal it suits', () => {
-    const ranked = rankPlaces([place('a', { mealTimes: ['breakfast', 'lunch', 'afternoon'] })], {});
-    const { groups } = groupByMeal(ranked);
-    expect(groups.map((g) => g.mealId)).toEqual(['breakfast', 'lunch', 'afternoon']);
-    expect(groups.every((g) => g.places[0]?.place.id === 'a')).toBe(true);
-  });
-
-  it('leaves out meals nothing suits', () => {
-    const ranked = rankPlaces([place('a', { mealTimes: ['dinner'] })], {});
-    expect(groupByMeal(ranked).groups.map((g) => g.mealId)).toEqual(['dinner']);
-  });
-
-  it('returns places with no meal separately instead of dropping them', () => {
-    const ranked = rankPlaces([place('a'), place('b', { mealTimes: ['lunch'] })], {});
-    const { groups, noMeal } = groupByMeal(ranked);
-    expect(groups).toHaveLength(1);
-    expect(noMeal.map((r) => r.place.id)).toEqual(['a']);
-  });
-
-  it('keeps the ranking inside each group', () => {
-    const ranked = rankPlaces(
-      [place('kém', { mealTimes: ['lunch'] }), place('ngon', { mealTimes: ['lunch'] })],
-      { kém: rated(30, 2), ngon: rated(90, 2) }
-    );
-    const [lunch] = groupByMeal(ranked).groups;
-    expect(lunch?.places.map((r) => r.place.id)).toEqual(['ngon', 'kém']);
-  });
-
-  it('is empty for no places at all', () => {
-    expect(groupByMeal([])).toEqual({ groups: [], noMeal: [] });
-  });
-});
-
 describe('splitByDestination', () => {
   it('separates here, unplaced and elsewhere', () => {
     const split = splitByDestination(
@@ -156,28 +121,14 @@ describe('splitByDestination', () => {
   });
 });
 
-describe('pickWishlisted', () => {
-  it('returns nothing when the wishlist is empty', () => {
-    const ranked = rankPlaces([place('a'), place('b')], {});
-    expect(pickWishlisted(ranked, new Set())).toEqual([]);
-  });
-
-  it('keeps only the wanted places', () => {
-    const ranked = rankPlaces([place('a'), place('b'), place('c')], {});
-    const wanted = pickWishlisted(ranked, new Set(['a', 'c']));
-    expect(wanted.map((e) => e.place.id)).toEqual(['a', 'c']);
-  });
-
-  it('keeps them in rank order, not wishlist order', () => {
-    const low = place('low', { revisitScore: 30 });
-    const high = place('high', { revisitScore: 100 });
-    const ranked = rankPlaces([low, high], {});
-    const wanted = pickWishlisted(ranked, new Set(['low', 'high']));
-    expect(wanted.map((e) => e.place.id)).toEqual(['high', 'low']);
-  });
-
-  it('ignores wishlist ids for places not in the pool', () => {
-    const ranked = rankPlaces([place('a')], {});
-    expect(pickWishlisted(ranked, new Set(['a', 'gone'])).map((e) => e.place.id)).toEqual(['a']);
+describe('wantedFirst', () => {
+  it('moves wanted places up, keeps rank order and lists each place once', () => {
+    const ranked = rankPlaces([place('a'), place('b'), place('c')], {
+      a: { avg: 90, count: 1 },
+      b: { avg: 60, count: 1 },
+      c: { avg: 30, count: 1 },
+    });
+    const ids = wantedFirst(ranked, new Set(['c', 'b', 'gone'])).map((r) => r.place.id);
+    expect(ids).toEqual(['b', 'c', 'a']);
   });
 });

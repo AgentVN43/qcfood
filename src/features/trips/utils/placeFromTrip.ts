@@ -1,45 +1,42 @@
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
+import { defaultTypeOf, placeGroup } from '@/lib/placeTypes';
 import type { TravelCategoryId } from '@/lib/travelCategories';
 import type { FoodNote } from '@/types';
 
-/**
- * Travel groups that describe somewhere you arrive at and could go back to.
- *
- * `transport` and `other` are left out on purpose: "xe khách 7h sáng" is a leg
- * of a journey, not a venue, and filing it in the notebook would put a bus ride
- * next to a bún bò place. The user can still change the group if they disagree —
- * the group is the question, not a hidden rule.
- */
+/** Travel groups that always describe somewhere you arrive at and could go back to. */
 export const VENUE_CATEGORIES = ['food', 'stay', 'activity', 'shopping'] as const;
 
-/** Whether a new trip item should also become a place in the notebook. */
-export function becomesSavedPlace(travelCategory: string): boolean {
-  return (VENUE_CATEGORIES as readonly string[]).includes(travelCategory);
-}
-
 /**
- * Whether a new item needs a second step at all.
+ * Whether a new trip item should also become a place in the notebook.
  *
- * Only a place to eat has món and bữa to ask about. A bus leg has neither, and
- * nor does somewhere marked "Không phải quán ăn", so a second screen would ask
- * nothing.
+ * "Xe khách 7h sáng" is a leg of a journey, not a venue, and filing it would put
+ * a bus ride next to a bún bò place. An airport or a scooter rental is a venue,
+ * so transport is saved only once someone says which kind of place it is.
  */
-export function needsDishStep(travelCategory: string, categoryId: string): boolean {
-  return travelCategory === 'food' && categoryId !== '';
+export function becomesSavedPlace(group: string, categoryId = ''): boolean {
+  if ((VENUE_CATEGORIES as readonly string[]).includes(group)) return true;
+  return (
+    group === 'transport' &&
+    placeGroup(categoryId) === 'transport' &&
+    categoryId !== defaultTypeOf('transport')
+  );
+}
+
+/** Whether a new item needs a second step: only a place to eat has món and bữa. */
+export function needsDishStep(group: string): boolean {
+  return group === 'food';
 }
 
 /**
- * The travel group for a saved place going into a trip.
- *
- * What the user picked wins. Otherwise a place with a venue type is somewhere to
- * eat; one without could be a hotel or a waterfall, and the notebook does not
- * record which, so it is not labelled as food.
+ * The travel group for a saved place going into a trip. What the place says it
+ * is wins; `picked` only fills in for one that was never sorted.
  */
 export function groupForSavedPlace(
   place: Pick<FoodNote, 'categoryId'>,
   picked?: TravelCategoryId
 ): TravelCategoryId {
-  return picked ?? (place.categoryId ? 'food' : 'other');
+  const own = placeGroup(place.categoryId);
+  return own === 'other' ? (picked ?? 'other') : own;
 }
 
 export interface PlaceDraftFromTrip {
@@ -49,7 +46,7 @@ export interface PlaceDraftFromTrip {
   lng?: number | null;
   /** The trip's destination, so the place lands in the right city. */
   destinationId?: string | null;
-  /** Venue type; empty for somewhere that is not a place to eat. */
+  /** Type of place; empty for one that has not been sorted. */
   categoryId?: string;
   isPublic?: boolean;
   note?: string;

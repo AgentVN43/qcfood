@@ -133,7 +133,8 @@ export async function addTripPlace(input: NewTripPlace): Promise<TripPlaceItem |
       time_slot: input.timeSlot ?? null,
       added_by: ctx.userId,
       // Suggesting a place is a vote for it; asking again was a wasted tap.
-      ...((input.status ?? 'inbox') === 'inbox' ? { votes: { [ctx.userId]: 'yes' } } : {}),
+      // Kept on a stop that skips the inbox too, in case it is sent back there.
+      votes: { [ctx.userId]: 'yes' },
       created_at: Date.now(),
     })
     .select(COLUMNS)

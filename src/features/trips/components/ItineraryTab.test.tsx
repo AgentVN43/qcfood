@@ -49,6 +49,8 @@ const element = (items: TripPlaceItem[], started: boolean) => {
       onToggleVisited={noop}
       onOpenPlace={noop}
       onRemove={noop}
+      onSaveNote={noop}
+      onReorder={noop}
       onMove={noop}
       onAutoRoute={noop}
     />

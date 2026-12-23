@@ -1,8 +1,10 @@
-import { AlertTriangle, Clock, MapPin, UndoDot, Utensils } from 'lucide-react';
+import { AlertTriangle, Clock, MapPin, UndoDot } from 'lucide-react';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import { useLocalPreview } from '@/hooks/useLocalPreview';
 import { pickThumbImage } from '@/components/PlaceThumb';
+import { placeGroup } from '@/lib/placeTypes';
+import { travelCategory } from '@/lib/travelCategories';
 import { isNoteFailed, isNotePending, type FoodNote, type RatingSummary } from '@/types';
 
 interface NoteCardProps {
@@ -29,6 +31,7 @@ export function NoteCard({
   const localPreview = useLocalPreview(picked.localId);
   const thumbnail = picked.uploadedUrl ?? localPreview;
 
+  const GroupIcon = travelCategory(placeGroup(note.categoryId)).icon;
   const pending = isNotePending(note);
   const failed = isNoteFailed(note);
 
@@ -50,7 +53,7 @@ export function NoteCard({
             />
           ) : (
             <div className="flex h-full items-center justify-center text-muted-foreground">
-              <Utensils className="h-8 w-8" />
+              <GroupIcon className="h-8 w-8" />
             </div>
           )}
           {(pending || failed) && (
@@ -104,7 +107,7 @@ export function NoteCard({
           <img src={thumbnail} alt={note.placeName} className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground">
-            <Utensils className="h-7 w-7" />
+            <GroupIcon className="h-7 w-7" />
           </div>
         )}
       </div>

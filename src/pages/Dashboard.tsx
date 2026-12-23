@@ -12,6 +12,7 @@ const CurrentTripSection = lazy(() =>
   }))
 );
 import * as checkins from '@/services/checkinsService';
+import { placeTypeName } from '@/lib/placeTypes';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import { cn } from '@/lib/utils';
@@ -71,7 +72,7 @@ export function DashboardPage() {
   }, [reload]);
 
   const categoryName = useCallback(
-    (id: string) => categories.find((c) => c.id === id)?.name ?? 'Không rõ',
+    (id: string) => placeTypeName(id, categories),
     [categories]
   );
   const locationName = useCallback(

@@ -1,11 +1,10 @@
-import { MEAL_TIMES } from '@/types';
 import type { FoodNote } from '@/types';
 
 /**
- * Ranking and grouping for the trip's saved-place picker.
+ * Ranking for the trip's place picker.
  *
- * The goal is one tap: open the picker, see the place you want near the top of
- * the right meal, tap it, done. So the order is not alphabetical and not newest
+ * The goal is one tap: open the picker, see the place you want near the top, tap
+ * it, done. Every place is listed once. So the order is not alphabetical and not newest
  * first — it is "most likely to be worth going back to".
  */
 
@@ -60,33 +59,6 @@ export function rankPlaces(
     );
 }
 
-export interface MealGroup {
-  mealId: string;
-  label: string;
-  places: RankedPlace[];
-}
-
-/**
- * Splits ranked places into one group per meal they suit.
- *
- * A place that suits breakfast, lunch and afternoon appears in all three — that
- * is the point, not a bug: when you are filling the morning you want to see it,
- * and when you are filling the afternoon you want to see it then too. Places
- * that name no meal are returned separately rather than hidden, because "chưa
- * ghi bữa" is missing information, not a statement that the place suits none.
- */
-export function groupByMeal(ranked: readonly RankedPlace[]): {
-  groups: MealGroup[];
-  noMeal: RankedPlace[];
-} {
-  const groups: MealGroup[] = [];
-  for (const meal of MEAL_TIMES) {
-    const places = ranked.filter((r) => r.place.mealTimes.includes(meal.id));
-    if (places.length > 0) groups.push({ mealId: meal.id, label: meal.label, places });
-  }
-  return { groups, noMeal: ranked.filter((r) => r.place.mealTimes.length === 0) };
-}
-
 export interface DestinationSplit {
   /** Saved in this trip's destination. */
   here: FoodNote[];
@@ -121,22 +93,14 @@ export function splitByDestination(
 }
 
 /**
- * The places this person already marked "Muốn đi", in rank order.
- *
- * This is the join between the two layers of the app. The notebook is where
- * someone collects places long before any trip exists; the trip's inbox is
- * where a group decides. Without this, a place you had already said you wanted
- * to visit arrived in the picker as an anonymous row and had to be hunted for
- * again — the app forgetting the one thing the user told it most explicitly.
- *
- * Wanted places are NOT removed from their meal groups below. The group here is
- * a shortcut to the top of the list, not a filter, and the picker's existing
- * rule is that a place shows up under every heading it belongs to.
+ * Puts the places marked "Muốn đi" ahead of the rest, each half still in rank
+ * order. It is the clearest thing the user told the app, so a place they already
+ * wanted must not have to be hunted for again.
  */
-export function pickWishlisted(
+export function wantedFirst(
   ranked: readonly RankedPlace[],
   wishlistIds: ReadonlySet<string>
 ): RankedPlace[] {
-  if (wishlistIds.size === 0) return [];
-  return ranked.filter((entry) => wishlistIds.has(entry.place.id));
+  const wanted = (entry: RankedPlace) => wishlistIds.has(entry.place.id);
+  return [...ranked.filter(wanted), ...ranked.filter((entry) => !wanted(entry))];
 }

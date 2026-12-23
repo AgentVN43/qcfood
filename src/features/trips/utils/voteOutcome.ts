@@ -1,3 +1,5 @@
+import type { TripMember } from '@/types';
+
 /**
  * What a trip item's votes add up to.
  *
@@ -67,4 +69,9 @@ export function outcomeLabel(outcome: VoteOutcome): string {
     default:
       return 'Còn chờ phiếu';
   }
+}
+
+/** Nobody else has an account on this trip, so there is nobody to vote with. */
+export function isSolo(members: readonly Pick<TripMember, 'userId'>[]): boolean {
+  return members.filter((member) => member.userId !== null).length <= 1;
 }

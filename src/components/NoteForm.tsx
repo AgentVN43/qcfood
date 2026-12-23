@@ -18,7 +18,7 @@ import * as imageSync from '@/services/imageSync';
 import * as checkins from '@/services/checkinsService';
 import * as places from '@/services/placesService';
 import { isSupabaseConfigured } from '@/services/supabase';
-import { DEFAULT_CATEGORY_ID } from '@/db/schema';
+import { defaultTypeOf, placeGroup } from '@/lib/placeTypes';
 import type { FoodNote, RevisitScore } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -49,9 +49,11 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
       existingNote?.lat != null && existingNote?.lng != null
         ? { lat: existingNote.lat, lng: existingNote.lng }
         : null,
-    categoryId: existingNote ? (existingNote.categoryId ?? '') : DEFAULT_CATEGORY_ID,
+    group: existingNote ? placeGroup(existingNote.categoryId) : 'food',
+    categoryId: existingNote ? (existingNote.categoryId ?? '') : defaultTypeOf('food'),
     destinationId: existingNote?.locationAlbumId ?? '',
   }));
+  const isFood = identity.group === 'food';
   const [visited, setVisited] = useState(existingNote?.status === 'visited');
   const [mealTimes, setMealTimes] = useState<string[]>(existingNote?.mealTimes ?? []);
   const [tags, setTags] = useState<string[]>(existingNote?.tags ?? []);
@@ -130,6 +132,10 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
       // that was already off can still hold a note from a trip, or photos kept
       // when the visit was undone elsewhere; editing it must not erase them.
       const keepsVisitDetails = showImages || existingNote?.status === 'not_visited';
+      // Món and bữa go when a place stops being somewhere to eat. A place that
+      // was never sorted keeps what it has: nothing here said otherwise.
+      const keepsDishes =
+        isFood || (existingNote !== undefined && placeGroup(existingNote.categoryId) !== 'food');
       const base: FoodNote = {
         id,
         ownerId: note?.ownerId,
@@ -141,8 +147,8 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
         personalNote: keepsVisitDetails ? personalNote : '',
         revisitScore: keepsVisitDetails ? revisitScore : null,
         images: keepsVisitDetails ? (note?.images ?? []) : [],
-        mealTimes,
-        tags,
+        mealTimes: keepsDishes ? mealTimes : [],
+        tags: keepsDishes ? tags : [],
         isPublic,
         lat: identity.coords?.lat ?? null,
         lng: identity.coords?.lng ?? null,
@@ -210,7 +216,7 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
 
   const detailFields = (
     <>
-      {identity.categoryId !== '' && (
+      {isFood && (
         <PlaceDishFields
           tags={tags}
           onTagsChange={setTags}

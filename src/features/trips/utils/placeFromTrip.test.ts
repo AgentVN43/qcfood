@@ -11,7 +11,12 @@ describe('becomesSavedPlace', () => {
   it('leaves a journey leg out of the notebook', () => {
     // A bus ride is not somewhere you can go back to.
     expect(becomesSavedPlace('transport')).toBe(false);
+    expect(becomesSavedPlace('transport', 'type-transport')).toBe(false);
     expect(becomesSavedPlace('other')).toBe(false);
+  });
+
+  it('saves an airport, which is a place', () => {
+    expect(becomesSavedPlace('transport', 'type-transport-airport')).toBe(true);
   });
 
   it('says no to a group it does not know', () => {
@@ -21,24 +26,21 @@ describe('becomesSavedPlace', () => {
 
 describe('needsDishStep', () => {
   it('asks about món only for a place to eat', () => {
-    expect(needsDishStep('food', 'cat-cafe')).toBe(true);
-    expect(needsDishStep('food', '')).toBe(false);
-  });
-
-  it('skips the step for groups that have no món', () => {
+    expect(needsDishStep('food')).toBe(true);
     for (const id of ['transport', 'stay', 'activity', 'shopping', 'other']) {
-      expect(needsDishStep(id, 'cat-cafe')).toBe(false);
+      expect(needsDishStep(id)).toBe(false);
     }
   });
 });
 
 describe('groupForSavedPlace', () => {
-  it('follows the group the user picked', () => {
-    expect(groupForSavedPlace({ categoryId: 'cat-cafe' }, 'activity')).toBe('activity');
+  it('follows what the place is', () => {
+    expect(groupForSavedPlace({ categoryId: 'cat-cafe' }, 'activity')).toBe('food');
+    expect(groupForSavedPlace({ categoryId: 'type-stay-hotel' })).toBe('stay');
   });
 
-  it('is food only when the place has a venue type', () => {
-    expect(groupForSavedPlace({ categoryId: 'cat-cafe' })).toBe('food');
+  it('uses the picked group only for a place never sorted', () => {
+    expect(groupForSavedPlace({ categoryId: '' }, 'activity')).toBe('activity');
     expect(groupForSavedPlace({ categoryId: '' })).toBe('other');
   });
 });

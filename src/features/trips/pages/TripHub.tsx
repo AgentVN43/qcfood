@@ -32,6 +32,7 @@ import * as checkins from '@/services/checkinsService';
 import * as wishlist from '@/services/wishlistService';
 import { setVisited } from '@/services/visitsService';
 import { visitsOf } from '@/lib/visited';
+import { isSolo } from '../utils/voteOutcome';
 import { datesBetween, todayIso } from '@/lib/format';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
@@ -83,6 +84,10 @@ export function TripHubPage() {
   const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
   const [expenseDrawer, setExpenseDrawer] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
+  /** Where the add sheet puts things; null leaves the day open. */
+  const [addDay, setAddDay] = useState<number | null>(null);
+  /** The day the itinerary is showing, once someone has chosen one. */
+  const [viewedDay, setViewedDay] = useState<number | null>(null);
   const [photoImport, setPhotoImport] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -203,6 +208,25 @@ export function TripHubPage() {
     [allPlaces, myCheckins, myUserId]
   );
 
+  /** «Đã lưu»: wanted, visited, or added by this person. */
+  const mineIds = useMemo(
+    () =>
+      new Set([
+        ...wishlistIds,
+        ...visitedPlaceIds,
+        ...allPlaces.filter((p) => myUserId === null || p.ownerId === myUserId).map((p) => p.id),
+      ]),
+    [wishlistIds, visitedPlaceIds, allPlaces, myUserId]
+  );
+
+  /** Alone and with a day in mind, there is nothing to put to a vote. */
+  const addsDirectly = isSolo(members) && addDay !== null;
+
+  const openQuickAdd = (day: number | null) => {
+    setAddDay(day);
+    setQuickAdd(true);
+  };
+
   const toggleVisited = async (place: FoodNote) => {
     try {
       const updated = await setVisited(place, myUserId, !visitedPlaceIds.has(place.id));
@@ -218,6 +242,60 @@ export function TripHubPage() {
   // Every itinerary write refetches: several people edit the same trip, so the
   // server's version is the one worth showing.
   const refreshItems = async () => setTripItems(await tripPlaces.getTripPlaces(id));
+
+  const addItem = async (input: Omit<tripPlaces.NewTripPlace, 'status' | 'dayNumber'>) => {
+    const waiting =
+      addsDirectly && input.placeId
+        ? tripItems.find((i) => i.status === 'inbox' && i.placeId === input.placeId)
+        : undefined;
+    if (waiting) {
+      // Already collected: choosing its day is what confirms it.
+      const patch = {
+        status: 'planned' as const,
+        dayNumber: addDay,
+        timeSlot: waiting.timeSlot ?? input.timeSlot ?? null,
+      };
+      await tripPlaces.updateTripPlace(waiting.id, patch);
+      setTripItems((current) => current.map((i) => (i.id === waiting.id ? { ...i, ...patch } : i)));
+    } else {
+      const created = await tripPlaces.addTripPlace({
+        ...input,
+        status: addsDirectly ? 'planned' : 'inbox',
+        dayNumber: addDay,
+      });
+      if (created) setTripItems((current) => [...current, created]);
+    }
+    // It is saved by now, so a failed refetch must not read as a failed add:
+    // trying again would put the place in twice.
+    await refreshItems().catch(() => undefined);
+  };
+
+  const saveItemNote = async (item: TripPlaceItem, note: string) => {
+    try {
+      await tripPlaces.updateTripPlace(item.id, { note });
+      setTripItems((current) =>
+        current.map((i) => (i.id === item.id ? { ...i, note: note.trim() } : i))
+      );
+      toast('Đã lưu ghi chú.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được ghi chú.', 'error');
+    }
+  };
+
+  const reorderItems = async (changes: { id: string; sortOrder: number }[]) => {
+    const orderOf = new Map(changes.map((c) => [c.id, c.sortOrder]));
+    setTripItems((current) =>
+      current.map((i) => ({ ...i, sortOrder: orderOf.get(i.id) ?? i.sortOrder }))
+    );
+    try {
+      for (const { id: itemId, sortOrder } of changes) {
+        await tripPlaces.updateTripPlace(itemId, { sortOrder });
+      }
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không đổi được thứ tự.', 'error');
+      await refreshItems().catch(() => undefined);
+    }
+  };
 
   const vote = async (item: TripPlaceItem, value: VoteValue | null) => {
     try {
@@ -288,12 +366,17 @@ export function TripHubPage() {
     dayNumber: number | null,
     slot: TimeSlot | null
   ) => {
+    // Tapping the day it is already on must not undo an order someone chose.
+    if (item.dayNumber === dayNumber && item.timeSlot === slot) return;
     // Optimistic: the selects must feel instant, and a failure refetches anyway.
     setTripItems((current) =>
-      current.map((i) => (i.id === item.id ? { ...i, dayNumber, timeSlot: slot } : i))
+      current.map((i) =>
+        i.id === item.id ? { ...i, dayNumber, timeSlot: slot, sortOrder: 0 } : i
+      )
     );
     try {
-      await tripPlaces.updateTripPlace(item.id, { dayNumber, timeSlot: slot });
+      // Its place in the old order means nothing among its new neighbours.
+      await tripPlaces.updateTripPlace(item.id, { dayNumber, timeSlot: slot, sortOrder: 0 });
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được lịch.', 'error');
       await refreshItems();
@@ -471,10 +554,10 @@ export function TripHubPage() {
           members={members}
           myUserId={myUserId}
           isOwner={myUserId !== null && myUserId === trip.ownerId}
-          onAdd={() => {
-            setFabCategory(undefined);
-            setQuickAdd(true);
-          }}
+          onAdd={openQuickAdd}
+          onViewDay={setViewedDay}
+          onSaveNote={saveItemNote}
+          onReorder={(changes) => void reorderItems(changes)}
           slots={slots}
           readOnly={offline}
           onVote={(item, value) => void vote(item, value)}
@@ -553,18 +636,18 @@ export function TripHubPage() {
           onPress={() => setPhotoImport(true)}
           disabled={offline}
         />
+      ) : tab === 'expenses' ? (
+        <TravelFab
+          key="expenses"
+          label="Thêm khoản chi"
+          onPick={(category) => openExpense(null, category)}
+          disabled={offline}
+        />
       ) : tab !== 'notes' ? (
         <TravelFab
-          key={tab}
-          label={tab === 'expenses' ? 'Thêm khoản chi' : 'Thêm địa điểm'}
-          onPick={(category) => {
-            if (tab === 'expenses') {
-              openExpense(null, category);
-              return;
-            }
-            setFabCategory(category);
-            setQuickAdd(true);
-          }}
+          key="itinerary"
+          label="Thêm địa điểm"
+          onPress={() => openQuickAdd(viewedDay)}
           disabled={offline}
         />
       ) : null}
@@ -584,14 +667,20 @@ export function TripHubPage() {
         slots={slots}
         {...(destinationName ? { destinationName } : {})}
         usedPlaceIds={tripItems
-          .filter((i) => i.status === 'inbox' && i.placeId)
-          .map((i) => i.placeId as string)}
-        {...(fabCategory ? { defaultCategory: fabCategory } : {})}
-        onAdd={async (input) => {
-          await tripPlaces.addTripPlace(input);
-          await refreshItems();
-          toast('Đã thêm vào hộp gom.', 'success');
-        }}
+          .filter((i) =>
+            // Straight onto a day, only that day counts: the same café on two
+            // mornings is a plan, and one still in the inbox just moves over.
+            addsDirectly
+              ? i.status === 'planned' && i.dayNumber === addDay
+              : i.status === 'inbox'
+          )
+          .flatMap((i) => (i.placeId ? [i.placeId] : []))}
+        mineIds={mineIds}
+        day={addDay}
+        onDayChange={setAddDay}
+        dayCount={Math.max(1, dayDates.length)}
+        direct={isSolo(members)}
+        onAdd={addItem}
       />
 
       <PhotoImportDrawer

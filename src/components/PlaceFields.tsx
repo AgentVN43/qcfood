@@ -3,10 +3,13 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { Camera, Link2, LocateFixed, MapPin, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { CategoryChips } from '@/components/CategoryChips';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
 import { NearbyMatches } from '@/components/NearbyMatches';
 import { useCurrentPosition } from '@/hooks/useCurrentPosition';
 import { findNearby } from '@/lib/nearby';
+import { defaultTypeOf, typesOfGroup } from '@/lib/placeTypes';
+import type { TravelCategoryId } from '@/lib/travelCategories';
 import * as places from '@/services/placesService';
 import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type Tag } from '@/types';
 import { cn } from '@/lib/utils';
@@ -22,10 +25,17 @@ export interface PlaceIdentity {
   placeName: string;
   mapsUrl: string;
   coords: { lat: number; lng: number } | null;
-  /** Empty for somewhere that is not a place to eat. */
+  group: TravelCategoryId;
+  /** The type within the group; see `lib/placeTypes`. */
   categoryId: string;
   /** Empty when no destination has been chosen. */
   destinationId: string;
+}
+
+/** Switches group. A type only makes sense inside its own group, so it resets. */
+export function withGroup(identity: PlaceIdentity, group: TravelCategoryId): PlaceIdentity {
+  if (identity.group === group) return identity;
+  return { ...identity, group, categoryId: defaultTypeOf(group) };
 }
 
 type Source = 'maps' | 'gps' | 'scan' | 'manual';
@@ -49,8 +59,6 @@ interface PlaceIdentityFieldsProps {
   onPickNearby?: (place: FoodNote) => void;
   /** Shown under "Quét ảnh"; without it that option is not offered. */
   scan?: ReactNode;
-  /** Off for something that is not a place to eat. */
-  showCategory?: boolean;
   /** Off for something that will not be saved as a place. */
   showDestination?: boolean;
   disabled?: boolean;
@@ -63,7 +71,6 @@ export function PlaceIdentityFields({
   knownPlaces = [],
   onPickNearby,
   scan,
-  showCategory = true,
   showDestination = true,
   disabled = false,
 }: PlaceIdentityFieldsProps) {
@@ -75,6 +82,8 @@ export function PlaceIdentityFields({
   /** The last name a link filled in, so a second link may replace it. */
   const autoName = useRef('');
   const position = useCurrentPosition();
+  const isFood = value.group === 'food';
+  const types = typesOfGroup(value.group, categories);
 
   useEffect(() => {
     places.getCategories().then(setCategories).catch(() => undefined);
@@ -109,6 +118,12 @@ export function PlaceIdentityFields({
 
   return (
     <>
+      <CategoryChips
+        value={value.group}
+        onChange={(group) => onChange((current) => withGroup(current, group))}
+        disabled={disabled}
+      />
+
       {isNew && (
         <div
           role="group"
@@ -181,11 +196,11 @@ export function PlaceIdentityFields({
 
       <div className="space-y-1">
         <label htmlFor="place-name" className="text-sm font-medium">
-          {showCategory ? 'Tên quán' : 'Tên địa điểm'} <span className="text-destructive">*</span>
+          {isFood ? 'Tên quán' : 'Tên địa điểm'} <span className="text-destructive">*</span>
         </label>
         <Input
           id="place-name"
-          placeholder={showCategory ? 'VD: Bún chả Hàng Mành' : 'VD: Vườn hoa thành phố'}
+          placeholder={isFood ? 'VD: Bún chả Hàng Mành' : 'VD: Vườn hoa thành phố'}
           value={value.placeName}
           onChange={(event) => {
             const placeName = event.target.value;
@@ -194,9 +209,9 @@ export function PlaceIdentityFields({
         />
       </div>
 
-      {(showCategory || showDestination) && (
-        <div className={cn('grid gap-3', showCategory && showDestination && 'grid-cols-2')}>
-          {showCategory && (
+      {(types.length > 0 || showDestination) && (
+        <div className={cn('grid gap-3', types.length > 0 && showDestination && 'grid-cols-2')}>
+          {types.length > 0 && (
             <div className="space-y-1">
               <label htmlFor="category" className="text-sm font-medium">
                 Phân loại
@@ -210,12 +225,11 @@ export function PlaceIdentityFields({
                   onChange((current) => ({ ...current, categoryId }));
                 }}
               >
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
+                {types.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
                   </option>
                 ))}
-                <option value="">Không phải quán ăn</option>
               </select>
             </div>
           )}

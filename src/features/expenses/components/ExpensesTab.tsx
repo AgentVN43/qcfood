@@ -145,24 +145,31 @@ export function ExpensesTab({
             {transfers.map((t, i) => (
               <li
                 key={`${t.fromMemberId}-${t.toMemberId}-${i}`}
-                className="flex items-center gap-2 rounded-2xl border border-border/70 bg-surface px-3.5 py-2.5 text-sm shadow-card"
+                className="space-y-2 rounded-2xl border border-border/70 bg-surface px-3.5 py-3 text-sm shadow-card"
               >
-                <span className="font-medium">{nameOf(t.fromMemberId)}</span>
-                <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span className="font-medium">{nameOf(t.toMemberId)}</span>
-                <span className="tabular ml-auto font-semibold text-primary">
-                  {formatVnd(t.amount)}
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={readOnly}
-                  onClick={() => onSettle(t)}
-                  className="shrink-0"
-                >
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  Đã trả
-                </Button>
+                <p className="flex items-center gap-2 font-medium">
+                  <span className="min-w-0 truncate">{nameOf(t.fromMemberId)}</span>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-muted-foreground"
+                    aria-label="trả cho"
+                  />
+                  <span className="min-w-0 truncate">{nameOf(t.toMemberId)}</span>
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="tabular text-base font-semibold text-primary">
+                    {formatVnd(t.amount)}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={readOnly}
+                    onClick={() => onSettle(t)}
+                    className="shrink-0"
+                  >
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    Đã trả
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
