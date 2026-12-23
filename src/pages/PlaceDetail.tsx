@@ -179,8 +179,6 @@ export function PlaceDetailPage() {
   const mapsHref = openMapsUrl(note.mapsUrl, null, point);
   /** The saved listing has its own directions button, for a place with no coordinates. */
   const directionsHref = (point && directionsUrl(point)) ?? mapsHref;
-  /** The form only shows photos once visited, or to an admin. */
-  const canAddPhoto = canEdit && (!isOwner || note.status === 'visited');
   const edit = () => navigate(`/note/${note.id}/edit`);
   /** A private place is still somewhere its owner has been. */
   const canVisit = configured && (note.isPublic || isOwner);
@@ -257,7 +255,7 @@ export function PlaceDetailPage() {
         title={note.placeName}
         isFood={placeGroup(note.categoryId) === 'food'}
         onBack={goBack}
-        {...(canAddPhoto ? { onAddPhoto: edit } : {})}
+        {...(canEdit ? { onAddPhoto: edit } : {})}
       >
         {canReport && <ReportButton placeId={note.id} className={HERO_BUTTON} />}
         {(mapsHref || canEdit) && (

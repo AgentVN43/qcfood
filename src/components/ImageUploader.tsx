@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { Camera, ImagePlus, Link2, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { useLocalPreview } from '@/hooks/useLocalPreview';
+import { readImageLink } from '@/lib/imageLink';
 import type { NoteImage } from '@/types';
 
 export const MAX_IMAGES = 3;
@@ -16,6 +18,77 @@ interface ImageUploaderProps {
   onRemoveNewFile: (index: number) => void;
   onRemoveExisting?: (imageId: string) => void;
   onRetry?: (imageId: string) => void;
+  /** Adds a picture from its web address; rejects with a message to show. */
+  onAddLink?: (link: string) => Promise<void>;
+  /** A link is being fetched: nothing else may take its place meanwhile. */
+  addingLink?: boolean;
+}
+
+function LinkField({
+  disabled,
+  adding,
+  onAdd,
+}: {
+  disabled: boolean;
+  adding: boolean;
+  onAdd: (link: string) => Promise<void>;
+}) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const add = async () => {
+    if (disabled || adding || !text.trim()) return;
+    const link = readImageLink(text);
+    if (!link) {
+      setError('Link ảnh phải bắt đầu bằng http:// hoặc https://');
+      return;
+    }
+    setError(null);
+    try {
+      await onAdd(link);
+      setText('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Không lấy được ảnh từ link này.');
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        <Input
+          type="url"
+          inputMode="url"
+          className="min-w-0 flex-1"
+          aria-label="Link ảnh"
+          placeholder="Hoặc dán link ảnh"
+          value={text}
+          disabled={disabled || adding}
+          onChange={(event) => {
+            setText(event.target.value);
+            setError(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            void add();
+          }}
+        />
+        <Button
+          variant="outline"
+          disabled={disabled || adding || !text.trim()}
+          onClick={() => void add()}
+        >
+          {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
+          {adding ? 'Đang lấy…' : 'Thêm link'}
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function syncBadge(image: NoteImage) {
@@ -54,7 +127,7 @@ function ExistingImageThumb({
     <div className="space-y-1" data-testid={`note-image-${image.syncStatus}`}>
       <div className="relative aspect-square overflow-hidden rounded-lg border border-border bg-muted">
         {src ? (
-          <img src={src} alt="Ảnh món ăn" className="h-full w-full object-cover" />
+          <img src={src} alt="Ảnh địa điểm" className="h-full w-full object-cover" />
         ) : (
           <div className="flex h-full items-center justify-center text-muted-foreground">
             <Camera className="h-6 w-6" />
@@ -125,6 +198,8 @@ export function ImageUploader({
   onRemoveNewFile,
   onRemoveExisting,
   onRetry,
+  onAddLink,
+  addingLink = false,
 }: ImageUploaderProps) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -142,7 +217,7 @@ export function ImageUploader({
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">Ảnh món ăn ({total}/{MAX_IMAGES})</p>
+      <p className="text-sm font-medium">Ảnh ({total}/{MAX_IMAGES})</p>
       {(existingImages.length > 0 || newFiles.length > 0) && (
         <div className="grid grid-cols-3 gap-2">
           {existingImages.map((image) => (
@@ -167,7 +242,7 @@ export function ImageUploader({
         <Button
           variant="outline"
           className="flex-1"
-          disabled={remaining <= 0}
+          disabled={remaining <= 0 || addingLink}
           onClick={() => cameraRef.current?.click()}
         >
           <Camera className="h-4 w-4" /> Chụp ảnh
@@ -175,12 +250,15 @@ export function ImageUploader({
         <Button
           variant="outline"
           className="flex-1"
-          disabled={remaining <= 0}
+          disabled={remaining <= 0 || addingLink}
           onClick={() => galleryRef.current?.click()}
         >
           <ImagePlus className="h-4 w-4" /> Chọn ảnh
         </Button>
       </div>
+      {onAddLink && (
+        <LinkField disabled={remaining <= 0} adding={addingLink} onAdd={onAddLink} />
+      )}
       <input
         ref={cameraRef}
         type="file"

@@ -5,12 +5,13 @@ import { MemoryRouter } from 'react-router-dom';
 import App from '@/App';
 import * as db from '@/db/database';
 import * as imageSync from '@/services/imageSync';
-import { uploadImage } from '@/services/imageUpload';
+import { uploadImage, uploadImageFromLink } from '@/services/imageUpload';
 import { makeImageFile, makeNote, resetDb } from './helpers';
 import type { UploadedImage } from '@/types';
 
 vi.mock('@/services/imageUpload', () => ({
   uploadImage: vi.fn(),
+  uploadImageFromLink: vi.fn(),
   getThumbnailUrl: (url: string) => url,
   getFullUrl: (url: string) => url,
 }));
@@ -99,6 +100,39 @@ describe('add note flows', () => {
     expect(await db.getAllNotes()).toHaveLength(0);
   });
 
+  it('adds a picture from a link, and says why when it cannot', async () => {
+    const fromLink = vi.mocked(uploadImageFromLink);
+    fromLink.mockRejectedValueOnce(new Error('Link này mở ra trang web'));
+    fromLink.mockResolvedValue(uploadedResult());
+    const user = userEvent.setup();
+    renderApp('/add');
+
+    // Nobody has been there yet: a picture does not need a visit.
+    await startManualAdd(user, 'Bún Chả');
+
+    await user.type(screen.getByLabelText('Link ảnh'), 'quan.jpg');
+    await user.click(screen.getByRole('button', { name: 'Thêm link' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('http');
+    expect(fromLink).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText('Link ảnh'));
+    await user.type(screen.getByLabelText('Link ảnh'), 'https://a.vn/x.jpg{Enter}');
+    expect(await screen.findByText('Link này mở ra trang web')).toBeInTheDocument();
+    // What was pasted stays, so it can be corrected.
+    expect(screen.getByLabelText('Link ảnh')).toHaveValue('https://a.vn/x.jpg');
+
+    await user.click(screen.getByRole('button', { name: 'Thêm link' }));
+    expect(await screen.findByTestId('note-image-uploaded')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Lưu địa điểm/ }));
+
+    await screen.findByText('Bún Chả');
+    const [saved] = await db.getAllNotes();
+    expect(saved!.images).toHaveLength(1);
+    expect(saved!.images[0]).toMatchObject({ noteId: saved!.id, syncStatus: 'uploaded' });
+    // Filed under the id the place was then saved with.
+    expect(fromLink).toHaveBeenLastCalledWith('https://a.vn/x.jpg', saved!.id);
+  });
+
   it('adds a visited note online and uploads images', async () => {
     uploadMock.mockResolvedValue(uploadedResult());
     const user = userEvent.setup();
@@ -182,7 +216,7 @@ describe('edit flow', () => {
     expect(updated?.images[0]?.syncStatus).toBe('uploaded');
   });
 
-  it('clears images and fields when switching back to not visited', async () => {
+  it('clears the note and score but keeps photos when switching back to not visited', async () => {
     const note = makeNote({
       status: 'visited',
       revisitScore: 70,
@@ -204,8 +238,9 @@ describe('edit flow', () => {
     expect(updated?.status).toBe('not_visited');
     expect(updated?.personalNote).toBe('');
     expect(updated?.revisitScore).toBeNull();
-    expect(updated?.images).toHaveLength(0);
-    expect(await db.getLocalImagesByNoteId(note.id)).toHaveLength(0);
+    expect(updated?.images).toHaveLength(1);
+    // Still waiting to upload, so its file has to stay on the device.
+    expect(await db.getLocalImagesByNoteId(note.id)).toHaveLength(1);
   });
 });
 

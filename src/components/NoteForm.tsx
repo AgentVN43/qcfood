@@ -18,11 +18,12 @@ import { useGoBack } from '@/hooks/useGoBack';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import * as db from '@/db/database';
 import * as imageSync from '@/services/imageSync';
+import { uploadImageFromLink } from '@/services/imageUpload';
 import * as checkins from '@/services/checkinsService';
 import * as places from '@/services/placesService';
 import { isSupabaseConfigured } from '@/services/supabase';
 import { defaultTypeOf, placeGroup } from '@/lib/placeTypes';
-import type { FoodNote, RevisitScore } from '@/types';
+import type { FoodNote, NoteImage, RevisitScore } from '@/types';
 import { cn } from '@/lib/utils';
 
 export interface SharePrefill {
@@ -69,6 +70,11 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
   );
   const [note, setNote] = useState<FoodNote | undefined>(existingNote);
   const [newFiles, setNewFiles] = useState<File[]>([]);
+  /** Known before the first save: a picture from a link is filed under it. */
+  const [placeId] = useState(() => existingNote?.id ?? crypto.randomUUID());
+  /** Already copied from a link, but only on the place once it is saved. */
+  const [linkedImages, setLinkedImages] = useState<NoteImage[]>([]);
+  const [addingLink, setAddingLink] = useState(false);
   const [saving, setSaving] = useState(false);
 
   /**
@@ -90,11 +96,37 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
     places.getVisiblePlaces().then(setKnownPlaces).catch(() => setKnownPlaces([]));
   }, [mode]);
 
-  /** Photos hang off a visit, except for an admin, who has to be able to remove a bad one. */
-  const showImages = visited || sharedOnly;
-  const existingImages = showImages ? (note?.images ?? []) : [];
+  /** Photos belong to the place, not to a visit: one can come from the web
+   *  before anybody has been there. */
+  const existingImages = [...(note?.images ?? []), ...linkedImages];
+
+  const handleAddLink = async (link: string) => {
+    if (!online) throw new Error('Cần kết nối mạng để lấy ảnh từ link.');
+    setAddingLink(true);
+    try {
+      const uploaded = await uploadImageFromLink(link, placeId);
+      const now = Date.now();
+      setLinkedImages((current) => [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          noteId: placeId,
+          syncStatus: 'uploaded',
+          uploaded,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]);
+    } finally {
+      setAddingLink(false);
+    }
+  };
 
   const handleRemoveExisting = async (imageId: string) => {
+    if (linkedImages.some((image) => image.id === imageId)) {
+      setLinkedImages((current) => current.filter((image) => image.id !== imageId));
+      return;
+    }
     if (!note) return;
     const updated = await imageSync.removeImage(note.id, imageId);
     setNote(updated);
@@ -131,11 +163,12 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
     setSaving(true);
     try {
       const now = Date.now();
-      const id = note?.id ?? crypto.randomUUID();
+      const id = placeId;
       // Only switching «Đã đến» off here clears what the visit recorded. A place
-      // that was already off can still hold a note from a trip, or photos kept
-      // when the visit was undone elsewhere; editing it must not erase them.
-      const keepsVisitDetails = showImages || existingNote?.status === 'not_visited';
+      // that was already off can still hold a note from a trip; editing it must
+      // not erase that.
+      const keepsVisitDetails =
+        visited || sharedOnly || existingNote?.status === 'not_visited';
       // Món and bữa go when a place stops being somewhere to eat. A place that
       // was never sorted keeps what it has: nothing here said otherwise.
       const keepsDishes =
@@ -150,7 +183,7 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
         status: visited ? 'visited' : 'not_visited',
         personalNote: keepsVisitDetails ? personalNote : '',
         revisitScore: keepsVisitDetails ? revisitScore : null,
-        images: keepsVisitDetails ? (note?.images ?? []) : [],
+        images: existingImages,
         mealTimes: keepsDishes ? mealTimes : [],
         tags: keepsDishes ? tags : [],
         isPublic,
@@ -160,20 +193,10 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
         updatedAt: now,
       };
 
-      // When switching back to not_visited, delete local blobs before the
-      // note is overwritten with images=[] (otherwise they would be orphaned).
-      if (!keepsVisitDetails && note) {
-        for (const image of note.images) {
-          if (image.localImageId) {
-            await db.deleteLocalImage(image.localImageId);
-          }
-        }
-      }
-
       // Save the note locally before any image upload starts.
       await db.saveNote(base);
 
-      if (showImages && newFiles.length > 0) {
+      if (newFiles.length > 0) {
         await imageSync.addImagesToNote(id, newFiles, online);
         if (!online) {
           toast('Đã lưu. Ảnh sẽ chờ upload khi có mạng.', 'info');
@@ -262,27 +285,27 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
         </>
       )}
 
-      {showImages && (
-        <ImageUploader
-          existingImages={existingImages}
-          newFiles={newFiles}
-          onAddFiles={(files) =>
-            setNewFiles((current) =>
-              [...current, ...files].slice(0, Math.max(0, MAX_IMAGES - existingImages.length))
-            )
-          }
-          onRemoveNewFile={(index) =>
-            setNewFiles((current) => current.filter((_, i) => i !== index))
-          }
-          onRemoveExisting={mode === 'edit' ? handleRemoveExisting : undefined}
-          onRetry={mode === 'edit' ? handleRetry : undefined}
-        />
-      )}
+      <ImageUploader
+        existingImages={existingImages}
+        newFiles={newFiles}
+        onAddFiles={(files) =>
+          setNewFiles((current) =>
+            [...current, ...files].slice(0, Math.max(0, MAX_IMAGES - existingImages.length))
+          )
+        }
+        onRemoveNewFile={(index) =>
+          setNewFiles((current) => current.filter((_, i) => i !== index))
+        }
+        onRemoveExisting={handleRemoveExisting}
+        onRetry={mode === 'edit' ? handleRetry : undefined}
+        onAddLink={handleAddLink}
+        addingLink={addingLink}
+      />
     </>
   );
 
   const saveButton = (
-    <Button className="w-full" size="lg" disabled={saving} onClick={handleSave}>
+    <Button className="w-full" size="lg" disabled={saving || addingLink} onClick={handleSave}>
       <Save className="h-4 w-4" />
       {saving ? 'Đang lưu…' : mode === 'add' ? 'Lưu địa điểm' : 'Cập nhật'}
     </Button>

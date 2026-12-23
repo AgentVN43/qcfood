@@ -26,6 +26,7 @@ interface UploadResult {
   url: string;
   name: string;
   size: number;
+  fileType?: string;
 }
 
 let imagekit: ImageKitClient | null = null;
@@ -64,20 +65,22 @@ export async function compressImage(file: Blob): Promise<Blob> {
   });
 }
 
-export async function uploadImage(localImage: LocalImage): Promise<UploadedImage> {
-  const compressed = await compressImage(localImage.file);
+async function send(file: Blob | string, fileName: string, noteId: string): Promise<UploadResult> {
   const auth = await fetchAuth();
   const client = await getImageKit();
-  const result = await client.upload({
-    file: compressed,
-    fileName: localImage.fileName,
-    folder: `/food-notes/${localImage.noteId}`,
-    tags: ['food-notebook', `note:${localImage.noteId}`],
+  return client.upload({
+    file,
+    fileName,
+    folder: `/food-notes/${noteId}`,
+    tags: ['food-notebook', `note:${noteId}`],
     useUniqueFileName: true,
     token: auth.token,
     expire: auth.expire,
     signature: auth.signature,
   });
+}
+
+function toUploaded(result: UploadResult): UploadedImage {
   return {
     fileId: result.fileId,
     url: result.url,
@@ -86,4 +89,32 @@ export async function uploadImage(localImage: LocalImage): Promise<UploadedImage
     size: result.size,
     uploadedAt: Date.now(),
   };
+}
+
+export async function uploadImage(localImage: LocalImage): Promise<UploadedImage> {
+  const compressed = await compressImage(localImage.file);
+  return toUploaded(await send(compressed, localImage.fileName, localImage.noteId));
+}
+
+/**
+ * Copies a picture from the web: ImageKit downloads the link itself. We keep the
+ * copy, not the link, so it still shows once the other site moves it, and gets
+ * thumbnails and offline caching like any photo.
+ */
+export async function uploadImageFromLink(link: string, noteId: string): Promise<UploadedImage> {
+  const lastPart = new URL(link).pathname.split('/').pop() ?? '';
+  const fileName = /^[\w-]+\.(jpe?g|png|webp|gif|avif)$/i.test(lastPart) ? lastPart : 'anh-tu-link.jpg';
+  let result: UploadResult;
+  try {
+    result = await send(link, fileName, noteId);
+  } catch (error) {
+    // Our own errors say what is wrong; the SDK rejects with a plain object.
+    if (error instanceof Error) throw error;
+    throw new Error('Không lấy được ảnh từ link này. Trang đó có thể chặn tải ảnh, hãy thử link khác.');
+  }
+  // A link to a web page downloads fine, as a page.
+  if (result.fileType === 'non-image') {
+    throw new Error('Link này mở ra trang web, không phải ảnh. Hãy sao chép địa chỉ của chính tấm ảnh.');
+  }
+  return toUploaded(result);
 }
