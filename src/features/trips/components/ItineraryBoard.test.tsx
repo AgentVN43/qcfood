@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { slotsOf } from '@/lib/dayRhythms';
 import { datesBetween, todayIso } from '@/lib/format';
@@ -47,6 +47,7 @@ function renderBoard(props: Partial<ItineraryBoardProps> = {}) {
     onEdit: vi.fn().mockResolvedValue(true),
     onReturnToInbox: vi.fn(),
     onToggleVisited: vi.fn(),
+    onReview: vi.fn(),
     onOpenPlace: vi.fn(),
     onRemove: vi.fn(),
     onReorder: vi.fn(),
@@ -113,6 +114,30 @@ describe('ItineraryBoard', () => {
     expect(h.onOpenPlace).toHaveBeenCalledWith('p1');
     await user.click(sheet.getByRole('button', { name: 'Trả về hộp gom' }));
     expect(h.onReturnToInbox).toHaveBeenCalledOnce();
+  });
+
+  it('offers directions from the saved listing when nothing has coordinates', () => {
+    renderBoard({
+      items: [item({ lat: null, lng: null })],
+      place: () => ({ ...saved, lat: null, lng: null }),
+    });
+    expect(screen.getByRole('link', { name: 'Chỉ đường tới Bánh căn Lệ' })).toHaveAttribute(
+      'href',
+      'https://maps.app.goo.gl/abc'
+    );
+  });
+
+  it('offers a review once visited, and only for a public place', async () => {
+    const open = { ...saved, isPublic: true };
+    const h = renderBoard({ place: () => open, visitedPlaceIds: new Set(['p1']) });
+    await userEvent.click(screen.getByRole('button', { name: 'Đánh giá Bánh căn Lệ' }));
+    expect(h.onReview).toHaveBeenCalledWith(open);
+    cleanup();
+    renderBoard({ place: () => open });
+    expect(screen.queryByRole('button', { name: /Đánh giá/ })).not.toBeInTheDocument();
+    cleanup();
+    renderBoard({ visitedPlaceIds: new Set(['p1']) });
+    expect(screen.queryByRole('button', { name: /Đánh giá/ })).not.toBeInTheDocument();
   });
 
   it('offers no visit button for something that is not a saved place', () => {

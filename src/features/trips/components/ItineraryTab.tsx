@@ -41,6 +41,7 @@ export interface ItineraryTabProps {
   /** Ids of saved places this person has been to. */
   visitedPlaceIds: ReadonlySet<string>;
   onToggleVisited: (place: FoodNote) => void;
+  onReview: (place: FoodNote) => void;
   onOpenPlace: (placeId: string) => void;
   onRemove: (item: TripPlaceItem) => void;
   onMove: (item: TripPlaceItem, dayNumber: number | null, slot: TimeSlot | null) => void;
@@ -68,6 +69,7 @@ export function ItineraryTab({
   onReturnToInbox,
   visitedPlaceIds,
   onToggleVisited,
+  onReview,
   onOpenPlace,
   onRemove,
   onMove,
@@ -220,6 +222,7 @@ export function ItineraryTab({
         {...(onViewDay ? { onViewDay } : {})}
         visitedPlaceIds={visitedPlaceIds}
         onToggleVisited={onToggleVisited}
+        onReview={onReview}
         onOpenPlace={onOpenPlace}
         readOnly={readOnly}
       />

@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   Navigation,
   Plus,
+  Star,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
@@ -44,6 +45,8 @@ export interface ItineraryBoardProps {
   /** Saved places this person has already been to. */
   visitedPlaceIds: ReadonlySet<string>;
   onToggleVisited: (place: FoodNote) => void;
+  /** Opens the review sheet here, without leaving the trip. */
+  onReview: (place: FoodNote) => void;
   onOpenPlace: (placeId: string) => void;
   /** Offline: the plan reads, but the day and slot cannot be changed. */
   readOnly?: boolean;
@@ -54,9 +57,15 @@ export interface ItineraryBoardProps {
 const ACTION =
   'flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface-subtle text-foreground-soft disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
+/** What people do at the place itself, named in words: the same three, in the
+ *  same order, as on the place's own page. */
+const STREET =
+  'flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-subtle px-1.5 text-xs font-semibold text-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+
 /**
  * The agreed places laid out day by day, as SCR-09 of the prototype: day pills,
- * then one card per stop — buổi and quick actions on top, the place below — with
+ * then one card per stop — buổi and order on top, the place, then directions,
+ * «Đã đến» and the review — with
  * the distance between them. Tapping the place opens the edit sheet. Moving is a
  * button, not a drag: dragging on a phone fights the page scroll and gives
  * keyboard and screen-reader users nothing.
@@ -74,6 +83,7 @@ export function ItineraryBoard({
   onViewDay,
   visitedPlaceIds,
   onToggleVisited,
+  onReview,
   onOpenPlace,
   readOnly = false,
 }: ItineraryBoardProps) {
@@ -126,9 +136,15 @@ export function ItineraryBoard({
   const card = (item: TripPlaceItem) => {
     const category = travelCategory(item.travelCategory);
     const saved = placeOf(item);
-    const point = pointOf(item);
+    const savedPoint =
+      saved?.lat != null && saved.lng != null ? { lat: saved.lat, lng: saved.lng } : null;
+    const point = pointOf(item) ?? savedPoint;
     const visited = saved ? visitedPlaceIds.has(saved.id) : false;
     const name = nameOf(item);
+    // Like the place's page: without coordinates the saved listing still has
+    // its own directions button.
+    const directionsHref =
+      (point && directionsUrl(point)) ?? openMapsUrl(saved?.mapsUrl, item.sourceUrl, savedPoint);
     // Moving never crosses into another buổi, so only those neighbours count.
     const siblings = (days.find((d) => d.dayNumber === item.dayNumber)?.ordered ?? []).filter(
       (i) => slotIndex(i.timeSlot, slots) === slotIndex(item.timeSlot, slots)
@@ -142,33 +158,6 @@ export function ItineraryBoard({
             {slotLabel(item.timeSlot) || 'Chưa rõ buổi'}
           </span>
           <div className="flex shrink-0 items-center gap-1">
-            {saved && (
-              <button
-                type="button"
-                disabled={readOnly}
-                aria-pressed={visited}
-                aria-label={`Đã đến ${name}`}
-                onClick={() => onToggleVisited(saved)}
-                className={cn(ACTION, visited && 'border-success bg-success-soft text-success')}
-              >
-                {visited ? (
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Footprints className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            )}
-            {point && (
-              <a
-                href={directionsUrl(point)!}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Chỉ đường tới ${name}`}
-                className={cn(ACTION, 'text-primary')}
-              >
-                <Navigation className="h-4 w-4" aria-hidden="true" />
-              </a>
-            )}
             {position > 0 && (
               <button
                 type="button"
@@ -219,6 +208,53 @@ export function ItineraryBoard({
             )}
           </span>
         </button>
+
+        {(directionsHref || saved) && (
+          <div className="mt-2.5 grid auto-cols-fr grid-flow-col gap-1.5">
+            {directionsHref && (
+              <a
+                href={directionsHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Chỉ đường tới ${name}`}
+                className={STREET}
+              >
+                <Navigation className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                Chỉ đường
+              </a>
+            )}
+            {saved && (
+              <button
+                type="button"
+                disabled={readOnly}
+                aria-pressed={visited}
+                aria-label={`Đã đến ${name}`}
+                onClick={() => onToggleVisited(saved)}
+                className={cn(STREET, visited && 'border-success bg-success-soft text-success')}
+              >
+                {visited ? (
+                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Footprints className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                )}
+                Đã đến
+              </button>
+            )}
+            {/* Reviews are for everyone, so only a public place takes them. */}
+            {saved?.isPublic && visited && (
+              <button
+                type="button"
+                disabled={readOnly}
+                aria-label={`Đánh giá ${name}`}
+                onClick={() => onReview(saved)}
+                className={STREET}
+              >
+                <Star className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                Đánh giá
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };

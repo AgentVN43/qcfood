@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Camera, NotebookPen, Wallet } from 'lucide-react';
 import { LoadFailed } from '@/components/LoadFailed';
@@ -33,6 +33,7 @@ import { PhotoImportDrawer } from '@/features/memories/components/PhotoImportDra
 import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
 import * as memories from '@/features/memories/services/memoriesService';
 import * as share from '@/features/memories/services/shareService';
+import { ReviewDrawer } from '@/components/ReviewDrawer';
 import * as reviews from '@/services/reviewsService';
 import * as checkins from '@/services/checkinsService';
 import * as wishlist from '@/services/wishlistService';
@@ -47,6 +48,7 @@ import type {
   RatingSummary,
   LocationAlbum,
   TimeSlot,
+  Review,
   Trip,
   TripExpense,
   TripMember,
@@ -246,14 +248,41 @@ export function TripHubPage() {
     setQuickAdd(true);
   };
 
+  /** The place being reviewed. Kept while the sheet closes, so it does not
+   *  blank on its way out. */
+  const [review, setReview] = useState<{ placeId: string; mine?: Review } | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const reviewAsked = useRef('');
+
+  /**
+   * What this person wrote before is fetched first: a review replaces the
+   * earlier one, so an empty form over an existing review would erase it.
+   */
+  const openReview = async (place: FoodNote, onlyIfNew = false) => {
+    reviewAsked.current = place.id;
+    const mine = await reviews.getMyReview(place.id);
+    if (reviewAsked.current !== place.id || (onlyIfNew && mine)) return;
+    setReview({ placeId: place.id, ...(mine ? { mine } : {}) });
+    setReviewOpen(true);
+  };
+
   const toggleVisited = async (place: FoodNote) => {
+    const arriving = !visitedPlaceIds.has(place.id);
+    // Whatever review was on its way belongs to an earlier tap.
+    reviewAsked.current = '';
     try {
-      const updated = await setVisited(place, myUserId, !visitedPlaceIds.has(place.id));
+      const updated = await setVisited(place, myUserId, arriving);
       setAllPlaces((current) => current.map((p) => (p.id === updated.id ? updated : p)));
       setMyCheckins(await checkins.getMyCheckins());
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được “Đã đến”.', 'error');
+      return;
     }
+    if (!arriving) return;
+    toast('Đã lưu vào “Đã đến”.', 'success');
+    // Just been there: the moment to ask. Closing the sheet keeps the visit, and
+    // failing to open it is not worth an error, the button is on the card.
+    if (place.isPublic) await openReview(place, true).catch(() => undefined);
   };
 
   const spent = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
@@ -585,6 +614,11 @@ export function TripHubPage() {
           onConfirm={(item) => void confirmItem(item)}
           visitedPlaceIds={visitedPlaceIds}
           onToggleVisited={(place) => void toggleVisited(place)}
+          onReview={(place) => {
+            openReview(place).catch(() =>
+              toast('Không mở được đánh giá. Kiểm tra mạng rồi thử lại.', 'error')
+            );
+          }}
           onOpenPlace={(placeId) => navigate(`/place/${placeId}`)}
           onRemove={(item) => void removeItem(item)}
           onMove={(item, day, slot) => void moveItem(item, day, slot)}
@@ -654,6 +688,16 @@ export function TripHubPage() {
           disabled={offline}
         />
       ) : null}
+
+      {review && (
+        <ReviewDrawer
+          placeId={review.placeId}
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          {...(review.mine ? { existing: review.mine } : {})}
+          onSaved={() => undefined}
+        />
+      )}
 
       <QuickAddDrawer
         open={quickAdd}
