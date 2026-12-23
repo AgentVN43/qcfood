@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthGate } from "@/components/AuthGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Layout } from "@/components/Layout";
@@ -42,8 +42,8 @@ const DestinationListPage = lazy(() =>
     default: m.DestinationListPage,
   })),
 );
-const WishlistPage = lazy(() =>
-  import("@/pages/Wishlist").then((m) => ({ default: m.WishlistPage })),
+const SavedPage = lazy(() =>
+  import("@/pages/Saved").then((m) => ({ default: m.SavedPage })),
 );
 const TripListPage = lazy(() =>
   import("@/pages/TripList").then((m) => ({ default: m.TripListPage })),
@@ -100,7 +100,12 @@ export default function App() {
               <Route element={<PrivateArea />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/destinations" element={<DestinationListPage />} />
-                <Route path="/wishlist" element={<WishlistPage />} />
+                <Route path="/saved" element={<SavedPage />} />
+                {/* Its old address, kept for links people already have. */}
+                <Route
+                  path="/wishlist"
+                  element={<Navigate to="/saved" replace />}
+                />
                 <Route path="/trips" element={<TripListPage />} />
                 <Route path="/trips/new" element={<TripWizardPage />} />
                 <Route path="/trips/:id" element={<TripHubPage />} />

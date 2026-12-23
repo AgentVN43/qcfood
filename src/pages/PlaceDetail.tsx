@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useImageSrc } from '@/hooks/useImageSrc';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { cn } from '@/lib/utils';
+import { isMarkedVisitedByOwner } from '@/lib/visited';
 import * as checkins from '@/services/checkinsService';
 import * as favorites from '@/services/favoritesService';
 import * as wishlist from '@/services/wishlistService';
@@ -33,6 +34,7 @@ import {
   BookImage,
   Bookmark,
   BookmarkCheck,
+  Check,
   Footprints,
   Heart,
   MapPinHouse,
@@ -210,6 +212,9 @@ export function PlaceDetailPage() {
 
   // Local mode (no Supabase) treats every place as the user's own.
   const isOwner = !configured || (note.ownerId ? note.ownerId === user?.id : true);
+  /** Been here, whichever way it was recorded. */
+  const markedByOwner = isMarkedVisitedByOwner(note, user?.id ?? null);
+  const visited = checkedIn || markedByOwner;
   const destinationName = destinations.find((d) => d.id === note.locationAlbumId)?.name;
   const hasImages = note.images.length > 0;
 
@@ -290,7 +295,11 @@ export function PlaceDetailPage() {
 
   const toggleCheckin = async () => {
     if (!online) {
-      toast('Cần kết nối mạng để check-in.', 'error');
+      toast('Cần kết nối mạng để lưu “Đã đến”.', 'error');
+      return;
+    }
+    if (markedByOwner) {
+      toast('Bạn đã bật “Đã đến” khi lưu quán này. Muốn bỏ thì bấm Sửa.', 'info');
       return;
     }
     setCheckingIn(true);
@@ -303,10 +312,10 @@ export function PlaceDetailPage() {
         await checkins.checkIn(note.id);
         setCheckedIn(true);
         setCheckinCount((c) => c + 1);
-        toast('Đã check-in!', 'success');
+        toast('Đã lưu vào “Đã đến”.', 'success');
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Không check-in được.', 'error');
+      toast(error instanceof Error ? error.message : 'Không lưu được “Đã đến”.', 'error');
     } finally {
       setCheckingIn(false);
     }
@@ -397,35 +406,17 @@ export function PlaceDetailPage() {
               </span>
             </div>
 
-            {/* Trip lifecycle: muốn đi → đã đến → đánh giá. */}
-            <Button
-              className="w-full"
-              variant={wanted ? 'secondary' : 'outline'}
-              onClick={() => void toggleWant()}
-            >
-              {wanted ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-              {wanted ? 'Đã lưu vào Muốn đi ✓' : 'Muốn đi'}
-            </Button>
-
-            <Button
-              className="w-full"
-              variant="outline"
-              disabled={!online}
-              onClick={() => void openTripDrawer()}
-            >
-              <Luggage className="h-4 w-4" />
-              Thêm vào chuyến
-            </Button>
-
-            {note.isPublic && (
+            {/* A private place is still somewhere its owner has been. */}
+            {(note.isPublic || isOwner) && (
               <Button
                 className="w-full"
-                variant={checkedIn ? 'secondary' : 'default'}
+                variant={visited ? 'secondary' : 'outline'}
+                aria-pressed={visited}
                 disabled={checkingIn}
                 onClick={() => void toggleCheckin()}
               >
-                <Footprints className="h-4 w-4" />
-                {checkedIn ? 'Đã đến ✓' : 'Check-in'}
+                {visited ? <Check className="h-4 w-4" /> : <Footprints className="h-4 w-4" />}
+                {visited ? 'Đã đến' : 'Đánh dấu đã đến'}
               </Button>
             )}
 
@@ -479,10 +470,22 @@ export function PlaceDetailPage() {
             </Button>
           </div>
         )}
-
-
       </div>
 
+      {/* The two things people come here to do, in reach of a thumb and above
+          the nav however long the page gets. */}
+      {configured && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 flex gap-2 border-t border-border/70 bg-surface/95 px-4 py-3 backdrop-blur-lg">
+          <Button variant="outline" aria-pressed={wanted} onClick={() => void toggleWant()}>
+            {wanted ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+            {wanted ? 'Đã lưu' : 'Muốn đi'}
+          </Button>
+          <Button className="flex-1" disabled={!online} onClick={() => void openTripDrawer()}>
+            <Luggage className="h-4 w-4" />
+            Thêm vào chuyến
+          </Button>
+        </div>
+      )}
 
       {configured && note.isPublic && (
         <ReviewDrawer

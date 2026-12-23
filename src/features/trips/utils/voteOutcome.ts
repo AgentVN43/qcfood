@@ -14,6 +14,8 @@ export type VoteOutcome = 'agreed' | 'tie' | 'rejected' | 'waiting';
 
 export function voteOutcome(yes: number, no: number, eligible: number): VoteOutcome {
   if (eligible <= 0) return 'waiting';
+  // Travelling alone there is nobody to wait for: adding it was the decision.
+  if (eligible === 1) return no > 0 ? 'rejected' : 'agreed';
   if (yes * 2 > eligible) return 'agreed';
   if (no * 2 > eligible) return 'rejected';
   if (yes + no >= eligible && yes === no) return 'tie';

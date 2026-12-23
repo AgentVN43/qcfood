@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Navigation, Undo2 } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { ArrowDown, Check, Footprints, Navigation, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
-import { shortDate } from '@/lib/format';
+import { shortDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { emptySlots, slotIndex, type DaySlot } from '@/lib/dayRhythms';
+import { emptySlots, slotIndex, slotLabel, type DaySlot } from '@/lib/dayRhythms';
 import { PlaceRow } from '@/components/PlaceRow';
 import type { FoodNote, TimeSlot, TripPlaceItem } from '@/types';
 import { dayRouteUrl, directionsUrl, openMapsUrl, routeLengthKm } from '../utils/directions';
 import { distanceKm } from '../utils/geoCluster';
-
+import { ItineraryItemDrawer } from './ItineraryItemDrawer';
 
 export interface ItineraryBoardProps {
   items: TripPlaceItem[];
@@ -24,14 +24,19 @@ export interface ItineraryBoardProps {
   onUnschedule: (item: TripPlaceItem) => void;
   /** Back to the inbox with its votes, so a confirmed plan can be redone. */
   onReturnToInbox: (item: TripPlaceItem) => void;
+  /** Saved places this person has already been to. */
+  visitedPlaceIds: ReadonlySet<string>;
+  onToggleVisited: (place: FoodNote) => void;
+  onOpenPlace: (placeId: string) => void;
   /** Offline: the plan reads, but the day and slot cannot be changed. */
   readOnly?: boolean;
 }
 
 /**
- * The agreed places laid out day by day, each day in four parts. Moving an item
- * is a select, not a drag: dragging on a phone fights the page scroll and gives
- * keyboard and screen-reader users nothing.
+ * The agreed places laid out day by day as a timeline. A row carries only what
+ * is needed on the street — been there, how to get there — and tapping it opens
+ * everything else. Moving is a choice, not a drag: dragging on a phone fights
+ * the page scroll and gives keyboard and screen-reader users nothing.
  */
 export function ItineraryBoard({
   items,
@@ -41,6 +46,9 @@ export function ItineraryBoard({
   onMove,
   onUnschedule,
   onReturnToInbox,
+  visitedPlaceIds,
+  onToggleVisited,
+  onOpenPlace,
   readOnly = false,
 }: ItineraryBoardProps) {
   const dayCount = Math.max(1, dayDates.length);
@@ -77,104 +85,63 @@ export function ItineraryBoard({
   const nameOf = (item: TripPlaceItem) =>
     placeOf(item)?.placeName || item.title || travelCategory(item.travelCategory).label;
 
+  const pointOf = (item: TripPlaceItem) =>
+    item.lat != null && item.lng != null ? { lat: item.lat, lng: item.lng } : null;
+
+  /** The stop whose sheet is open, by id so it follows a refetch. */
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openItem = items.find((i) => i.id === openId) ?? null;
+  const openPlace = openItem ? placeOf(openItem) : undefined;
+
   const row = (item: TripPlaceItem) => {
     const category = travelCategory(item.travelCategory);
     const saved = placeOf(item);
-    const point = item.lat != null && item.lng != null ? { lat: item.lat, lng: item.lng } : null;
-    // The link saved on the place first: coordinates only open a pin.
-    const mapsHref = openMapsUrl(saved?.mapsUrl, item.sourceUrl, point);
+    const point = pointOf(item);
+    const visited = saved ? visitedPlaceIds.has(saved.id) : false;
+    const slot = slotLabel(item.timeSlot);
 
     return (
-      <li key={item.id} className="space-y-2 py-2.5">
-        {/* The name gets a line to itself. Squeezed next to two selects and an
-            icon it had about 80px on a phone, so every place read as an
-            ellipsis — the one thing a stop on an itinerary must show. */}
+      <div className="flex items-center gap-1 rounded-2xl border border-border/70 bg-surface pr-2 shadow-card">
         <PlaceRow
           place={saved}
           title={nameOf(item)}
-          {...(item.note ? { subtitle: item.note } : {})}
+          subtitle={[slot || 'Chưa rõ buổi', item.note].filter(Boolean).join(' · ')}
           fallbackIcon={category.icon}
           fallbackClassName={cn(category.soft, category.text)}
-          size="sm"
+          onClick={() => setOpenId(item.id)}
+          className="min-w-0 flex-1 border-0 py-3"
         />
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <label className="sr-only" htmlFor={`slot-${item.id}`}>
-            Buổi cho {nameOf(item)}
-          </label>
-          <select
-            id={`slot-${item.id}`}
+        {saved && (
+          <button
+            type="button"
             disabled={readOnly}
-            value={item.timeSlot ?? ''}
-            onChange={(e) =>
-              onMove(item, item.dayNumber, (e.target.value || null) as TimeSlot | null)
-            }
-            className="h-9 rounded-lg border border-border bg-surface px-2 text-xs"
-          >
-            <option value="">Chưa rõ buổi</option>
-            {slots.map((slot) => (
-              <option key={slot.id} value={slot.id}>
-                {slot.label}
-              </option>
-            ))}
-          </select>
-
-          <label className="sr-only" htmlFor={`day-${item.id}`}>
-            Ngày cho {nameOf(item)}
-          </label>
-          <select
-            id={`day-${item.id}`}
-            disabled={readOnly}
-            value={item.dayNumber ?? ''}
-            onChange={(e) => {
-              const value = e.target.value;
-              onMove(item, value ? Number(value) : null, item.timeSlot);
-            }}
-            className="h-9 rounded-lg border border-border bg-surface px-2 text-xs"
-          >
-            <option value="">Chưa xếp</option>
-            {Array.from({ length: dayCount }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                Ngày {i + 1}
-              </option>
-            ))}
-          </select>
-
-          <div className="ml-auto flex items-center gap-0.5">
-            {mapsHref && (
-              <a
-                href={mapsHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Mở ${nameOf(item)} trên Google Maps`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
+            aria-pressed={visited}
+            aria-label={`Đã đến ${nameOf(item)}`}
+            onClick={() => onToggleVisited(saved)}
+            className={cn(
+              'flex h-10 w-10 shrink-0 items-center justify-center rounded-full disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              visited ? 'bg-success-soft text-success' : 'text-muted-foreground'
             )}
-            {point && (
-              <a
-                href={directionsUrl(point)!}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Chỉ đường tới ${nameOf(item)}`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <Navigation className="h-4 w-4" aria-hidden="true" />
-              </a>
+          >
+            {visited ? (
+              <Check className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Footprints className="h-5 w-5" aria-hidden="true" />
             )}
-            <button
-              type="button"
-              disabled={readOnly}
-              onClick={() => onReturnToInbox(item)}
-              aria-label={`Trả ${nameOf(item)} về hộp gom`}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <Undo2 className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </li>
+          </button>
+        )}
+        {point && (
+          <a
+            href={directionsUrl(point)!}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Chỉ đường tới ${nameOf(item)}`}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Navigation className="h-5 w-5" aria-hidden="true" />
+          </a>
+        )}
+      </div>
     );
   };
 
@@ -182,8 +149,12 @@ export function ItineraryBoard({
    * Which day is on screen. Tabs, not a long page: three days stacked meant
    * scrolling past day 1 to reach day 3, and no way to see a day whole.
    * 0 = the "chưa xếp" pile, which only exists while something is unplaced.
+   * Mid-trip it opens on today: that is the day being looked up on the street.
    */
-  const [activeDay, setActiveDay] = useState(unscheduled.length > 0 ? 0 : 1);
+  const [activeDay, setActiveDay] = useState(() => {
+    const today = dayDates.indexOf(todayIso()) + 1;
+    return today > 0 ? today : unscheduled.length > 0 ? 0 : 1;
+  });
 
   // A trip can get shorter, and a day that no longer exists must not stay
   // selected with nothing under it.
@@ -201,7 +172,7 @@ export function ItineraryBoard({
       <div
         role="tablist"
         aria-label="Ngày trong chuyến"
-        className="flex gap-1 overflow-x-auto rounded-xl border border-border p-1"
+        className="flex gap-2 overflow-x-auto pb-1"
       >
         {unscheduled.length > 0 && (
           <button
@@ -210,14 +181,16 @@ export function ItineraryBoard({
             aria-selected={activeDay === 0}
             onClick={() => setActiveDay(0)}
             className={cn(
-              'shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-              activeDay === 0 ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+              'shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors',
+              activeDay === 0
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-surface text-muted-foreground'
             )}
           >
             Chưa xếp ({unscheduled.length})
           </button>
         )}
-        {days.map(({ dayNumber, ordered }) => (
+        {days.map(({ dayNumber, date, ordered }) => (
           <button
             key={dayNumber}
             type="button"
@@ -225,30 +198,36 @@ export function ItineraryBoard({
             aria-selected={activeDay === dayNumber}
             onClick={() => setActiveDay(dayNumber)}
             className={cn(
-              'shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+              'shrink-0 rounded-xl border px-3.5 py-2 text-center text-xs font-semibold transition-colors',
               activeDay === dayNumber
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground'
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border bg-surface text-muted-foreground'
             )}
           >
             Ngày {dayNumber}
             {ordered.length > 0 && (
-              <span className="tabular ml-1 opacity-70">({ordered.length})</span>
+              <span className="tabular ml-1">({ordered.length})</span>
             )}
+            {date && <span className="tabular block font-normal">{shortDate(date)}</span>}
           </button>
         ))}
       </div>
 
       {activeDay === 0 ? (
-        <section className="rounded-2xl border border-dashed border-border-strong bg-surface-subtle p-3.5">
+        <section className="space-y-2">
           <h4 className="text-sm font-semibold tracking-tight">
             Chưa xếp ngày ({unscheduled.length})
           </h4>
-          <ul className="divide-y divide-border/60">{unscheduled.map(row)}</ul>
+          <p className="text-xs text-muted-foreground">Chạm vào một điểm để chọn ngày và buổi.</p>
+          <ul className="space-y-2">
+            {unscheduled.map((item) => (
+              <li key={item.id}>{row(item)}</li>
+            ))}
+          </ul>
         </section>
       ) : (
         shown && (
-          <section className="rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card">
+          <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-semibold tracking-tight">
                 Ngày {shown.dayNumber}
@@ -267,11 +246,31 @@ export function ItineraryBoard({
 
             {shown.ordered.length === 0 ? (
               <p className="py-3 text-xs text-muted-foreground">
-                Chưa có điểm nào cho ngày này — đổi “Ngày” ở một mục để xếp vào đây.
+                Ngày này còn trống. Chạm vào một điểm đã chốt rồi chọn ngày này để xếp vào đây.
               </p>
             ) : (
               <>
-                <ul className="divide-y divide-border/60">{shown.ordered.map(row)}</ul>
+                <ol>
+                  {shown.ordered.map((item, index) => {
+                    const from = index > 0 ? pointOf(shown.ordered[index - 1]!) : null;
+                    const to = pointOf(item);
+                    return (
+                      <Fragment key={item.id}>
+                        {index > 0 && (
+                          <li className="tabular ml-6 flex min-h-6 items-center gap-1.5 border-l-2 border-dashed border-border-strong pl-3 text-xs text-muted-foreground">
+                            {from && to && (
+                              <>
+                                <ArrowDown className="h-3 w-3" aria-hidden="true" />~
+                                {distanceKm(from, to).toFixed(1)} km
+                              </>
+                            )}
+                          </li>
+                        )}
+                        <li>{row(item)}</li>
+                      </Fragment>
+                    );
+                  })}
+                </ol>
                 {shown.free.length > 0 && (
                   <p className="mt-2 text-xs text-muted-foreground">
                     Còn trống: {shown.free.map((slot) => slot.label).join(' · ')}
@@ -316,6 +315,34 @@ export function ItineraryBoard({
           Bỏ hết lịch xếp
         </Button>
       )}
+
+      <ItineraryItemDrawer
+        item={openItem}
+        name={openItem ? nameOf(openItem) : ''}
+        onClose={() => setOpenId(null)}
+        dayCount={dayCount}
+        slots={slots}
+        // The link saved on the place first: coordinates only open a pin.
+        mapsHref={
+          openItem ? openMapsUrl(openPlace?.mapsUrl, openItem.sourceUrl, pointOf(openItem)) : null
+        }
+        directionsHref={
+          openItem && pointOf(openItem) ? directionsUrl(pointOf(openItem)!) : null
+        }
+        visited={openPlace ? visitedPlaceIds.has(openPlace.id) : false}
+        onMove={(day, slot) => openItem && onMove(openItem, day, slot)}
+        onReturnToInbox={() => {
+          if (openItem) onReturnToInbox(openItem);
+          setOpenId(null);
+        }}
+        {...(openPlace
+          ? {
+              onOpenPlace: () => onOpenPlace(openPlace.id),
+              onToggleVisited: () => onToggleVisited(openPlace),
+            }
+          : {})}
+        readOnly={readOnly}
+      />
     </div>
   );
 }

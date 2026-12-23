@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bookmark, ChevronRight, Plus, Search, UtensilsCrossed } from 'lucide-react';
+import { Plus, Search, UtensilsCrossed } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NoteCard } from '@/components/NoteCard';
@@ -11,6 +11,7 @@ const CurrentTripSection = lazy(() =>
     default: m.CurrentTripSection,
   }))
 );
+import * as checkins from '@/services/checkinsService';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import { cn } from '@/lib/utils';
@@ -41,16 +42,21 @@ export function DashboardPage() {
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [visiblePlaces, setVisiblePlaces] = useState<FoodNote[]>([]);
   const [summaries, setSummaries] = useState<Record<string, RatingSummary>>({});
+  /** Places checked in to; counts as «Đã đến» alongside the place's own switch. */
+  const [checkedIn, setCheckedIn] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
 
   const reload = useCallback(async () => {
-    const [mine, cats, dests, visible] = await Promise.all([
+    const [mine, cats, dests, visible, visits] = await Promise.all([
       places.getMyNotes(),
       places.getCategories(),
       places.getLocationAlbums(),
       places.getVisiblePlaces(),
+      // Only sharpens a filter, so it must not take the home screen down.
+      checkins.getMyCheckins().catch(() => []),
     ]);
+    setCheckedIn(new Set(visits.map((v) => v.placeId)));
     mine.sort((a, b) => b.createdAt - a.createdAt);
     setMyNotes(mine);
     setCategories(cats);
@@ -87,16 +93,16 @@ export function DashboardPage() {
         case 'all':
           return true;
         case 'not_visited':
-          return note.status === 'not_visited';
+          return note.status === 'not_visited' && !checkedIn.has(note.id);
         case 'visited':
-          return note.status === 'visited';
+          return note.status === 'visited' || checkedIn.has(note.id);
         case 'pending':
           return isNotePending(note);
         case 'failed':
           return isNoteFailed(note);
       }
     });
-  }, [myNotes, search, filter]);
+  }, [myNotes, search, filter, checkedIn]);
 
   return (
     <div className="space-y-5">
@@ -111,24 +117,6 @@ export function DashboardPage() {
       <Suspense fallback={null}>
         <CurrentTripSection places={visiblePlaces} destinations={destinations} />
       </Suspense>
-
-      {/* "Muốn đi" belongs here, not under Chuyến đi: you collect places long
-          before a trip exists, and keep collecting after one ends. */}
-      <Link
-        to="/wishlist"
-        className="flex items-center gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card transition-transform active:scale-[0.99] motion-reduce:active:scale-100"
-      >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
-          <Bookmark className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">Muốn đi</span>
-          <span className="block text-xs text-muted-foreground">
-            Những quán bạn để dành cho lần tới
-          </span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </Link>
 
       {featuredDestinations.length > 0 && (
         <section className="space-y-2">

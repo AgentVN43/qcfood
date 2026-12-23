@@ -15,6 +15,7 @@ import { useToast } from '@/components/Toast';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import * as db from '@/db/database';
 import * as imageSync from '@/services/imageSync';
+import * as checkins from '@/services/checkinsService';
 import * as places from '@/services/placesService';
 import { isSupabaseConfigured } from '@/services/supabase';
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
@@ -167,6 +168,20 @@ export function NoteForm({ mode, existingNote, prefill }: NoteFormProps) {
       // Push the final note (with uploaded images) to the cloud when enabled.
       const finalNote = (await db.getNote(id)) ?? base;
       await places.pushNote(finalNote);
+
+      // The switch and a check-in mean the same thing, so keep them together.
+      // Best-effort: the place itself is already saved.
+      if (isSupabaseConfigured()) {
+        const wasVisited = existingNote?.status === 'visited';
+        try {
+          // Only on the switch being turned on: editing an old place must not
+          // date the visit to today.
+          if (visited && !wasVisited) await checkins.checkIn(id);
+          else if (!visited && wasVisited) await checkins.unCheckIn(id);
+        } catch {
+          // The place still says «Đã đến»; only the date is missing.
+        }
+      }
 
       toast(mode === 'add' ? 'Đã lưu quán mới.' : 'Đã cập nhật quán.', 'success');
       navigate('/');

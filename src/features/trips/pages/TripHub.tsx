@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CloudOff, NotebookPen } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,9 @@ import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
 import * as memories from '@/features/memories/services/memoriesService';
 import * as share from '@/features/memories/services/shareService';
 import * as reviews from '@/services/reviewsService';
+import * as checkins from '@/services/checkinsService';
 import * as wishlist from '@/services/wishlistService';
+import { isMarkedVisitedByOwner, visitsOf } from '@/lib/visited';
 import { datesBetween } from '@/lib/format';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
@@ -62,6 +64,7 @@ const TABS = [
 export function TripHubPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
@@ -88,6 +91,7 @@ export function TripHubPage() {
   /** "Muốn đi" of the signed-in user — the notebook layer's signal, read by the
    *  picker so a place you already wanted is not buried among the rest. */
   const [wishlistIds, setWishlistIds] = useState<ReadonlySet<string>>(new Set());
+  const [myCheckins, setMyCheckins] = useState<checkins.MyCheckin[]>([]);
   const [notesDraft, setNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
 
@@ -119,6 +123,7 @@ export function TripHubPage() {
         dests,
         dishTags,
         wanted,
+        visits,
         ctx,
       ] = await Promise.all([
         trips.getTrip(id),
@@ -131,6 +136,7 @@ export function TripHubPage() {
         places.getLocationAlbums(),
         places.getTags(),
         wishlist.getMyWishlistIds(),
+        checkins.getMyCheckins(),
         getAuthContext(),
       ]);
       setTrip(found);
@@ -143,6 +149,7 @@ export function TripHubPage() {
       setDestinations(dests);
       setTagNames(Object.fromEntries(dishTags.map((t) => [t.id, t.name])));
       setWishlistIds(wanted);
+      setMyCheckins(visits);
       // Ratings need the place ids, so this one query waits for the rest. The
       // picker renders without it and fills the scores in when it lands.
       void reviews
@@ -189,6 +196,25 @@ export function TripHubPage() {
     () => (trip ? datesBetween(trip.startDate, trip.endDate, 60) : []),
     [trip]
   );
+
+  const visitedPlaceIds = useMemo(
+    () => new Set(visitsOf(allPlaces, myCheckins, myUserId).map((v) => v.place.id)),
+    [allPlaces, myCheckins, myUserId]
+  );
+
+  const toggleVisited = async (place: FoodNote) => {
+    if (isMarkedVisitedByOwner(place, myUserId)) {
+      toast('Bạn đã bật “Đã đến” khi lưu quán này. Muốn bỏ thì vào Sửa quán.', 'info');
+      return;
+    }
+    try {
+      if (visitedPlaceIds.has(place.id)) await checkins.unCheckIn(place.id);
+      else await checkins.checkIn(place.id);
+      setMyCheckins(await checkins.getMyCheckins());
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được “Đã đến”.', 'error');
+    }
+  };
 
   const spent = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
 
@@ -457,6 +483,9 @@ export function TripHubPage() {
           onConfirmAgreed={(list) => void confirmAgreed(list)}
           onReturnToInbox={(item) => void returnToInbox(item)}
           onConfirm={(item) => void confirmItem(item)}
+          visitedPlaceIds={visitedPlaceIds}
+          onToggleVisited={(place) => void toggleVisited(place)}
+          onOpenPlace={(placeId) => navigate(`/place/${placeId}`)}
           onRemove={(item) => void removeItem(item)}
           onMove={(item, day, slot) => void moveItem(item, day, slot)}
           onAutoRoute={(assignments) => void applyAutoRoute(assignments)}

@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { Bookmark, CalendarDays, Check, MapPin, Plus } from 'lucide-react';
-import { ScreenHeader } from '@/components/ScreenHeader';
 import { NoteCard } from '@/components/NoteCard';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { useAuth } from '@/hooks/useAuth';
 import { formatDateRange } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import * as places from '@/services/placesService';
@@ -33,9 +31,8 @@ const isOpenTrip = (trip: Trip, today: string) => trip.endDate >= today;
  * It still reaches across to the trip layer in one direction only: you can send
  * a place to a trip from here. Nothing here depends on a trip existing.
  */
-export function WishlistPage() {
+export function WishlistPanel() {
   const navigate = useNavigate();
-  const { configured } = useAuth();
 
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [allPlaces, setAllPlaces] = useState<FoodNote[]>([]);
@@ -140,15 +137,8 @@ export function WishlistPage() {
 
   return (
     <div className="space-y-4">
-      <ScreenHeader title="Muốn đi" />
-
       {loading ? (
         <p className="text-sm text-muted-foreground">Đang tải…</p>
-      ) : !configured ? (
-        <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
-          <Bookmark className="h-10 w-10" />
-          <p>Đăng nhập để lưu những quán bạn muốn đi.</p>
-        </div>
       ) : groups.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-16 text-center text-muted-foreground">
           <Bookmark className="h-10 w-10" />

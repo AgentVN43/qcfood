@@ -21,16 +21,18 @@ export interface TabsProps {
   items: TabItem[];
   /** Query parameter that holds the active tab. */
   param?: string;
+  /** What the group of tabs is, for a screen reader. */
+  label?: string;
   className?: string;
 }
 
-export function Tabs({ items, param = 'tab', className }: TabsProps) {
+export function Tabs({ items, param = 'tab', label = 'Mục của chuyến đi', className }: TabsProps) {
   const [searchParams] = useSearchParams();
   const active = searchParams.get(param) ?? items[0]?.value;
 
   return (
     <nav
-      aria-label="Mục của chuyến đi"
+      aria-label={label}
       className={cn(
         'sticky top-0 z-30 -mx-4 overflow-x-auto border-b border-border/70 bg-surface/90 px-4 backdrop-blur-lg',
         className

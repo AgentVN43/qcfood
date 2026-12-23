@@ -30,7 +30,8 @@ describe('voteOutcome', () => {
   it('lets one member decide their own trip', () => {
     expect(voteOutcome(1, 0, 1)).toBe('agreed');
     expect(voteOutcome(0, 1, 1)).toBe('rejected');
-    expect(voteOutcome(0, 0, 1)).toBe('waiting');
+    // Đi một mình: thêm vào tức là đã muốn đi, không phải tự bỏ phiếu cho mình.
+    expect(voteOutcome(0, 0, 1)).toBe('agreed');
   });
 
   it('waits when nobody has voted', () => {

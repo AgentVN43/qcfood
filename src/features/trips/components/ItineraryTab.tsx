@@ -31,6 +31,10 @@ export interface ItineraryTabProps {
   onConfirmAgreed: (items: TripPlaceItem[]) => void;
   /** Sends an agreed item back to the inbox, votes intact, so a plan can be redone. */
   onReturnToInbox: (item: TripPlaceItem) => void;
+  /** Ids of saved places this person has been to. */
+  visitedPlaceIds: ReadonlySet<string>;
+  onToggleVisited: (place: FoodNote) => void;
+  onOpenPlace: (placeId: string) => void;
   onRemove: (item: TripPlaceItem) => void;
   onMove: (item: TripPlaceItem, dayNumber: number | null, slot: TimeSlot | null) => void;
   onAutoRoute: (assignments: { itemId: string; dayNumber: number }[]) => void;
@@ -51,6 +55,9 @@ export function ItineraryTab({
   onConfirm,
   onConfirmAgreed,
   onReturnToInbox,
+  visitedPlaceIds,
+  onToggleVisited,
+  onOpenPlace,
   onRemove,
   onMove,
   onAutoRoute,
@@ -77,6 +84,8 @@ export function ItineraryTab({
       }),
     [inbox, members]
   );
+  /** Nobody else to ask, so the voting wording would be nonsense. */
+  const solo = members.filter((m) => m.userId !== null).length <= 1;
   const planned = items.filter((i) => i.status === 'planned');
 
   const coords = useMemo(
@@ -143,8 +152,9 @@ export function ItineraryTab({
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Ai cũng thêm và bỏ phiếu được. Quá bán số người bỏ phiếu là chốt được; hoà phiếu thì
-            chủ chuyến quyết.
+            {solo
+              ? 'Những nơi đang cân nhắc. Bỏ nơi không muốn đi, rồi chốt phần còn lại.'
+              : 'Ai cũng thêm và bỏ phiếu được. Quá bán số thành viên muốn đi là chốt được; hoà phiếu thì chủ chuyến quyết.'}
           </p>
 
           {agreed.length > 0 && (
@@ -155,7 +165,9 @@ export function ItineraryTab({
               onClick={() => onConfirmAgreed(agreed)}
             >
               <Check className="h-4 w-4" />
-              Chốt {agreed.length} điểm cả nhóm đã đồng ý
+              {solo
+                ? `Chốt ${agreed.length} điểm vào lịch trình`
+                : `Chốt ${agreed.length} điểm cả nhóm đã đồng ý`}
             </Button>
           )}
           <div className="space-y-2">
@@ -215,6 +227,9 @@ export function ItineraryTab({
             onMove={onMove}
             onUnschedule={(item) => onMove(item, null, null)}
             onReturnToInbox={onReturnToInbox}
+            visitedPlaceIds={visitedPlaceIds}
+            onToggleVisited={onToggleVisited}
+            onOpenPlace={onOpenPlace}
             readOnly={readOnly}
           />
         )}
