@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { ArrowRight, Check, Pencil, Receipt, Undo2, Users, Wallet } from 'lucide-react';
+import { ArrowRight, Check, ChevronRight, Receipt, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/EmptyState';
 import { travelCategory, TRAVEL_CATEGORIES } from '@/lib/travelCategories';
-import { formatVnd, longDate } from '@/lib/format';
+import { formatVnd, formatVndShort, shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { TripExpense, TripMember } from '@/types';
 import {
@@ -21,6 +21,7 @@ export interface ExpensesTabProps {
   expenses: TripExpense[];
   members: TripMember[];
   budget: number | null;
+  dayCount: number;
   /** Transfers already made; they cancel out the debts shown here. */
   settlements: Settlement[];
   onAdd: () => void;
@@ -33,11 +34,33 @@ export interface ExpensesTabProps {
   readOnly?: boolean;
 }
 
-/** The total, then who owes whom — the part people act on — then the detail. */
+function Stat({
+  label,
+  value,
+  className = 'text-primary',
+}: {
+  label: string;
+  value: string;
+  className?: string;
+}) {
+  return (
+    // Reversed so the number reads first on screen and the label first aloud.
+    <div className="flex flex-col-reverse rounded-2xl border border-border/70 bg-surface px-2 py-3 text-center shadow-card">
+      <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+      <dd className={cn('tabular truncate text-[17px] font-bold', className)}>{value}</dd>
+    </div>
+  );
+}
+
+/**
+ * Laid out as SCR-12 of the prototype: three figures, who owes whom (the part
+ * people act on), then one card holding the breakdown and every expense.
+ */
 export function ExpensesTab({
   expenses,
   members,
   budget,
+  dayCount,
   settlements,
   onAdd,
   onEdit,
@@ -65,55 +88,58 @@ export function ExpensesTab({
     [expenses, members, settlements]
   );
 
-  const byDay = useMemo(() => {
-    const groups = new Map<string, TripExpense[]>();
-    for (const expense of expenses) {
-      const list = groups.get(expense.expenseDate) ?? [];
-      list.push(expense);
-      groups.set(expense.expenseDate, list);
-    }
-    return [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-  }, [expenses]);
+  const recent = useMemo(
+    () =>
+      [...expenses].sort(
+        (a, b) => b.expenseDate.localeCompare(a.expenseDate) || b.createdAt - a.createdAt
+      ),
+    [expenses]
+  );
 
   const state = budgetState(total, budget);
+  const left = budget !== null ? budget - total : null;
+
+  const stats = (
+    <dl className="grid grid-cols-3 gap-2.5">
+      <Stat label="Thời lượng" value={`${dayCount}N${dayCount - 1}Đ`} />
+      <Stat
+        label={left === null ? 'Ngân sách' : left < 0 ? 'Vượt ngân sách' : 'Còn lại'}
+        value={left === null ? 'Chưa đặt' : formatVndShort(Math.abs(left))}
+        className={
+          left === null
+            ? 'text-muted-foreground'
+            : state === 'over'
+              ? 'text-destructive'
+              : state === 'near'
+                ? 'text-warning'
+                : 'text-primary'
+        }
+      />
+      <Stat label="Đã chi" value={formatVndShort(total)} />
+    </dl>
+  );
 
   if (expenses.length === 0 && settlements.length === 0) {
     return (
-      <EmptyState
-        icon={Receipt}
-        title="Chưa có khoản chi nào"
-        description="Thêm khoản đầu tiên để cả nhóm biết đã tiêu bao nhiêu và ai đang trả hộ ai."
-        action={
-          <Button onClick={onAdd} disabled={readOnly}>
-            Thêm khoản chi
-          </Button>
-        }
-      />
+      <div className="space-y-4">
+        {stats}
+        <EmptyState
+          icon={Receipt}
+          title="Chưa có khoản chi nào"
+          description="Thêm khoản đầu tiên để cả nhóm biết đã tiêu bao nhiêu và ai đang trả hộ ai."
+          action={
+            <Button onClick={onAdd} disabled={readOnly}>
+              Thêm khoản chi
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-border/70 bg-surface p-4 shadow-card">
-        <p className="text-xs text-muted-foreground">Tổng đã chi</p>
-        <p className="tabular text-2xl font-bold tracking-tight">{formatVnd(total)}</p>
-        {budget !== null && (
-          <p
-            className={cn(
-              'tabular mt-0.5 text-sm',
-              state === 'over'
-                ? 'text-destructive'
-                : state === 'near'
-                  ? 'text-warning'
-                  : 'text-muted-foreground'
-            )}
-          >
-            {state === 'over'
-              ? `Vượt ${formatVnd(total - budget)} so với ngân sách`
-              : `Còn lại ${formatVnd(budget - total)} / ${formatVnd(budget)}`}
-          </p>
-        )}
-      </section>
+    <div className="space-y-4">
+      {stats}
 
       {/* Alone there is nobody to settle with, and "cả nhóm đã sòng phẳng" is noise. */}
       {(members.length > 1 || transfers.length > 0 || settlements.length > 0) && (
@@ -126,37 +152,38 @@ export function ExpensesTab({
             </Button>
           </div>
           {transfers.length === 0 ? (
-            <p className="rounded-2xl bg-success-soft px-3.5 py-3 text-sm text-success">
+            <p className="rounded-2xl bg-success-soft px-3.5 py-3 text-sm font-medium text-success">
               Cả nhóm đã sòng phẳng.
             </p>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="space-y-2">
               {transfers.map((t, i) => (
                 <li
                   key={`${t.fromMemberId}-${t.toMemberId}-${i}`}
                   className="space-y-2 rounded-2xl border border-border/70 bg-surface px-3.5 py-3 text-sm shadow-card"
                 >
-                  <p className="flex items-center gap-2 font-medium">
-                    <span className="min-w-0 truncate">{nameOf(t.fromMemberId)}</span>
-                    <ArrowRight
-                      className="h-4 w-4 shrink-0 text-muted-foreground"
-                      aria-label="trả cho"
-                    />
-                    <span className="min-w-0 truncate">{nameOf(t.toMemberId)}</span>
-                  </p>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="tabular text-base font-semibold text-primary">
+                    <p className="flex min-w-0 items-center gap-1.5 font-semibold">
+                      <span className="min-w-0 truncate">{nameOf(t.fromMemberId)}</span>
+                      <ArrowRight
+                        className="h-4 w-4 shrink-0 text-muted-foreground"
+                        aria-label="trả cho"
+                      />
+                      <span className="min-w-0 truncate">{nameOf(t.toMemberId)}</span>
+                    </p>
+                    <span className="tabular shrink-0 font-bold text-primary">
                       {formatVnd(t.amount)}
                     </span>
+                  </div>
+                  <div className="flex justify-end">
                     <Button
                       size="sm"
                       variant="outline"
                       disabled={readOnly}
                       onClick={() => onSettle(t)}
-                      className="shrink-0"
                     >
                       <Check className="h-4 w-4" aria-hidden="true" />
-                      Đã trả
+                      Đánh dấu đã trả
                     </Button>
                   </div>
                 </li>
@@ -165,25 +192,25 @@ export function ExpensesTab({
           )}
 
           {settlements.length > 0 && (
-            <ul className="space-y-1.5 pt-1">
+            <ul className="space-y-1.5">
               {settlements.map((paid) => (
                 <li
                   key={paid.id}
-                  className="flex items-center gap-2 rounded-2xl bg-surface-subtle px-3.5 py-2 text-sm text-muted-foreground"
+                  className="flex items-center gap-2 rounded-xl bg-surface-subtle pl-3 text-xs text-muted-foreground"
                 >
                   <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-                  <span className="truncate">
+                  <span className="min-w-0 flex-1 truncate">
                     {nameOf(paid.fromMemberId)} đã trả {nameOf(paid.toMemberId)}
                   </span>
-                  <span className="tabular ml-auto shrink-0">{formatVnd(paid.amount)}</span>
+                  <span className="tabular shrink-0">{formatVnd(paid.amount)}</span>
                   <button
                     type="button"
                     disabled={readOnly}
                     onClick={() => onUndoSettlement(paid.id)}
                     aria-label={`Hoàn tác: ${nameOf(paid.fromMemberId)} đã trả ${nameOf(paid.toMemberId)} ${formatVnd(paid.amount)}`}
-                    className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                    className="h-10 shrink-0 rounded-xl px-3 font-semibold text-primary disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    <Undo2 className="h-4 w-4" aria-hidden="true" />
+                    Hoàn tác
                   </button>
                 </li>
               ))}
@@ -193,28 +220,27 @@ export function ExpensesTab({
       )}
 
       {expenses.length > 0 && (
-        <section className="space-y-3">
-          <h3 className="text-base font-semibold tracking-tight">
-            Các khoản đã chi ({expenses.length})
-          </h3>
-          <ul className="space-y-3 rounded-2xl border border-border/70 bg-surface p-4 shadow-card">
+        <section className="rounded-2xl border border-border/70 bg-surface p-4 shadow-card">
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <h3 className="text-base font-semibold tracking-tight">
+              Các khoản đã chi ({expenses.length})
+            </h3>
+            <span className="tabular shrink-0 text-sm font-semibold">{formatVnd(total)}</span>
+          </div>
+
+          <ul className="mb-3 space-y-2.5">
             {TRAVEL_CATEGORIES.filter((c) => (byCategory[c.id] ?? 0) > 0).map((c) => {
               const amount = byCategory[c.id] ?? 0;
               const pct = total > 0 ? (amount / total) * 100 : 0;
               return (
                 <li key={c.id} className="space-y-1">
-                  <div className="flex items-center gap-2 text-xs">
-                    <c.icon className={cn('h-4 w-4 shrink-0', c.text)} aria-hidden="true" />
-                    <span className="flex-1 font-medium">{c.label}</span>
-                    <span className="tabular">
-                      {formatVnd(amount)}
-                      <span className="text-muted-foreground">
-                        {' '}
-                        · {pct < 1 ? '<1' : Math.round(pct)}%
-                      </span>
+                  <div className="tabular flex justify-between gap-2 text-xs font-semibold">
+                    <span>{c.label}</span>
+                    <span>
+                      {formatVnd(amount)} ({pct < 1 ? '<1' : Math.round(pct)}%)
                     </span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-subtle">
+                  <div className="h-2 overflow-hidden rounded-full bg-surface-subtle">
                     <div
                       className={cn('h-full rounded-full', c.fill)}
                       style={{ width: `${pct}%` }}
@@ -224,42 +250,26 @@ export function ExpensesTab({
               );
             })}
           </ul>
-        </section>
-      )}
 
-      {byDay.map(([day, items]) => (
-        <section key={day} className="space-y-2">
-          <h3 className="tabular text-sm font-semibold tracking-tight text-muted-foreground">
-            {longDate(day)}
-          </h3>
-          <ul className="space-y-1.5">
-            {items.map((expense) => {
+          <ul>
+            {recent.map((expense) => {
               const category = travelCategory(expense.category);
-              const balanced = splitsAreBalanced(expense);
               return (
-                <li key={expense.id}>
+                <li key={expense.id} className="border-t border-border/70">
                   <button
                     type="button"
                     onClick={() => onEdit(expense)}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 text-left shadow-card transition-transform active:scale-[0.99] motion-reduce:active:scale-100"
+                    className="flex min-h-14 w-full items-center gap-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    <span
-                      className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                        category.soft,
-                        category.text
-                      )}
-                    >
-                      <category.icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">
                         {expense.description || category.label}
                       </span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {nameOf(expense.paidByMemberId)} trả · chia {expense.splits.length} người
+                      <span className="tabular block truncate text-xs text-muted-foreground">
+                        {shortDate(expense.expenseDate)} · {nameOf(expense.paidByMemberId)} trả ·
+                        chia {expense.splits.length} · {category.label}
                       </span>
-                      {!balanced && (
+                      {!splitsAreBalanced(expense) && (
                         <Badge variant="warning" className="mt-1">
                           Phần chia chưa khớp
                         </Badge>
@@ -268,19 +278,17 @@ export function ExpensesTab({
                     <span className="tabular shrink-0 text-sm font-semibold">
                       {formatVnd(expense.amount)}
                     </span>
-                    <Pencil className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
                   </button>
                 </li>
               );
             })}
           </ul>
         </section>
-      ))}
-
-      <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-muted-foreground">
-        <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-        Chạm vào một khoản để sửa hoặc xoá
-      </p>
+      )}
     </div>
   );
 }

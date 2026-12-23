@@ -25,6 +25,8 @@ export interface ExpenseFormDrawerProps {
   onOpenChange: (open: boolean) => void;
   tripId: string;
   members: TripMember[];
+  /** Whoever is typing usually paid, so they are the default payer. */
+  myUserId: string | null;
   /** Pre-selected group when the drawer is opened from the FAB. */
   defaultCategory?: TravelCategoryId;
   /** Set to edit an existing expense. */
@@ -44,6 +46,7 @@ export function ExpenseFormDrawer({
   onOpenChange,
   tripId,
   members,
+  myUserId,
   defaultCategory,
   expense,
   onSave,
@@ -80,7 +83,8 @@ export function ExpenseFormDrawer({
       setDescription('');
       setCategory(defaultCategory ?? 'food');
       setDate(todayIso());
-      setPaidBy(members[0]?.id ?? '');
+      const me = myUserId ? members.find((m) => m.userId === myUserId) : undefined;
+      setPaidBy((me ?? members[0])?.id ?? '');
       setSharedWith(members.map((m) => m.id));
     }
     setReceiptFile(null);
@@ -89,7 +93,7 @@ export function ExpenseFormDrawer({
       if (current) URL.revokeObjectURL(current);
       return null;
     });
-  }, [open, expense, defaultCategory, members]);
+  }, [open, expense, defaultCategory, members, myUserId]);
 
   // The preview is an object URL; drop it when the drawer goes away.
   useEffect(

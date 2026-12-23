@@ -578,6 +578,7 @@ export function TripHubPage() {
           expenses={expenses}
           members={members}
           budget={trip.budget}
+          dayCount={Math.max(1, dayDates.length)}
           settlements={settlements}
           readOnly={offline}
           onAdd={() => openExpense(null)}
@@ -742,6 +743,7 @@ export function TripHubPage() {
         onOpenChange={setExpenseDrawer}
         tripId={trip.id}
         members={members}
+        myUserId={myUserId}
         expense={editingExpense}
         {...(fabCategory ? { defaultCategory: fabCategory } : {})}
         onSave={async (input) => {

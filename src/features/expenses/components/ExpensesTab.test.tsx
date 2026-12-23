@@ -20,13 +20,14 @@ const expense = (id: string, category: string, amount: number, among: string[]) 
     splits: splitEvenly(amount, among),
   }) as unknown as TripExpense;
 
-function renderTab(names: string[], expenses: TripExpense[]) {
+function renderTab(names: string[], expenses: TripExpense[], budget: number | null = null) {
   const handlers = { onSettle: vi.fn(), onMembers: vi.fn() };
   render(
     <ExpensesTab
       expenses={expenses}
       members={names.map(member)}
-      budget={null}
+      budget={budget}
+      dayCount={3}
       settlements={[]}
       onAdd={vi.fn()}
       onEdit={vi.fn()}
@@ -44,7 +45,7 @@ describe('ExpensesTab', () => {
     const headings = screen.getAllByRole('heading').map((el) => el.textContent);
     expect(headings.slice(0, 2)).toEqual(['Ai trả ai bao nhiêu', 'Các khoản đã chi (1)']);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Đã trả' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Đánh dấu đã trả' }));
     expect(h.onSettle).toHaveBeenCalledWith({
       fromMemberId: 'Bình',
       toMemberId: 'An',
@@ -66,5 +67,15 @@ describe('ExpensesTab', () => {
   it('says nothing about settling when travelling alone', () => {
     renderTab(['An'], [expense('Lẩu', 'food', 300_000, ['An'])]);
     expect(screen.queryByText('Ai trả ai bao nhiêu')).not.toBeInTheDocument();
+  });
+
+  it('opens with length, budget left and spent, also before any expense', () => {
+    renderTab(['An'], [expense('Lẩu', 'food', 1_250_000, ['An'])], 1_000_000);
+    expect(screen.getByText('3N2Đ')).toBeInTheDocument();
+    expect(screen.getByText('Vượt ngân sách').nextSibling).toHaveTextContent('250k');
+    expect(screen.getByText('Đã chi').nextSibling).toHaveTextContent('1,25tr');
+
+    renderTab([], []);
+    expect(screen.getByText('Chưa đặt')).toBeInTheDocument();
   });
 });

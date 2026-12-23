@@ -12,6 +12,14 @@ export function formatAmount(amount: number): string {
   return vnd.format(Math.round(amount));
 }
 
+/** For a box too narrow for every digit: 1250000 → "1,25tr", 450000 → "450k". */
+export function formatVndShort(amount: number): string {
+  const thousands = Math.round(amount / 1000);
+  if (Math.abs(amount) < 1000) return formatVnd(amount);
+  if (Math.abs(thousands) < 1000) return `${thousands}k`;
+  return `${(thousands / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}tr`;
+}
+
 /**
  * Reads what someone typed into a money field: keeps digits only, so "1.250.000",
  * "1 250 000" and "1250000" all mean the same. Returns 0 for an empty field.
