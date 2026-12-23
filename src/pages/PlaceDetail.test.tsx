@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@/components/Toast';
 import { draftPlaceFromTrip } from '@/features/trips/utils/placeFromTrip';
+import * as checkins from '@/services/checkinsService';
+import * as places from '@/services/placesService';
 import { PlaceDetailPage } from './PlaceDetail';
 
 const me = vi.hoisted(() => ({ id: 'owner' }));
@@ -27,6 +29,7 @@ vi.mock('@/services/placesService', () => ({
     }),
     ownerId: 'owner',
   }),
+  saveMyNote: vi.fn(async (place: object, personalNote: string) => ({ ...place, personalNote })),
   getLocationAlbums: async () => [],
   getTags: async () => [],
   getCategories: async () => [],
@@ -37,7 +40,8 @@ vi.mock('@/services/reviewsService', () => ({
 }));
 vi.mock('@/services/checkinsService', () => ({
   getCheckinCount: async () => 1,
-  isCheckedIn: async () => true,
+  getMyVisitDate: async () => new Date('2026-12-20T12:00:00').getTime(),
+  setMyVisitDate: vi.fn(async () => undefined),
 }));
 vi.mock('@/services/wishlistService', () => ({ isWanted: async () => false }));
 
@@ -90,5 +94,19 @@ describe('PlaceDetailPage', () => {
     open();
     expect(await screen.findByRole('button', { name: 'Báo lỗi địa điểm' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tuỳ chọn khác' })).not.toBeInTheDocument();
+  });
+
+  it('lets anyone who came write their own note, and leaves the date alone', async () => {
+    me.id = 'visitor';
+    open();
+    expect(await screen.findByText('Ghé ngày 20/12/2026')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sửa ghi chú' }));
+    const box = screen.getByLabelText('Ghi chú');
+    await userEvent.clear(box);
+    await userEvent.type(box, 'Gọi thêm nem');
+    await userEvent.click(screen.getByRole('button', { name: 'Lưu ghi chú' }));
+    expect(await screen.findByText('Gọi thêm nem')).toBeInTheDocument();
+    expect(places.saveMyNote).toHaveBeenCalledWith(expect.anything(), 'Gọi thêm nem');
+    expect(checkins.setMyVisitDate).not.toHaveBeenCalled();
   });
 });

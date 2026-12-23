@@ -112,8 +112,7 @@ function VisitedPanel() {
         {shown.map(({ place, visitedAt }) => {
           const where = destinations.find((d) => d.id === place.locationAlbumId)?.name;
           const when = visitedAt === null ? null : longDate(localIso(new Date(visitedAt)));
-          // The note and score belong to whoever wrote the place, so they are
-          // only "yours" on a place you own.
+          // The note is always the reader's own; the score on the place is its adder's.
           const mine = isMarkedVisitedBy(place, userId);
           return (
             <li key={place.id}>
@@ -121,7 +120,7 @@ function VisitedPanel() {
                 place={place}
                 title={place.placeName}
                 subtitle={
-                  [where, when, mine ? place.personalNote : null].filter(Boolean).join(' · ') ||
+                  [where, when, place.personalNote].filter(Boolean).join(' · ') ||
                   'Đã đến'
                 }
                 onClick={() => navigate(`/place/${place.id}`)}

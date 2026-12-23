@@ -1,6 +1,7 @@
 import { ReviewDrawer } from '@/components/ReviewDrawer';
 import { HERO_BUTTON, PlaceHero } from '@/components/PlaceHero';
 import { ReportButton } from '@/components/ReportButton';
+import { VisitNote, type VisitNoteProps } from '@/components/VisitNote';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useToast } from '@/components/Toast';
 import { Badge } from '@/components/ui/badge';
@@ -80,7 +81,7 @@ export function PlaceDetailPage() {
   const [myReview, setMyReview] = useState<Review | undefined>(undefined);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [checkinCount, setCheckinCount] = useState(0);
-  const [checkedIn, setCheckedIn] = useState(false);
+  const [visitedAt, setVisitedAt] = useState<number | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
   const [wanted, setWanted] = useState(false);
   const [tripDrawer, setTripDrawer] = useState(false);
@@ -90,11 +91,11 @@ export function PlaceDetailPage() {
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
-    const [all, mine, count, mineCheckin, want] = await Promise.all([
+    const [all, mine, count, myVisit, want] = await Promise.all([
       reviews.getReviewsByPlace(id),
       reviews.getMyReview(id),
       checkins.getCheckinCount(id),
-      checkins.isCheckedIn(id),
+      checkins.getMyVisitDate(id),
       wishlist.isWanted(id),
     ]);
     setReviewCount(all.length);
@@ -107,7 +108,7 @@ export function PlaceDetailPage() {
     );
     setMyReview(mine);
     setCheckinCount(count);
-    setCheckedIn(mineCheckin);
+    setVisitedAt(myVisit);
     setWanted(want);
     setCommunityReady(true);
   }, [id, configured]);
@@ -148,7 +149,7 @@ export function PlaceDetailPage() {
   /** Only a public place has anyone to report it to an admin for. */
   const canReport = configured && note.isPublic;
   /** Been here, whichever way it was recorded. */
-  const visited = checkedIn || isMarkedVisitedBy(note, user?.id ?? null);
+  const visited = visitedAt !== null || isMarkedVisitedBy(note, user?.id ?? null);
   const destinationName = destinations.find((d) => d.id === note.locationAlbumId)?.name;
   const categoryName = categories.find((c) => c.id === note.categoryId)?.name;
   const point = note.lat != null && note.lng != null ? { lat: note.lat, lng: note.lng } : null;
@@ -231,6 +232,25 @@ export function PlaceDetailPage() {
     toast('Đã thêm vào hộp gom của chuyến.', 'success');
   };
 
+  const saveVisit: VisitNoteProps['onSave'] = async (changes) => {
+    if (configured && !online) {
+      toast('Cần kết nối mạng để lưu ghi chú.', 'error');
+      throw new Error('offline');
+    }
+    try {
+      if (changes.note !== note.personalNote) setNote(await places.saveMyNote(note, changes.note));
+      if (changes.visitedAt !== undefined) {
+        await checkins.setMyVisitDate(note.id, changes.visitedAt);
+        setVisitedAt(changes.visitedAt);
+        setCheckinCount(await checkins.getCheckinCount(note.id));
+      }
+      toast('Đã lưu ghi chú.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được ghi chú.', 'error');
+      throw error;
+    }
+  };
+
   const toggleCheckin = async () => {
     if (!online) {
       toast('Cần kết nối mạng để lưu “Đã đến”.', 'error');
@@ -239,7 +259,7 @@ export function PlaceDetailPage() {
     setCheckingIn(true);
     try {
       setNote(await setVisited(note, user?.id ?? null, !visited));
-      setCheckedIn(!visited);
+      setVisitedAt(await checkins.getMyVisitDate(note.id));
       setCheckinCount(await checkins.getCheckinCount(note.id));
       if (!visited) toast('Đã lưu vào “Đã đến”.', 'success');
     } catch (error) {
@@ -339,14 +359,14 @@ export function PlaceDetailPage() {
 
         {/* Yours first: someone coming back to a place is looking for what they
             wrote last time, not for what strangers think of it. */}
-        {(note.personalNote || myScore !== null || myReview) && (
+        {(visited || note.personalNote || myScore !== null || myReview) && (
           <section className="space-y-2 rounded-2xl border border-primary/30 bg-primary-soft p-3.5">
-            <h2 className="text-sm font-semibold text-primary">
-              {note.personalNote ? 'Ghi chú của bạn' : 'Của bạn'}
-            </h2>
-            {note.personalNote && (
-              <p className="whitespace-pre-wrap break-words text-sm">{note.personalNote}</p>
-            )}
+            <VisitNote
+              note={note.personalNote}
+              visitedAt={visitedAt}
+              hasVisit={configured && visited}
+              onSave={saveVisit}
+            />
             {(myScore !== null || myReview) && (
               <div className="flex flex-wrap gap-1">
                 {myScore !== null && (

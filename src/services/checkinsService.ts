@@ -13,17 +13,18 @@ export async function getCheckinCount(placeId: string): Promise<number> {
   return count ?? 0;
 }
 
-export async function isCheckedIn(placeId: string): Promise<boolean> {
+/** When the signed-in user came, or null when they have not checked in. */
+export async function getMyVisitDate(placeId: string): Promise<number | null> {
   const ctx = await getAuthContext();
-  if (!ctx) return false;
+  if (!ctx) return null;
   const { data, error } = await ctx.client
     .from('checkins')
-    .select('place_id')
+    .select('created_at')
     .eq('place_id', placeId)
     .eq('user_id', ctx.userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return Boolean(data);
+  return (data?.created_at as number | undefined) ?? null;
 }
 
 export interface MyCheckin {
@@ -55,6 +56,19 @@ export async function checkIn(placeId: string): Promise<void> {
     .upsert(
       { user_id: ctx.userId, place_id: placeId, created_at: Date.now() },
       { onConflict: 'user_id,place_id', ignoreDuplicates: true }
+    );
+  if (error) throw new Error(error.message);
+}
+
+/** Moves the visit to another day, or records one that never had a date. */
+export async function setMyVisitDate(placeId: string, visitedAt: number): Promise<void> {
+  const ctx = await getAuthContext();
+  if (!ctx) throw new Error('Cần đăng nhập để lưu ngày ghé.');
+  const { error } = await ctx.client
+    .from('checkins')
+    .upsert(
+      { user_id: ctx.userId, place_id: placeId, created_at: visitedAt },
+      { onConflict: 'user_id,place_id' }
     );
   if (error) throw new Error(error.message);
 }

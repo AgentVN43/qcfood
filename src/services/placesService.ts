@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Category, FoodNote, LocationAlbum, NoteImage, Tag, VisitStatus } from '@/types';
 import * as db from '@/db/database';
+import { readNotes, writeNotes } from './placeNotesService';
 import { getSupabase } from './supabase';
 
 /**
@@ -33,7 +34,8 @@ interface PlaceRow {
   category_id: string;
   destination_id: string;
   status: VisitStatus;
-  personal_note: string;
+  /** Emptied by migration 22; read only until that has run. */
+  personal_note?: string;
   revisit_score: number | null;
   images: NoteImage[];
   is_public: boolean;
@@ -55,7 +57,7 @@ function rowToNote(row: PlaceRow): FoodNote {
     categoryId: row.category_id,
     locationAlbumId: row.destination_id,
     status: row.status,
-    personalNote: row.personal_note,
+    personalNote: row.personal_note ?? '',
     revisitScore: (row.revisit_score as FoodNote['revisitScore']) ?? null,
     images: Array.isArray(row.images) ? row.images : [],
     mealTimes: Array.isArray(row.meal_times) ? row.meal_times : [],
@@ -77,7 +79,6 @@ function noteToRow(note: FoodNote, userId: string): PlaceRow {
     category_id: note.categoryId,
     destination_id: note.locationAlbumId,
     status: note.status,
-    personal_note: note.personalNote,
     revisit_score: note.revisitScore,
     // Only uploaded images belong in the cloud row.
     images: note.images.filter((img) => img.syncStatus === 'uploaded'),
@@ -268,7 +269,8 @@ export async function getMyNotes(): Promise<FoodNote[]> {
     .eq('owner_id', ctx.userId)
     .order('created_at', { ascending: false });
   if (error) throw new Error(error.message);
-  const notes = ((data ?? []) as PlaceRow[]).map(rowToNote);
+  const mine = await readNotes(ctx);
+  const notes = ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
   for (const note of notes) await db.saveNote(note);
   return notes;
 }
@@ -281,40 +283,51 @@ export async function getMyNotes(): Promise<FoodNote[]> {
 export async function getVisiblePlaces(): Promise<FoodNote[]> {
   const ctx = await activeCtx();
   if (!ctx) return db.getAllNotes();
-  const { data, error } = await ctx.client
-    .from('places')
-    .select('*')
-    .order('created_at', { ascending: false });
+  const [{ data, error }, mine] = await Promise.all([
+    ctx.client.from('places').select('*').order('created_at', { ascending: false }),
+    readNotes(ctx),
+  ]);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as PlaceRow[]).map((row) => withoutOthersNote(rowToNote(row), ctx.userId));
+  return ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
 }
 
 export async function getNote(id: string): Promise<FoodNote | undefined> {
   const ctx = await activeCtx();
   if (!ctx) return db.getNote(id);
-  const { data, error } = await ctx.client.from('places').select('*').eq('id', id).maybeSingle();
+  const [{ data, error }, mine] = await Promise.all([
+    ctx.client.from('places').select('*').eq('id', id).maybeSingle(),
+    readNotes(ctx, id),
+  ]);
   if (error) throw new Error(error.message);
   if (!data) return db.getNote(id);
-  const note = withoutOthersNote(rowToNote(data as PlaceRow), ctx.userId);
+  const note = withMyNote(rowToNote(data as PlaceRow), mine, ctx.userId);
   await db.saveNote(note);
   return note;
 }
 
 /**
- * A place is shared; the personal note on it is not. It belongs to whoever
- * wrote it, so it is dropped here for everyone else, before any screen or the
- * search can show it.
+ * A place is shared; the note on it is the reader's own, whoever added the
+ * place. Until migration 22 has run there is only the adder's, on the row.
  */
-function withoutOthersNote(note: FoodNote, userId: string): FoodNote {
-  return note.ownerId === userId ? note : { ...note, personalNote: '' };
+function withMyNote(place: FoodNote, mine: Map<string, string> | null, userId: string): FoodNote {
+  if (mine) return { ...place, personalNote: mine.get(place.id) ?? '' };
+  return place.ownerId === userId ? place : { ...place, personalNote: '' };
+}
+
+/** Saves the reader's own note on any place they can see. Returns the place with it. */
+export async function saveMyNote(place: FoodNote, note: string): Promise<FoodNote> {
+  const updated = { ...place, personalNote: note.trim() };
+  const ctx = await activeCtx();
+  if (ctx) await writeNotes(ctx, [{ placeId: place.id, note }]);
+  await db.saveNote(updated);
+  return updated;
 }
 
 /**
  * Persists a place locally (cache) and, in Supabase mode, to the cloud.
  *
  * On a place someone else added (an admin fixing it) only what everyone shares
- * is sent. A full row would claim the place for the admin and overwrite the
- * adder's note with the blank this device was given.
+ * is sent. A full row would claim the place for the admin.
  */
 export async function pushNote(note: FoodNote): Promise<void> {
   await db.saveNote(note);
@@ -324,6 +337,7 @@ export async function pushNote(note: FoodNote): Promise<void> {
   if (!note.ownerId || note.ownerId === ctx.userId) {
     const { error } = await ctx.client.from('places').upsert(row);
     if (error) throw new Error(error.message);
+    await writeNotes(ctx, [{ placeId: note.id, note: note.personalNote }]);
     return;
   }
   const { data, error } = await ctx.client
@@ -389,6 +403,10 @@ export async function migrateLocalDataOnce(): Promise<void> {
       .from('places')
       .upsert(notes.map((n) => noteToRow({ ...n, ownerId: ctx.userId }, ctx.userId)));
     if (error) throw new Error(error.message);
+    await writeNotes(
+      ctx,
+      notes.filter((n) => n.personalNote.trim()).map((n) => ({ placeId: n.id, note: n.personalNote }))
+    );
   }
 
   localStorage.setItem(key, '1');
