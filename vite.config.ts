@@ -14,9 +14,9 @@ export default defineConfig({
       devOptions: { enabled: true },
       includeAssets: ['icons/icon-192.png', 'icons/icon-512.png'],
       manifest: {
-        name: 'Sổ tay Ăn uống',
-        short_name: 'FoodNotebook',
-        description: 'Sổ tay lưu quán ăn từ Google Maps, ghi chú và ảnh món ăn.',
+        name: 'Kivoy',
+        short_name: 'Kivoy',
+        description: 'Lưu nơi từng đến, xếp trọn hành trình.',
         theme_color: '#0F766E',
         background_color: '#FAF8F5',
         display: 'standalone',

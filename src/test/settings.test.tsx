@@ -47,6 +47,8 @@ describe('settings page', () => {
       expect(await db.getAllNotes()).toHaveLength(0);
     });
     // Defaults are re-seeded so the app stays usable.
-    expect((await db.getAllCategories()).length).toBeGreaterThan(0);
+    await waitFor(async () => {
+      expect((await db.getAllCategories()).length).toBeGreaterThan(0);
+    });
   });
 });

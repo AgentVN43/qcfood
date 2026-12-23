@@ -101,9 +101,10 @@ export function placeTypeName(
   categories: readonly Category[]
 ): string {
   if (!categoryId) return 'Chưa phân loại';
-  return (
-    known.get(categoryId)?.name ?? categories.find((c) => c.id === categoryId)?.name ?? 'Không rõ'
-  );
+  const name = known.get(categoryId)?.name ?? categories.find((c) => c.id === categoryId)?.name;
+  if (name) return name;
+  // A type that was deleted since: the group is still known.
+  return placeGroup(categoryId) === 'food' ? travelCategory('food').label : 'Không rõ';
 }
 
 /** The label of the non-food group a name spells out, however it is typed. */

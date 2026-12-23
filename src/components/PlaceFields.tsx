@@ -95,6 +95,18 @@ export function PlaceIdentityFields({
     places.getLocationAlbums().then(setDestinations).catch(() => undefined);
   }, []);
 
+  // The built-in default is a type staff may have deleted. Start on one that is
+  // in the list, so the chip shows what will be saved. An existing place is left
+  // alone: opening it to fix a name must not re-sort it.
+  const firstFoodType = categories[0]?.id;
+  const typeIsGone = isFood && !categories.some((c) => c.id === value.categoryId);
+  useEffect(() => {
+    if (!isNew || !firstFoodType || !typeIsGone) return;
+    onChange((current) =>
+      current.group === 'food' ? { ...current, categoryId: firstFoodType } : current
+    );
+  }, [isNew, firstFoodType, typeIsGone, onChange]);
+
   useEffect(() => {
     const coords = position.coords;
     if (coords) onChange((current) => ({ ...current, coords }));
