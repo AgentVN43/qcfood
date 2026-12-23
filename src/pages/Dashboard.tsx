@@ -156,7 +156,12 @@ export function DashboardPage() {
             }
           />
         ) : (
-          <PlaceCardList directory={directory} places={shown} />
+          <PlaceCardList
+            // Another destination or group is another list: back to its first ten.
+            key={`${destinationId}|${activeGroups.join()}`}
+            directory={directory}
+            places={shown}
+          />
         )}
       </section>
 

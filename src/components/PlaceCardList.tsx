@@ -16,7 +16,8 @@ const PlaceTripDrawer = lazy(() =>
   }))
 );
 
-const PAGE = 20;
+/** Short on purpose: people narrow a long list with the filters, not by scrolling. */
+const PAGE = 10;
 
 export interface PlaceCardListProps {
   directory: Directory;
