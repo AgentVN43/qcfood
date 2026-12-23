@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CloudOff, NotebookPen } from 'lucide-react';
+import { CalendarDays, Camera, CloudOff, NotebookPen, Wallet } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -22,6 +22,7 @@ import { TravelFab } from '../components/TravelFab';
 import { QuickAddDrawer } from '../components/QuickAddDrawer';
 import { MembersDrawer } from '../components/MembersDrawer';
 import { ItineraryTab } from '../components/ItineraryTab';
+import type { StopChange } from '../components/ItineraryItemDrawer';
 import { MemoriesTab } from '@/features/memories/components/MemoriesTab';
 import { PhotoImportDrawer } from '@/features/memories/components/PhotoImportDrawer';
 import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
@@ -51,10 +52,10 @@ import type {
 type TabValue = 'itinerary' | 'expenses' | 'memories' | 'notes';
 
 const TABS = [
-  { value: 'itinerary', label: 'Lịch trình' },
-  { value: 'expenses', label: 'Chi tiêu' },
-  { value: 'memories', label: 'Kỷ niệm' },
-  { value: 'notes', label: 'Ghi chú' },
+  { value: 'itinerary', label: 'Lịch trình', icon: CalendarDays },
+  { value: 'expenses', label: 'Chi tiêu', icon: Wallet },
+  { value: 'memories', label: 'Kỷ niệm', icon: Camera },
+  { value: 'notes', label: 'Ghi chú', icon: NotebookPen },
 ];
 
 /**
@@ -268,15 +269,19 @@ export function TripHubPage() {
     await refreshItems().catch(() => undefined);
   };
 
-  const saveItemNote = async (item: TripPlaceItem, note: string) => {
+  /** Everything the edit sheet changes, in one write. */
+  const editItem = async (item: TripPlaceItem, change: StopChange): Promise<boolean> => {
+    const moved = item.dayNumber !== change.dayNumber || item.timeSlot !== change.timeSlot;
+    // Its place in the old order means nothing among its new neighbours.
+    const patch = { ...change, ...(moved ? { sortOrder: 0 } : {}) };
     try {
-      await tripPlaces.updateTripPlace(item.id, { note });
-      setTripItems((current) =>
-        current.map((i) => (i.id === item.id ? { ...i, note: note.trim() } : i))
-      );
-      toast('Đã lưu ghi chú.', 'success');
+      await tripPlaces.updateTripPlace(item.id, patch);
+      setTripItems((current) => current.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
+      toast('Đã cập nhật.', 'success');
+      return true;
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Không lưu được ghi chú.', 'error');
+      toast(error instanceof Error ? error.message : 'Không lưu được thay đổi.', 'error');
+      return false;
     }
   };
 
@@ -529,7 +534,8 @@ export function TripHubPage() {
         onMembers={() => setMembersOpen(true)}
       />
 
-      <Tabs items={TABS} />
+      {/* Flush with the hero, as one block. */}
+      <Tabs items={TABS} className="!mt-0" />
 
       {offline && (
         <p
@@ -553,7 +559,7 @@ export function TripHubPage() {
           isOwner={myUserId !== null && myUserId === trip.ownerId}
           onAdd={openQuickAdd}
           onViewDay={setViewedDay}
-          onSaveNote={saveItemNote}
+          onEdit={editItem}
           onReorder={(changes) => void reorderItems(changes)}
           slots={slots}
           readOnly={offline}

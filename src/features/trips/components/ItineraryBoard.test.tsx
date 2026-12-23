@@ -44,13 +44,11 @@ const item = (over: Partial<TripPlaceItem>): TripPlaceItem =>
 
 function renderBoard(props: Partial<ItineraryBoardProps> = {}) {
   const handlers = {
-    onMove: vi.fn(),
-    onUnschedule: vi.fn(),
+    onEdit: vi.fn().mockResolvedValue(true),
     onReturnToInbox: vi.fn(),
     onToggleVisited: vi.fn(),
     onOpenPlace: vi.fn(),
     onRemove: vi.fn(),
-    onSaveNote: vi.fn().mockResolvedValue(undefined),
     onReorder: vi.fn(),
     onAdd: vi.fn(),
     onViewDay: vi.fn(),
@@ -82,19 +80,36 @@ describe('ItineraryBoard', () => {
     expect(h.onToggleVisited).toHaveBeenCalledWith(saved);
   });
 
-  it('opens a stop to move it, read it or send it back', async () => {
+  it('edits day, buổi and note together, then follows the stop to its new day', async () => {
     const user = userEvent.setup();
     const h = renderBoard();
-    await user.click(screen.getByRole('button', { name: /^Bánh căn Lệ/ }));
+    await user.click(screen.getByRole('button', { name: 'Sửa Bánh căn Lệ' }));
     const sheet = within(await screen.findByRole('dialog'));
 
+    await user.selectOptions(sheet.getByLabelText('Ngày'), '2');
+    await user.selectOptions(sheet.getByLabelText('Buổi'), slots[0]!.id);
+    await user.type(sheet.getByLabelText('Ghi chú'), 'đặt bàn');
+    expect(h.onEdit).not.toHaveBeenCalled();
+    await user.click(sheet.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    expect(h.onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }), {
+      dayNumber: 2,
+      timeSlot: slots[0]!.id,
+      note: 'đặt bàn',
+    });
+    expect(h.onViewDay).toHaveBeenLastCalledWith(2);
+  });
+
+  it('opens the place, its listing, or sends the stop back from the sheet', async () => {
+    const user = userEvent.setup();
+    const h = renderBoard();
+    await user.click(screen.getByRole('button', { name: 'Sửa Bánh căn Lệ' }));
+    const sheet = within(await screen.findByRole('dialog'));
     expect(sheet.getByRole('link', { name: 'Google Maps' })).toHaveAttribute(
       'href',
       'https://maps.app.goo.gl/abc'
     );
-    await user.click(sheet.getByRole('button', { name: 'Ngày 2' }));
-    expect(h.onMove).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }), 2, null);
-    await user.click(sheet.getByRole('button', { name: 'Xem chi tiết' }));
+    await user.click(sheet.getByRole('button', { name: 'Xem địa điểm' }));
     expect(h.onOpenPlace).toHaveBeenCalledWith('p1');
     await user.click(sheet.getByRole('button', { name: 'Trả về hộp gom' }));
     expect(h.onReturnToInbox).toHaveBeenCalledOnce();
@@ -120,28 +135,20 @@ describe('ItineraryBoard', () => {
     expect(h.onViewDay).toHaveBeenLastCalledWith(null);
     await user.click(screen.getByRole('tab', { name: /Ngày 2/ }));
     expect(h.onViewDay).toHaveBeenLastCalledWith(2);
-    await user.click(screen.getByRole('button', { name: 'Thêm vào Ngày 2' }));
+    await user.click(screen.getByRole('button', { name: 'Thêm địa điểm đầu tiên' }));
     expect(h.onAdd).toHaveBeenCalledWith(2);
   });
 
-  it('edits the note and asks before removing a stop', async () => {
+  it('asks before removing a stop from its card', async () => {
     const user = userEvent.setup();
     const h = renderBoard();
-    await user.click(screen.getByRole('button', { name: /^Bánh căn Lệ/ }));
-    const sheet = within(await screen.findByRole('dialog'));
-
-    await user.type(sheet.getByLabelText('Ghi chú cho cả nhóm'), 'đặt bàn');
-    await user.click(sheet.getByRole('button', { name: 'Lưu ghi chú' }));
-    expect(h.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }), 'đặt bàn');
-
-    await user.click(sheet.getByRole('button', { name: 'Xoá khỏi chuyến' }));
+    await user.click(screen.getByRole('button', { name: 'Xoá Bánh căn Lệ' }));
     expect(h.onRemove).not.toHaveBeenCalled();
-    await user.click(sheet.getByRole('button', { name: 'Xoá' }));
+    await user.click(screen.getByRole('button', { name: 'Xoá' }));
     expect(h.onRemove).toHaveBeenCalledOnce();
   });
 
   it('reorders within a buổi only', async () => {
-    const user = userEvent.setup();
     const slot = slots[0]!.id;
     const h = renderBoard({
       items: [
@@ -150,11 +157,9 @@ describe('ItineraryBoard', () => {
         item({ id: 'i3', placeId: null, title: 'Hồ', timeSlot: null, createdAt: 2 }),
       ],
     });
-    await user.click(screen.getByRole('button', { name: /^Chợ/ }));
-    const sheet = within(await screen.findByRole('dialog'));
     // Last of its buổi, even though another stop follows later in the day.
-    expect(sheet.getByRole('button', { name: 'Đi sau' })).toBeDisabled();
-    await user.click(sheet.getByRole('button', { name: 'Đi trước' }));
+    expect(screen.queryByRole('button', { name: 'Đưa Chợ xuống sau' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Đưa Chợ lên trước' }));
     expect(h.onReorder).toHaveBeenCalledWith([
       { id: 'i2', sortOrder: -2 },
       { id: 'i1', sortOrder: -1 },

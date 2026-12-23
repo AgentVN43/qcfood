@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Inbox, Map as MapIcon, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Inbox, Map as MapIcon, Sparkles, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/EmptyState';
 import { cn } from '@/lib/utils';
 import type { FoodNote, TimeSlot, TripMember, TripPlaceItem, VoteValue } from '@/types';
 import { InboxItemCard } from './InboxItemCard';
 import { ItineraryBoard } from './ItineraryBoard';
+import type { StopChange } from './ItineraryItemDrawer';
 import { ClusterMap, type MapPin } from './ClusterMap';
 import { suggestDays } from '../utils/geoCluster';
 import { isSolo, tallyMemberVotes, voteOutcome } from '../utils/voteOutcome';
@@ -26,9 +26,10 @@ export interface ItineraryTabProps {
   myUserId: string | null;
   /** Only the trip's owner breaks a tie; see `voteOutcome`. */
   isOwner: boolean;
-  /** `day` is null when it was not asked for from a particular day. */
-  onAdd: (day: number | null) => void;
-  onSaveNote: (item: TripPlaceItem, note: string) => Promise<void>;
+  /** Adds something to a day that is still empty. */
+  onAdd: (day: number) => void;
+  /** Day, buổi and note from the edit sheet; false when it could not be saved. */
+  onEdit: (item: TripPlaceItem, change: StopChange) => Promise<boolean>;
   onReorder: (changes: { id: string; sortOrder: number }[]) => void;
   onViewDay?: (day: number | null) => void;
   onVote: (item: TripPlaceItem, vote: VoteValue | null) => void;
@@ -58,7 +59,7 @@ export function ItineraryTab({
   myUserId,
   isOwner,
   onAdd,
-  onSaveNote,
+  onEdit,
   onReorder,
   onViewDay,
   onVote,
@@ -141,72 +142,52 @@ export function ItineraryTab({
     );
   };
 
-  if (items.length === 0) {
-    return (
-      <EmptyState
-        icon={Inbox}
-        title="Hộp gom còn trống"
-        description="Dán link Google Maps hoặc chọn quán đã lưu — cả nhóm cùng bỏ phiếu rồi mới chốt vào lịch trình."
-        action={
-          <Button onClick={() => onAdd(null)} disabled={readOnly}>
-            Thêm địa điểm
-          </Button>
-        }
-      />
-    );
-  }
-
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {inbox.length > 0 && (
-        <section className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="min-w-0 flex-1">
-              <button
-                type="button"
-                aria-expanded={inboxOpen}
-                onClick={() => setInboxOpen(!inboxOpen)}
+        <section className="overflow-hidden rounded-2xl border border-border/70 bg-surface shadow-card">
+          <h3>
+            <button
+              type="button"
+              aria-expanded={inboxOpen}
+              onClick={() => setInboxOpen(!inboxOpen)}
+              className="flex min-h-11 w-full items-center gap-1.5 bg-primary-soft px-3.5 text-left text-sm font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+            >
+              <Inbox className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 flex-1 truncate">
+                {solo ? 'Hộp gom' : 'Hộp gom & Bình chọn'} ({inbox.length})
+                {agreed.length > 0 && ` · ${agreed.length} ${solo ? 'chờ chốt' : 'đồng ý'}`}
+              </span>
+              <span className="shrink-0 text-xs font-semibold">
+                {inboxOpen ? 'Thu gọn' : 'Mở xem'}
+              </span>
+              <ChevronDown
                 className={cn(
-                  'flex min-h-11 w-full items-center gap-1.5 rounded-xl text-left text-base font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                  !inboxOpen && 'border border-border/70 bg-surface px-3.5 shadow-card'
+                  'h-4 w-4 shrink-0 transition-transform motion-reduce:transition-none',
+                  inboxOpen && 'rotate-180'
                 )}
-              >
-                <Inbox className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">
-                  Hộp gom ({inbox.length})
-                  {!inboxOpen && agreed.length > 0 && (
-                    <span className="text-sm font-normal text-muted-foreground">
-                      {' '}
-                      · {agreed.length} điểm {solo ? 'chờ chốt' : 'đã đồng ý'}
-                    </span>
-                  )}
-                </span>
-                <ChevronDown
-                  className={cn(
-                    'h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
-                    inboxOpen && 'rotate-180'
-                  )}
-                  aria-hidden="true"
-                />
-              </button>
-            </h3>
-            {inboxOpen && (
-              <Button variant="ghost" size="sm" disabled={readOnly} onClick={() => onAdd(null)}>
-                Thêm
-              </Button>
-            )}
-          </div>
+                aria-hidden="true"
+              />
+            </button>
+          </h3>
           {inboxOpen && (
-            <>
-              <p className="text-xs text-muted-foreground">
-                {solo
-                  ? 'Những nơi đang cân nhắc. Bỏ nơi không muốn đi, rồi chốt phần còn lại.'
-                  : 'Ai cũng thêm và bỏ phiếu được. Quá bán số thành viên muốn đi là chốt được; hoà phiếu thì chủ chuyến quyết.'}
-              </p>
-
-              {agreed.length > 0 && (
+            <div className="space-y-2 border-t border-border/70 p-2.5">
+              {inbox.map((item) => (
+                <InboxItemCard
+                  key={item.id}
+                  item={item}
+                  {...(placeOf(item) ? { place: placeOf(item)! } : {})}
+                  myUserId={myUserId}
+                  members={members}
+                  canBreakTie={isOwner}
+                  readOnly={readOnly}
+                  onVote={(vote) => onVote(item, vote)}
+                  onConfirm={() => onConfirm(item)}
+                  onRemove={() => onRemove(item)}
+                />
+              ))}
+              {agreed.length > 0 ? (
                 <Button
-                  variant="accent"
                   className="w-full"
                   disabled={readOnly}
                   onClick={() => onConfirmAgreed(agreed)}
@@ -216,32 +197,37 @@ export function ItineraryTab({
                     ? `Chốt ${agreed.length} điểm vào lịch trình`
                     : `Chốt ${agreed.length} điểm cả nhóm đã đồng ý`}
                 </Button>
+              ) : (
+                <p className="px-1 text-xs text-muted-foreground">
+                  Quá bán số thành viên chọn đi thì chốt được; hoà phiếu thì chủ chuyến quyết.
+                </p>
               )}
-              <div className="space-y-2">
-                {inbox.map((item) => (
-                  <InboxItemCard
-                    key={item.id}
-                    item={item}
-                    {...(placeOf(item) ? { place: placeOf(item)! } : {})}
-                    myUserId={myUserId}
-                    members={members}
-                    canBreakTie={isOwner}
-                    readOnly={readOnly}
-                    onVote={(vote) => onVote(item, vote)}
-                    onConfirm={() => onConfirm(item)}
-                    onRemove={() => onRemove(item)}
-                  />
-                ))}
-              </div>
-            </>
+            </div>
           )}
         </section>
       )}
 
-      <section className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-base font-semibold tracking-tight">Lịch trình ({planned.length})</h3>
-          <div className="flex gap-1.5">
+      <ItineraryBoard
+        items={planned}
+        place={(placeId) => placesById.get(placeId)}
+        dayDates={dayDates}
+        slots={slots}
+        onEdit={onEdit}
+        onReturnToInbox={onReturnToInbox}
+        onRemove={onRemove}
+        onReorder={onReorder}
+        onAdd={onAdd}
+        {...(onViewDay ? { onViewDay } : {})}
+        visitedPlaceIds={visitedPlaceIds}
+        onToggleVisited={onToggleVisited}
+        onOpenPlace={onOpenPlace}
+        readOnly={readOnly}
+      />
+
+      {/* Tools for the whole plan, after the plan itself. */}
+      {planned.length > 0 && (
+        <section className="space-y-2 border-t border-border/70 pt-3">
+          <div className="flex flex-wrap gap-1.5">
             <Button
               variant="outline"
               size="sm"
@@ -253,47 +239,36 @@ export function ItineraryTab({
               Bản đồ
             </Button>
             {coords.length > 1 && (
-              <Button variant="accent" size="sm" disabled={readOnly} onClick={autoRoute}>
+              <Button variant="outline" size="sm" disabled={readOnly} onClick={autoRoute}>
                 <Sparkles className="h-3.5 w-3.5" />
                 Gợi ý xếp ngày
               </Button>
             )}
+            {planned.some((i) => i.dayNumber != null) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={readOnly}
+                onClick={() => {
+                  for (const item of planned.filter((i) => i.dayNumber != null)) {
+                    onMove(item, null, null);
+                  }
+                }}
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Bỏ hết lịch xếp
+              </Button>
+            )}
           </div>
-        </div>
-
-        {showMap && <ClusterMap pins={pins} drawRoute />}
-
-        {planned.length === 0 && !solo && (
-          <p className="text-xs text-muted-foreground">
-            Chưa chốt điểm nào. Bỏ phiếu ở hộp gom, rồi chốt những điểm cả nhóm đã đồng ý.
-          </p>
-        )}
-        <ItineraryBoard
-          items={planned}
-          place={(placeId) => placesById.get(placeId)}
-          dayDates={dayDates}
-          slots={slots}
-          onMove={onMove}
-          onUnschedule={(item) => onMove(item, null, null)}
-          onReturnToInbox={onReturnToInbox}
-          onRemove={onRemove}
-          onSaveNote={onSaveNote}
-          onReorder={onReorder}
-          onAdd={onAdd}
-          {...(onViewDay ? { onViewDay } : {})}
-          visitedPlaceIds={visitedPlaceIds}
-          onToggleVisited={onToggleVisited}
-          onOpenPlace={onOpenPlace}
-          readOnly={readOnly}
-        />
-
-        {coords.length > 1 && (
-          <p className="text-xs text-muted-foreground">
-            “Gợi ý xếp ngày” nhóm các điểm gần nhau (trong ~2 km) vào cùng một ngày — chỉ áp dụng
-            cho {coords.length} điểm có toạ độ.
-          </p>
-        )}
-      </section>
+          {showMap && <ClusterMap pins={pins} drawRoute />}
+          {coords.length > 1 && (
+            <p className="text-xs text-muted-foreground">
+              “Gợi ý xếp ngày” nhóm các điểm gần nhau (trong ~2 km) vào cùng một ngày — chỉ áp dụng
+              cho {coords.length} điểm có toạ độ.
+            </p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

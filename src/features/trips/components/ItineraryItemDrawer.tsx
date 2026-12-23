@@ -1,27 +1,23 @@
 import { useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ExternalLink,
-  Footprints,
-  Info,
-  Navigation,
-  Trash2,
-  Undo2,
-} from 'lucide-react';
+import { ChevronRight, ExternalLink, Trash2, Undo2, X } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Drawer,
+  DrawerClose,
   DrawerContent,
-  DrawerDescription,
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { Textarea } from '@/components/ui/textarea';
-import type { DaySlot } from '@/lib/dayRhythms';
-import { cn } from '@/lib/utils';
+import { slotLabel, type DaySlot } from '@/lib/dayRhythms';
 import type { TimeSlot, TripPlaceItem } from '@/types';
+
+/** What the sheet changes about a stop, saved together. */
+export interface StopChange {
+  dayNumber: number | null;
+  timeSlot: TimeSlot | null;
+  note: string;
+}
 
 export interface ItineraryItemDrawerProps {
   /** The stop being edited; null closes the sheet. */
@@ -31,119 +27,164 @@ export interface ItineraryItemDrawerProps {
   dayCount: number;
   slots: readonly DaySlot[];
   mapsHref: string | null;
-  directionsHref: string | null;
-  visited: boolean;
-  onMove: (dayNumber: number | null, slot: TimeSlot | null) => void;
+  onSave: (change: StopChange) => Promise<void>;
   onReturnToInbox: () => void;
-  /** Within its own buổi. Absent at that end of it. */
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  onSaveNote: (note: string) => Promise<void>;
   onRemove: () => void;
-  /** Absent when no saved place is behind the stop: nothing to open or check in to. */
+  /** Absent when no saved place is behind the stop: nothing to open. */
   onOpenPlace?: () => void;
-  onToggleVisited?: () => void;
   readOnly?: boolean;
 }
 
-function Choice({
-  active,
-  disabled,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  disabled: boolean;
-  onClick: () => void;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'h-10 rounded-full border px-3.5 text-sm font-medium disabled:opacity-50',
-        active
-          ? 'border-primary bg-primary text-primary-foreground'
-          : 'border-border bg-surface text-foreground-soft'
-      )}
-    >
-      {children}
-    </button>
-  );
-}
+const SELECT =
+  'flex h-11 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
-/** The note everyone on the trip reads. Typed text needs a save; a tap does not. */
-function StopNote({
-  note,
-  readOnly,
+function StopForm({
+  item,
+  name,
+  dayCount,
+  slots,
+  mapsHref,
   onSave,
-}: {
-  note: string;
-  readOnly: boolean;
-  onSave: (note: string) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState(note);
+  onReturnToInbox,
+  onRemove,
+  onOpenPlace,
+  readOnly = false,
+}: Omit<ItineraryItemDrawerProps, 'item' | 'onClose'> & { item: TripPlaceItem }) {
+  // A day the trip no longer has cannot be offered, so it reads as unplaced.
+  const [day, setDay] = useState(
+    item.dayNumber != null && item.dayNumber <= dayCount ? item.dayNumber : null
+  );
+  const [slot, setSlot] = useState(item.timeSlot);
+  const [note, setNote] = useState(item.note);
   const [saving, setSaving] = useState(false);
-  const changed = draft.trim() !== note.trim();
+  /** Asked in place: a second dialog over a closing sheet is hard to reach. */
+  const [asking, setAsking] = useState(false);
 
   const save = async () => {
     setSaving(true);
     try {
-      await onSave(draft);
+      await onSave({ dayNumber: day, timeSlot: slot, note: note.trim() });
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="space-y-2">
-      <label htmlFor="stop-note" className="text-sm font-medium">
-        Ghi chú cho cả nhóm
-      </label>
-      <Textarea
-        id="stop-note"
-        rows={2}
-        value={draft}
-        readOnly={readOnly}
-        placeholder="VD: nên đặt bàn trước"
-        onChange={(event) => setDraft(event.target.value)}
-      />
-      {changed && (
-        <Button size="sm" disabled={readOnly || saving} onClick={() => void save()}>
-          {saving ? 'Đang lưu…' : 'Lưu ghi chú'}
-        </Button>
-      )}
-    </div>
-  );
-}
+    <div className="space-y-3.5 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 break-words font-bold">{name}</p>
+        {onOpenPlace && (
+          <button
+            type="button"
+            onClick={onOpenPlace}
+            className="inline-flex min-h-10 shrink-0 items-center text-sm font-semibold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            Xem địa điểm
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
 
-/** Asks once, in place: a second dialog over a closing sheet is hard to reach. */
-function RemoveStop({ readOnly, onRemove }: { readOnly: boolean; onRemove: () => void }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking) {
-    return (
-      <Button
-        variant="ghost"
-        className="w-full text-destructive"
-        disabled={readOnly}
-        onClick={() => setAsking(true)}
-      >
-        <Trash2 className="h-4 w-4" /> Xoá khỏi chuyến
-      </Button>
-    );
-  }
-  return (
-    <div className="space-y-2 rounded-xl bg-surface-subtle p-3" role="alert">
-      <p className="text-sm">Xoá điểm này cùng ghi chú và phiếu của cả nhóm?</p>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="outline" onClick={() => setAsking(false)}>
-          Giữ lại
-        </Button>
-        <Button variant="destructive" disabled={readOnly} onClick={onRemove}>
-          Xoá
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="min-w-0 space-y-1.5">
+          <label htmlFor="stop-day" className="text-sm font-medium">
+            Ngày
+          </label>
+          <select
+            id="stop-day"
+            value={day ?? ''}
+            disabled={readOnly}
+            onChange={(e) => setDay(e.target.value ? Number(e.target.value) : null)}
+            className={SELECT}
+          >
+            <option value="">Chưa xếp</option>
+            {Array.from({ length: dayCount }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                Ngày {n}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <label htmlFor="stop-slot" className="text-sm font-medium">
+            Buổi
+          </label>
+          <select
+            id="stop-slot"
+            value={slot ?? ''}
+            disabled={readOnly}
+            onChange={(e) => setSlot(e.target.value || null)}
+            className={SELECT}
+          >
+            <option value="">Chưa rõ buổi</option>
+            {slots.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+            {/* The trip's rhythm can change under a stop; keep what it had. */}
+            {slot && !slots.some((s) => s.id === slot) && (
+              <option value={slot}>{slotLabel(slot) || slot}</option>
+            )}
+          </select>
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="stop-note" className="text-sm font-medium">
+          Ghi chú
+        </label>
+        <Textarea
+          id="stop-note"
+          rows={2}
+          value={note}
+          readOnly={readOnly}
+          placeholder="VD: nên đặt bàn trước"
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </div>
+
+      {asking ? (
+        <div className="space-y-2 rounded-xl bg-surface-subtle p-3" role="alert">
+          <p className="text-sm">Xoá điểm này cùng ghi chú và phiếu của cả nhóm?</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button variant="outline" onClick={() => setAsking(false)}>
+              Giữ lại
+            </Button>
+            <Button variant="destructive" disabled={readOnly} onClick={onRemove}>
+              Xoá hẳn
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-2.5">
+          <Button
+            variant="outline"
+            className="text-destructive"
+            disabled={readOnly || saving}
+            onClick={() => setAsking(true)}
+          >
+            <Trash2 className="h-4 w-4" /> Xoá
+          </Button>
+          <Button className="flex-1" disabled={readOnly || saving} onClick={() => void save()}>
+            {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+          </Button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap justify-between gap-2 border-t border-border/70 pt-2">
+        {mapsHref && (
+          <a
+            href={mapsHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+          >
+            <ExternalLink className="h-4 w-4" aria-hidden="true" /> Google Maps
+          </a>
+        )}
+        <Button variant="ghost" size="sm" disabled={readOnly} onClick={onReturnToInbox}>
+          <Undo2 className="h-4 w-4" /> Trả về hộp gom
         </Button>
       </div>
     </div>
@@ -151,144 +192,25 @@ function RemoveStop({ readOnly, onRemove }: { readOnly: boolean; onRemove: () =>
 }
 
 /**
- * Everything you can do to one stop. It keeps the itinerary itself readable:
- * two selects and three icons on every row made the plan look like a form.
- * Choices apply at once; only the note, being typed, has a save button.
+ * Editing one stop, laid out as SCR-11 of the prototype: the place, when, a
+ * note, then delete and save side by side. Been-there and directions are on the
+ * card itself, where they are needed on the street.
  */
-export function ItineraryItemDrawer({
-  item,
-  name,
-  onClose,
-  dayCount,
-  slots,
-  mapsHref,
-  directionsHref,
-  visited,
-  onMove,
-  onReturnToInbox,
-  onMoveUp,
-  onMoveDown,
-  onSaveNote,
-  onRemove,
-  onOpenPlace,
-  onToggleVisited,
-  readOnly = false,
-}: ItineraryItemDrawerProps) {
-  const linkClass = cn(buttonVariants({ variant: 'outline' }), 'w-full');
+export function ItineraryItemDrawer({ item, onClose, ...rest }: ItineraryItemDrawerProps) {
   return (
     <Drawer open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <DrawerContent className="max-h-[88vh]">
-        <DrawerHeader>
-          <DrawerTitle>{name}</DrawerTitle>
-          <DrawerDescription>Đổi ngày, buổi, thứ tự hoặc ghi chú.</DrawerDescription>
+        <DrawerHeader className="flex items-center justify-between gap-2 pb-2">
+          <DrawerTitle>Sửa mục lịch trình</DrawerTitle>
+          <DrawerClose
+            aria-label="Đóng"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </DrawerClose>
         </DrawerHeader>
-
-        {item && (
-          <div className="space-y-5 overflow-y-auto px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-            <div role="group" aria-label="Ngày" className="space-y-2">
-              <p className="text-sm font-medium">Ngày</p>
-              <div className="flex flex-wrap gap-2">
-                {Array.from({ length: dayCount }, (_, i) => i + 1).map((day) => (
-                  <Choice
-                    key={day}
-                    active={item.dayNumber === day}
-                    disabled={readOnly}
-                    onClick={() => onMove(day, item.timeSlot)}
-                  >
-                    {`Ngày ${day}`}
-                  </Choice>
-                ))}
-                <Choice
-                  active={item.dayNumber == null}
-                  disabled={readOnly}
-                  onClick={() => onMove(null, item.timeSlot)}
-                >
-                  Chưa xếp
-                </Choice>
-              </div>
-            </div>
-
-            <div role="group" aria-label="Buổi" className="space-y-2">
-              <p className="text-sm font-medium">Buổi</p>
-              <div className="flex flex-wrap gap-2">
-                {slots.map((slot) => (
-                  <Choice
-                    key={slot.id}
-                    active={item.timeSlot === slot.id}
-                    disabled={readOnly}
-                    // Tapping the chosen one again clears it.
-                    onClick={() =>
-                      onMove(item.dayNumber, item.timeSlot === slot.id ? null : slot.id)
-                    }
-                  >
-                    {slot.label}
-                  </Choice>
-                ))}
-              </div>
-            </div>
-
-            {(onMoveUp || onMoveDown) && (
-              <div role="group" aria-label="Thứ tự trong buổi" className="space-y-2">
-                <p className="text-sm font-medium">Thứ tự trong buổi</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" disabled={readOnly || !onMoveUp} onClick={onMoveUp}>
-                    <ArrowUp className="h-4 w-4" /> Đi trước
-                  </Button>
-                  <Button variant="outline" disabled={readOnly || !onMoveDown} onClick={onMoveDown}>
-                    <ArrowDown className="h-4 w-4" /> Đi sau
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* Keyed by stop, so one stop's unsaved text never shows on another. */}
-            <StopNote key={item.id} note={item.note} readOnly={readOnly} onSave={onSaveNote} />
-
-            <div className="grid grid-cols-2 gap-2">
-              {mapsHref && (
-                <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" /> Google Maps
-                </a>
-              )}
-              {directionsHref && (
-                <a
-                  href={directionsHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={linkClass}
-                >
-                  <Navigation className="h-4 w-4" aria-hidden="true" /> Chỉ đường
-                </a>
-              )}
-              {onOpenPlace && (
-                <Button variant="outline" onClick={onOpenPlace}>
-                  <Info className="h-4 w-4" /> Xem chi tiết
-                </Button>
-              )}
-              {onToggleVisited && (
-                <Button
-                  variant={visited ? 'secondary' : 'outline'}
-                  aria-pressed={visited}
-                  disabled={readOnly}
-                  onClick={onToggleVisited}
-                >
-                  {visited ? <Check className="h-4 w-4" /> : <Footprints className="h-4 w-4" />}
-                  Đã đến
-                </Button>
-              )}
-            </div>
-
-            <Button
-              variant="ghost"
-              className="w-full"
-              disabled={readOnly}
-              onClick={onReturnToInbox}
-            >
-              <Undo2 className="h-4 w-4" /> Trả về hộp gom
-            </Button>
-            <RemoveStop key={`remove-${item.id}`} readOnly={readOnly} onRemove={onRemove} />
-          </div>
-        )}
+        {/* Keyed by stop, so one stop's unsaved text never shows on another. */}
+        {item && <StopForm key={item.id} item={item} {...rest} />}
       </DrawerContent>
     </Drawer>
   );

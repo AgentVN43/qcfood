@@ -1,4 +1,5 @@
 import { NavLink, useSearchParams } from 'react-router-dom';
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -13,6 +14,7 @@ export interface TabItem {
   /** Value written to the query param. */
   value: string;
   label: string;
+  icon?: LucideIcon;
   /** Optional count shown after the label. */
   count?: number;
 }
@@ -42,18 +44,19 @@ export function Tabs({ items, param = 'tab', label = 'Mục của chuyến đi',
         {items.map((item) => {
           const isActive = item.value === active;
           return (
-            <li key={item.value}>
+            <li key={item.value} className={cn(item.icon && 'flex-1')}>
               <NavLink
                 to={`?${param}=${item.value}`}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'relative flex h-11 items-center gap-1.5 whitespace-nowrap px-3 text-sm font-medium transition-colors',
+                  'relative flex h-11 items-center justify-center gap-1.5 whitespace-nowrap px-2 text-sm font-medium transition-colors',
                   'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors',
                   isActive
                     ? 'text-primary after:bg-primary'
                     : 'text-muted-foreground after:bg-transparent hover:text-foreground'
                 )}
               >
+                {item.icon && <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
                 {item.label}
                 {item.count !== undefined && (
                   <span className="tabular text-xs text-muted-foreground">{item.count}</span>
