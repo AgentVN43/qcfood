@@ -2,18 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { Camera, Link2, LocateFixed, MapPin, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/chip';
+import { SingleChips, ToggleChips } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
+import { SelectField } from '@/components/ui/select-field';
+import { Segmented } from '@/components/ui/segmented';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { CategoryChips } from '@/components/CategoryChips';
 import { MapsSmartInput } from '@/components/MapsSmartInput';
 import { NearbyMatches } from '@/components/NearbyMatches';
 import { useCurrentPosition } from '@/hooks/useCurrentPosition';
+import { countByDestination, destinationOptions } from '@/lib/destinations';
 import { findNearby } from '@/lib/nearby';
 import { defaultTypeOf, typesOfGroup } from '@/lib/placeTypes';
 import type { TravelCategoryId } from '@/lib/travelCategories';
 import * as places from '@/services/placesService';
 import { MEAL_TIMES, type Category, type FoodNote, type LocationAlbum, type Tag } from '@/types';
-import { cn } from '@/lib/utils';
 
 /**
  * The fields that describe a place, shared by `/add` and the trip's add drawer.
@@ -48,8 +51,6 @@ const SOURCES: { id: Source; label: string; icon: typeof Link2 }[] = [
   { id: 'manual', label: 'Nhập tay', icon: Pencil },
 ];
 
-const SELECT_CLASS = 'flex h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm';
-
 interface PlaceIdentityFieldsProps {
   value: PlaceIdentity;
   onChange: Dispatch<SetStateAction<PlaceIdentity>>;
@@ -62,6 +63,8 @@ interface PlaceIdentityFieldsProps {
   scan?: ReactNode;
   /** Off for something that will not be saved as a place. */
   showDestination?: boolean;
+  /** Món and bữa right under the type, where the form is one page. */
+  dishFields?: ReactNode;
   disabled?: boolean;
 }
 
@@ -73,6 +76,7 @@ export function PlaceIdentityFields({
   onPickNearby,
   scan,
   showDestination = true,
+  dishFields,
   disabled = false,
 }: PlaceIdentityFieldsProps) {
   const [source, setSource] = useState<Source>('maps');
@@ -125,28 +129,27 @@ export function PlaceIdentityFields({
         disabled={disabled}
       />
 
-      {isNew && (
-        <div
-          role="group"
-          aria-label="Cách nhập thông tin quán"
-          className="flex gap-1 rounded-xl bg-surface-subtle p-1"
-        >
-          {SOURCES.filter(({ id }) => id !== 'scan' || scan).map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => chooseSource(id)}
-              aria-pressed={source === id}
-              className={cn(
-                'flex flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-2 text-xs font-medium transition-colors',
-                source === id ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground'
-              )}
-            >
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {label}
-            </button>
-          ))}
+      {types.length > 0 && (
+        <div role="group" aria-label="Phân loại" className="space-y-1.5">
+          <p className="text-sm font-medium">Phân loại</p>
+          <SingleChips
+            options={types.map(({ id, name }) => ({ id, label: name }))}
+            value={value.categoryId}
+            onChange={(categoryId) => onChange((current) => ({ ...current, categoryId }))}
+            disabled={disabled}
+          />
         </div>
+      )}
+
+      {dishFields}
+
+      {isNew && (
+        <Segmented
+          label="Cách nhập thông tin quán"
+          options={scan ? SOURCES : SOURCES.filter(({ id }) => id !== 'scan')}
+          value={source}
+          onChange={chooseSource}
+        />
       )}
 
       {source === 'maps' && (
@@ -210,63 +213,23 @@ export function PlaceIdentityFields({
         />
       </div>
 
-      {(types.length > 0 || showDestination) && (
-        <div className={cn('grid gap-3', types.length > 0 && showDestination && 'grid-cols-2')}>
-          {types.length > 0 && (
-            <div className="space-y-1">
-              <label htmlFor="category" className="text-sm font-medium">
-                Phân loại
-              </label>
-              <select
-                id="category"
-                className={SELECT_CLASS}
-                value={value.categoryId}
-                onChange={(event) => {
-                  const categoryId = event.target.value;
-                  onChange((current) => ({ ...current, categoryId }));
-                }}
-              >
-                {types.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* A select, not free text: text that matched no destination used to be
-              dropped without a word, and the place then vanished from every list
-              that filters by destination, the trip's picker included. */}
-          {showDestination && (
-            <div className="space-y-1">
-              <label htmlFor="location" className="text-sm font-medium">
-                Điểm đến
-              </label>
-              <select
-                id="location"
-                className={SELECT_CLASS}
-                value={value.destinationId}
-                onChange={(event) => {
-                  const destinationId = event.target.value;
-                  onChange((current) => ({ ...current, destinationId }));
-                }}
-              >
-                <option value="">Chưa chọn</option>
-                {(destinations ?? []).map((destination) => (
-                  <option key={destination.id} value={destination.id}>
-                    {destination.name}
-                  </option>
-                ))}
-                {value.destinationId !== '' &&
-                  !(destinations ?? []).some((d) => d.id === value.destinationId) && (
-                    <option value={value.destinationId}>
-                      {destinations === null ? 'Đang tải…' : 'Điểm đến đã ẩn'}
-                    </option>
-                  )}
-              </select>
-            </div>
-          )}
+      {/* A select, not free text: text that matched no destination used to be
+          dropped without a word, and the place then vanished from every list
+          that filters by destination, the trip's picker included. */}
+      {showDestination && (
+        <div className="space-y-1">
+          <label htmlFor="location" className="text-sm font-medium">
+            Điểm đến
+          </label>
+          <SelectField
+            id="location"
+            title="Điểm đến"
+            emptyLabel="Chưa chọn"
+            unknownLabel={destinations === null ? 'Đang tải…' : 'Điểm đến đã ẩn'}
+            options={destinationOptions(destinations ?? [], countByDestination(knownPlaces))}
+            value={value.destinationId}
+            onChange={(destinationId) => onChange((current) => ({ ...current, destinationId }))}
+          />
         </div>
       )}
 
@@ -276,33 +239,6 @@ export function PlaceIdentityFields({
         </p>
       )}
     </>
-  );
-}
-
-export function ToggleChips({
-  options,
-  value,
-  onChange,
-}: {
-  options: readonly { id: string; label: string }[];
-  value: readonly string[];
-  onChange: (next: string[]) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map(({ id, label }) => {
-        const active = value.includes(id);
-        return (
-          <Chip
-            key={id}
-            active={active}
-            onClick={() => onChange(active ? value.filter((v) => v !== id) : [...value, id])}
-          >
-            {label}
-          </Chip>
-        );
-      })}
-    </div>
   );
 }
 
@@ -358,21 +294,11 @@ export function PublicSwitch({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-center justify-between rounded-lg border border-border p-3">
-      <span>
-        <span className="text-sm font-medium">Chia sẻ công khai</span>
-        <span className="block text-xs text-muted-foreground">
-          Người khác có thể xem và đánh giá quán này.
-        </span>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label="Chia sẻ công khai"
-        className="h-5 w-9 accent-primary"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-    </label>
+    <SwitchRow
+      label="Chia sẻ công khai"
+      description="Người khác có thể xem và đánh giá quán này."
+      checked={checked}
+      onChange={onChange}
+    />
   );
 }

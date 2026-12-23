@@ -128,29 +128,32 @@ describe('auth login screen', () => {
 
     await user.type(screen.getByLabelText('Email'), 'new@example.com');
     await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
-    await user.type(screen.getByLabelText('Nhập lại mật khẩu'), 'secret123');
+    await user.type(screen.getByLabelText('Username'), 'New_User');
     await user.click(screen.getByRole('button', { name: 'Đăng ký' }));
 
     await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1));
     expect(signUp.mock.calls[0]?.[0]).toMatchObject({
       email: 'new@example.com',
       password: 'secret123',
+      options: { data: { username: 'new_user' } },
     });
     // No session in the mock → confirmation email notice.
     expect(await screen.findByTestId('signup-confirm')).toBeInTheDocument();
   });
 
-  it('rejects a signup when passwords do not match', async () => {
+  it('rejects a signup with a username friends could not type', async () => {
     const user = userEvent.setup();
     renderSettings();
 
     await user.click(await screen.findByRole('button', { name: 'Đăng ký' }));
     await user.type(screen.getByLabelText('Email'), 'new@example.com');
+    await user.type(screen.getByLabelText('Username'), 'tên có dấu');
     await user.type(screen.getByLabelText('Mật khẩu'), 'secret123');
-    await user.type(screen.getByLabelText('Nhập lại mật khẩu'), 'khác-hẳn');
     await user.click(screen.getByRole('button', { name: 'Đăng ký' }));
 
-    expect(await screen.findByText('Mật khẩu nhập lại không khớp.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Chỉ dùng chữ thường, số và dấu gạch dưới.')
+    ).toBeInTheDocument();
     expect(signUp).not.toHaveBeenCalled();
   });
 

@@ -55,3 +55,65 @@ export function ChipRow({ className, ...props }: React.HTMLAttributes<HTMLDivEle
     />
   );
 }
+
+interface ChoiceProps {
+  options: readonly { id: string; label: string }[];
+  disabled?: boolean;
+}
+
+/** Past this many, the rest waits behind «Xem thêm»: lists grow with the data. */
+const FOLD_AT = 12;
+
+function ChoiceChips({
+  options,
+  isOn,
+  onTap,
+  disabled = false,
+}: ChoiceProps & { isOn: (id: string) => boolean; onTap: (id: string) => void }) {
+  const [all, setAll] = React.useState(false);
+  // One or two left over are not worth a tap to see, and what is chosen always shows.
+  const folded = !all && options.length > FOLD_AT + 2;
+  const shown = folded ? options.filter((o, i) => i < FOLD_AT || isOn(o.id)) : options;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {shown.map(({ id, label }) => (
+        <Chip key={id} active={isOn(id)} disabled={disabled} onClick={() => onTap(id)}>
+          {label}
+        </Chip>
+      ))}
+      {folded && shown.length < options.length && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className={cn(BASE, 'border-transparent text-primary')}
+        >
+          Xem thêm {options.length - shown.length}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Any number of choices, wrapping over lines. */
+export function ToggleChips({
+  value,
+  onChange,
+  ...rest
+}: ChoiceProps & { value: readonly string[]; onChange: (next: string[]) => void }) {
+  return (
+    <ChoiceChips
+      {...rest}
+      isOn={(id) => value.includes(id)}
+      onTap={(id) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id])}
+    />
+  );
+}
+
+/** Exactly one choice: tapping another moves it, tapping the same one keeps it. */
+export function SingleChips({
+  value,
+  onChange,
+  ...rest
+}: ChoiceProps & { value: string; onChange: (next: string) => void }) {
+  return <ChoiceChips {...rest} isOn={(id) => id === value} onTap={onChange} />;
+}

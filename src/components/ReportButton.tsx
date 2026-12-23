@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ToggleChips } from '@/components/PlaceFields';
+import { ToggleChips } from '@/components/ui/chip';
 import { useToast } from '@/components/Toast';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { REPORT_NOTE_MAX, REPORT_REASONS, reportProblem } from '@/lib/reportReasons';

@@ -177,3 +177,11 @@ export function emptySlots(
   const taken = new Set(dayItems.map((item) => item.timeSlot).filter(Boolean));
   return slots.filter((slot) => !taken.has(slot.id));
 }
+
+/** The days of a trip as choices for a `SelectField`. */
+export function dayOptions(dayCount: number): { id: string; label: string }[] {
+  return Array.from({ length: dayCount }, (_, i) => ({
+    id: String(i + 1),
+    label: `Ngày ${i + 1}`,
+  }));
+}

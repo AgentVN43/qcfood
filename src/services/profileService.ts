@@ -1,4 +1,4 @@
-import { getAuthContext } from './supabase';
+import { getAuthContext, getSupabase } from './supabase';
 
 /** The signed-in user's own profile fields that they can edit. */
 export interface MyProfile {
@@ -14,10 +14,23 @@ export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
  */
 export function validateUsername(value: string): string | null {
   const v = value.trim().toLowerCase();
-  if (v.length < 3) return 'Tên đăng nhập cần ít nhất 3 ký tự.';
-  if (v.length > 20) return 'Tên đăng nhập tối đa 20 ký tự.';
+  if (v.length < 3) return 'Username cần ít nhất 3 ký tự.';
+  if (v.length > 20) return 'Username tối đa 20 ký tự.';
   if (!USERNAME_PATTERN.test(v)) return 'Chỉ dùng chữ thường, số và dấu gạch dưới.';
   return null;
+}
+
+/**
+ * Asked while signing up, before there is an account. Not being able to ask must
+ * not stop someone from joining: the unique index has the last word either way.
+ */
+export async function isUsernameFree(username: string): Promise<boolean> {
+  try {
+    const result = await getSupabase()?.rpc('username_available', { p_username: username });
+    return result?.data !== false;
+  } catch {
+    return true;
+  }
 }
 
 export async function getMyProfile(): Promise<MyProfile | null> {
@@ -50,7 +63,7 @@ export async function setMyUsername(username: string): Promise<void> {
     .update({ username: normalized })
     .eq('id', ctx.userId);
   if (error) {
-    if (error.code === '23505') throw new Error('Tên đăng nhập này đã có người dùng.');
+    if (error.code === '23505') throw new Error('Username này đã có người dùng.');
     throw new Error(error.message);
   }
 }

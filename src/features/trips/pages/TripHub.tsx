@@ -20,6 +20,7 @@ import { ExpenseFormDrawer } from '@/features/expenses/components/ExpenseFormDra
 import { TripHero } from '../components/TripHero';
 import { TravelFab } from '../components/TravelFab';
 import { QuickAddDrawer } from '../components/QuickAddDrawer';
+import { InviteLink } from '../components/InviteLink';
 import { MembersDrawer } from '../components/MembersDrawer';
 import { ItineraryTab } from '../components/ItineraryTab';
 import type { StopChange } from '../components/ItineraryItemDrawer';
@@ -521,6 +522,7 @@ export function TripHubPage() {
   }
 
   const destination = destinations.find((d) => d.id === trip.destinationId);
+  const me = members.find((m) => m.userId !== null && m.userId === myUserId);
 
   return (
     <div className="space-y-4">
@@ -595,6 +597,7 @@ export function TripHubPage() {
       {tab === 'memories' && (
         <MemoriesTab
           memories={tripMemories}
+          dayDates={dayDates}
           stopName={stopLabel}
           myUserId={myUserId}
           onImport={() => setPhotoImport(true)}
@@ -708,8 +711,28 @@ export function TripHubPage() {
         open={membersOpen}
         onOpenChange={setMembersOpen}
         members={members}
-        ownerName={members.find((m) => m.userId === trip.ownerId)?.displayName ?? ''}
         isOwner={myUserId !== null && myUserId === trip.ownerId}
+        inviteLink={
+          <InviteLink
+            tripId={trip.id}
+            tripName={trip.name}
+            isOwner={myUserId !== null && myUserId === trip.ownerId}
+          />
+        }
+        {...(me && me.role !== 'owner'
+          ? {
+              onLeave: async () => {
+                const result = await tripMembers.removeTripMember(me.id);
+                if (!result.ok) {
+                  throw new Error(
+                    'Bạn đang có tên trong một khoản chi. Nhờ nhóm bỏ tên bạn khỏi khoản đó trước.'
+                  );
+                }
+                toast('Đã rời chuyến.', 'success');
+                navigate('/trips', { replace: true });
+              },
+            }
+          : {})}
         disabled={offline}
         onAdd={async (draft) => {
           await tripMembers.addTripMember(trip.id, draft);

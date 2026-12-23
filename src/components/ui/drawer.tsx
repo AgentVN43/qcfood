@@ -3,12 +3,21 @@ import { X } from 'lucide-react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 import { cn } from '@/lib/utils';
 
+const InsideDrawer = React.createContext(false);
+
 const Drawer = ({
   shouldScaleBackground = true,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
-  <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
-);
+}: React.ComponentProps<typeof DrawerPrimitive.Root>) => {
+  // A sheet opened from inside another has to tell the one below, or dragging
+  // and closing act on both.
+  const nested = React.useContext(InsideDrawer);
+  return nested ? (
+    <DrawerPrimitive.NestedRoot {...props} />
+  ) : (
+    <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
+  );
+};
 Drawer.displayName = 'Drawer';
 
 const DrawerTrigger = DrawerPrimitive.Trigger;
@@ -42,7 +51,7 @@ const DrawerContent = React.forwardRef<
       {...props}
     >
       <div className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-muted" />
-      {children}
+      <InsideDrawer.Provider value>{children}</InsideDrawer.Provider>
     </DrawerPrimitive.Content>
   </DrawerPortal>
 ));

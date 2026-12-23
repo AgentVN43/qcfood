@@ -122,10 +122,16 @@ export async function removeTripMember(
   if ((member as { role?: TripMemberRole } | null)?.role === 'owner') {
     return { ok: false, reason: 'owner' };
   }
-  const { error } = await ctx.client.from('trip_members').delete().eq('id', memberId);
+  const { data: gone, error } = await ctx.client
+    .from('trip_members')
+    .delete()
+    .eq('id', memberId)
+    .select('id');
   if (error) {
     if (error.code === '23503') return { ok: false, reason: 'in_use' };
     throw new Error(error.message);
   }
+  // RLS refuses by deleting nothing, without an error.
+  if (!gone || gone.length === 0) throw new Error('Bạn không có quyền bỏ người này.');
   return { ok: true };
 }

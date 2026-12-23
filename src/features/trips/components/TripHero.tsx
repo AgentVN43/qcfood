@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Plus, Settings, Share2 } from 'lucide-react';
+import { InitialAvatar } from '@/components/ui/initial-avatar';
 import { formatVndShort, shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { budgetState } from '@/features/expenses/utils/splitCalculator';
@@ -42,9 +43,7 @@ export function TripHero({
   const stack = (
     <>
       {members.slice(0, 4).map((m) => (
-        <span key={m.id} title={m.displayName} className={cn(dot, 'bg-primary')}>
-          {m.displayName.trim().charAt(0).toUpperCase() || '?'}
-        </span>
+        <InitialAvatar key={m.id} name={m.displayName} className={dot} />
       ))}
       {members.length > 4 && (
         <span className={cn(dot, 'bg-black/50')}>+{members.length - 4}</span>

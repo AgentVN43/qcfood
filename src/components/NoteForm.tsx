@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { StepBar } from '@/components/ui/step-bar';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { Textarea } from '@/components/ui/textarea';
 import {
   PlaceDishFields,
@@ -204,11 +206,22 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
     }
   };
 
+  const dishFields = isFood && (
+    <PlaceDishFields
+      tags={tags}
+      onTagsChange={setTags}
+      mealTimes={mealTimes}
+      onMealTimesChange={setMealTimes}
+    />
+  );
+
   const identityFields = (
     <PlaceIdentityFields
       value={identity}
       onChange={setIdentity}
       isNew={mode === 'add'}
+      // Adding asks for these on step two.
+      dishFields={mode === 'edit' && dishFields}
       knownPlaces={knownPlaces}
       onPickNearby={(place) => navigate(`/place/${place.id}`)}
     />
@@ -216,28 +229,11 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
 
   const detailFields = (
     <>
-      {isFood && (
-        <PlaceDishFields
-          tags={tags}
-          onTagsChange={setTags}
-          mealTimes={mealTimes}
-          onMealTimesChange={setMealTimes}
-        />
-      )}
+      {mode === 'add' && dishFields}
 
       {!sharedOnly && (
         <>
-          <label className="flex items-center justify-between rounded-lg border border-border p-3">
-            <span className="text-sm font-medium">Đã đến</span>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Đã đến"
-              className="h-5 w-9 accent-primary"
-              checked={visited}
-              onChange={(event) => setVisited(event.target.checked)}
-            />
-          </label>
+          <SwitchRow label="Đã đến" checked={visited} onChange={setVisited} />
 
           <PublicSwitch checked={isPublic} onChange={setIsPublic} />
         </>
@@ -300,17 +296,7 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
 
   return (
     <div className="space-y-4">
-      <ol className="flex items-center gap-2" aria-label={`Bước ${step === 'identify' ? 1 : 2} trên 2`}>
-        {['identify', 'details'].map((s, i) => (
-          <li
-            key={s}
-            className={cn(
-              'h-1 flex-1 rounded-full',
-              i === 0 || step === 'details' ? 'bg-primary' : 'bg-surface-subtle'
-            )}
-          />
-        ))}
-      </ol>
+      <StepBar step={step === 'identify' ? 1 : 2} total={2} />
 
       {/* Hidden, not unmounted, so going back finds the step as it was left. */}
       <div className={cn('space-y-4', step !== 'identify' && 'hidden')}>

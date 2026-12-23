@@ -1,5 +1,5 @@
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
-import { TRAVEL_CATEGORY_IDS, type TravelCategoryId } from '@/lib/travelCategories';
+import { TRAVEL_CATEGORY_IDS, travelCategory, type TravelCategoryId } from '@/lib/travelCategories';
 import type { Category } from '@/types';
 
 /**
@@ -64,13 +64,16 @@ const known = new Map<string, { name: string; group: TypedGroup }>(
   )
 );
 
-/** The types to choose from in a group; `categories` are the eating-place ones. */
+/** The types to choose from in a group, catch-all last; `categories` are the
+ *  eating-place ones. */
 export function typesOfGroup(
   group: TravelCategoryId,
   categories: readonly Category[]
 ): readonly PlaceType[] {
   if (group === 'food') return categories;
-  return isTypedGroup(group) ? TYPES[group] : [];
+  if (!isTypedGroup(group)) return [];
+  const [catchAll, ...types] = TYPES[group];
+  return catchAll ? [...types, catchAll] : types;
 }
 
 /** What a place gets when its group is picked and no type has been chosen yet. */
@@ -87,6 +90,10 @@ export function placeGroup(categoryId: string | null | undefined): TravelCategor
   // A type this version does not know: certainly not somewhere to eat.
   return categoryId.startsWith('type-') ? 'other' : 'food';
 }
+
+/** A place's group as a list shows it: "Khác" there means nobody sorted it yet. */
+export const placeGroupLabel = (group: TravelCategoryId): string =>
+  group === 'other' ? 'Chưa phân loại' : travelCategory(group).label;
 
 export function placeTypeName(
   categoryId: string | null | undefined,

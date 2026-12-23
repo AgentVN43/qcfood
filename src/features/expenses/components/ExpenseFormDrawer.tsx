@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ConfirmDialog } from '@/components/ui/dialog';
-import { ToggleChips } from '@/components/PlaceFields';
+import { ConfirmInline } from '@/components/ui/confirm-inline';
+import { ToggleChips } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select-field';
 import {
   Drawer,
   DrawerContent,
@@ -35,9 +37,6 @@ export interface ExpenseFormDrawerProps {
 }
 
 const LABEL = 'text-sm font-medium';
-const SELECT =
-  'flex h-11 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
-
 /**
  * Add or edit one payment, laid out as the SCR-12 sheet of the prototype: what,
  * how much and which kind, who paid, one button. It all fits without scrolling. Shares are always recomputed evenly over the ticked members, which is
@@ -258,18 +257,17 @@ export function ExpenseFormDrawer({
               <label className={LABEL} htmlFor="expense-category">
                 Danh mục
               </label>
-              <select
+              <Select
                 id="expense-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as TravelCategoryId)}
-                className={SELECT}
               >
                 {TRAVEL_CATEGORIES.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -278,18 +276,13 @@ export function ExpenseFormDrawer({
               <label className={LABEL} htmlFor="expense-payer">
                 Ai trả tiền?
               </label>
-              <select
+              <SelectField
                 id="expense-payer"
+                title="Người trả"
+                options={members.map((m) => ({ id: m.id, label: m.displayName }))}
                 value={paidBy}
-                onChange={(e) => setPaidBy(e.target.value)}
-                className={SELECT}
-              >
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.displayName}
-                  </option>
-                ))}
-              </select>
+                onChange={setPaidBy}
+              />
             </div>
             <div className="min-w-0 space-y-1.5">
               <label className={LABEL} htmlFor="expense-date">
@@ -331,34 +324,36 @@ export function ExpenseFormDrawer({
               {error}
             </p>
           )}
-          <Button className="w-full" disabled={saving} onClick={() => void submit()}>
-            {saving ? 'Đang lưu…' : 'Lưu khoản chi'}
-          </Button>
-          {expense && onDelete && (
-            <Button
-              variant="ghost"
+          {confirmDelete ? (
+            <ConfirmInline
+              message="Xoá khoản này khỏi tổng chi và bảng chia tiền của cả nhóm?"
+              confirmLabel="Xoá hẳn"
               disabled={saving}
-              onClick={() => setConfirmDelete(true)}
-              className="text-destructive hover:text-destructive"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              Xoá khoản chi
-            </Button>
+              onCancel={() => setConfirmDelete(false)}
+              onConfirm={() => {
+                setConfirmDelete(false);
+                void remove();
+              }}
+            />
+          ) : (
+            <div className="flex gap-2.5">
+              {expense && onDelete && (
+                <Button
+                  variant="outline"
+                  className="text-destructive"
+                  disabled={saving}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" /> Xoá
+                </Button>
+              )}
+              <Button className="flex-1" disabled={saving} onClick={() => void submit()}>
+                {saving ? 'Đang lưu…' : 'Lưu khoản chi'}
+              </Button>
+            </div>
           )}
         </DrawerFooter>
       </DrawerContent>
-
-      <ConfirmDialog
-        open={confirmDelete}
-        title="Xoá khoản chi?"
-        description="Khoản này sẽ biến mất khỏi tổng chi và khỏi bảng chia tiền của cả nhóm."
-        confirmLabel="Xoá"
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => {
-          setConfirmDelete(false);
-          void remove();
-        }}
-      />
     </Drawer>
   );
 }

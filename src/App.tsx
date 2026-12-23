@@ -51,14 +51,19 @@ const TripListPage = lazy(() =>
 const TripEditorPage = lazy(() =>
   import("@/pages/TripEditor").then((m) => ({ default: m.TripEditorPage })),
 );
-const TripWizardPage = lazy(() =>
-  import("@/features/trips/pages/TripWizard").then((m) => ({
-    default: m.TripWizardPage,
+const TripCreatePage = lazy(() =>
+  import("@/features/trips/pages/TripCreate").then((m) => ({
+    default: m.TripCreatePage,
   })),
 );
 const TripHubPage = lazy(() =>
   import("@/features/trips/pages/TripHub").then((m) => ({
     default: m.TripHubPage,
+  })),
+);
+const InvitePage = lazy(() =>
+  import("@/features/trips/pages/InvitePage").then((m) => ({
+    default: m.InvitePage,
   })),
 );
 const SharedTripPage = lazy(() =>
@@ -96,6 +101,8 @@ export default function App() {
             <Routes>
               {/* Outside the gate: a shared itinerary must open with no account. */}
               <Route path="/t/:shareCode" element={<SharedTripPage />} />
+              {/* So does an invite: signing up is part of accepting it. */}
+              <Route path="/invite/:code" element={<InvitePage />} />
 
               <Route element={<PrivateArea />}>
                 <Route path="/" element={<DashboardPage />} />
@@ -108,7 +115,7 @@ export default function App() {
                   element={<Navigate to="/saved" replace />}
                 />
                 <Route path="/trips" element={<TripListPage />} />
-                <Route path="/trips/new" element={<TripWizardPage />} />
+                <Route path="/trips/new" element={<TripCreatePage />} />
                 <Route path="/trips/:id" element={<TripHubPage />} />
                 <Route path="/trips/:id/edit" element={<TripEditorPage />} />
                 <Route path="/destination/:id" element={<PlaceListPage />} />

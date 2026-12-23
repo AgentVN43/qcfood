@@ -14,6 +14,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Chip, ChipRow } from '@/components/ui/chip';
 import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select-field';
+import { countByDestination, destinationOptions } from '@/lib/destinations';
 import { useAuth } from '@/hooks/useAuth';
 import { useDirectory } from '@/hooks/useDirectory';
 import { useGoBack } from '@/hooks/useGoBack';
@@ -32,9 +35,6 @@ import { TRAVEL_CATEGORY_IDS } from '@/lib/travelCategories';
 const SCOPES = { all: 'Mọi địa điểm', saved: 'Muốn đi', revisit: 'Đáng quay lại (≥70%)' } as const;
 type Scope = keyof typeof SCOPES;
 const isScope = (value: string | null): value is Scope => value !== null && value in SCOPES;
-
-const SELECT =
-  'h-11 w-full min-w-0 truncate rounded-xl border border-border-strong bg-surface px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /**
  * One search for the whole directory, laid out as SCR-03 of the prototype:
@@ -94,6 +94,14 @@ export function SearchPage() {
           (scope !== 'revisit' || isWorthRevisiting(p, summaries[p.id]))
       ),
     [data, destinationId, scope, savedIds, summaries]
+  );
+  // Only destinations with something to find in them.
+  const destinations = useMemo(
+    () =>
+      destinationOptions(data?.destinations ?? [], countByDestination(data?.places ?? []), {
+        onlyUsed: true,
+      }),
+    [data]
   );
   // From the whole directory, so narrowing never hides the chip that is on.
   const options = useFilterOptions(data?.places ?? [], data?.categories ?? [], data?.tags ?? []);
@@ -188,31 +196,29 @@ export function SearchPage() {
       <ActiveFilterChips items={active} onClear={clearFilters} />
 
       <div className="grid grid-cols-2 gap-2.5">
-        <select
-          aria-label="Điểm đến"
+        <SelectField
+          title="Điểm đến"
+          emptyLabel="Tất cả điểm đến"
+          options={destinations}
           value={destinationId}
-          onChange={(e) => setDestinationId(e.target.value)}
-          className={SELECT}
-        >
-          <option value="">Tất cả điểm đến</option>
-          {data?.destinations.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-        <select
+          onChange={setDestinationId}
+          unknownLabel={
+            data
+              ? (data.destinations.find((d) => d.id === destinationId)?.name ?? 'Điểm đến đã ẩn')
+              : 'Đang tải…'
+          }
+        />
+        <Select
           aria-label="Phạm vi"
           value={scope}
           onChange={(e) => isScope(e.target.value) && setScope(e.target.value)}
-          className={SELECT}
         >
           {Object.entries(SCOPES).map(([id, label]) => (
             <option key={id} value={id}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <GroupChips

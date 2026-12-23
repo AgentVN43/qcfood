@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CalendarDays, Check, Copy, ExternalLink, MapPin, Users } from 'lucide-react';
+import { formatTripLength } from '@/components/DateRangePicker';
+import { DayPills, type DayPill } from '@/components/DayPills';
+import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { openMapsUrl } from '@/features/trips/utils/directions';
 import { travelCategory } from '@/lib/travelCategories';
 import { slotLabel } from '@/lib/dayRhythms';
-import { longDate, todayIso } from '@/lib/format';
+import { datesBetween, formatDateRange, shortDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { getMyProfile } from '@/services/profileService';
 import { getAuthContext } from '@/services/supabase';
@@ -46,18 +50,29 @@ export function SharedTripPage() {
     })();
   }, [shareCode]);
 
-  const days = useMemo(() => {
+  const pills = useMemo<DayPill[]>(() => {
     if (!trip) return [];
-    const numbers = [
-      ...new Set(trip.stops.map((s) => s.dayNumber).filter((n): n is number => n != null)),
-    ].sort((a, b) => a - b);
-    return numbers.map((dayNumber) => ({
-      dayNumber,
-      stops: trip.stops.filter((s) => s.dayNumber === dayNumber),
-    }));
+    const dates = datesBetween(trip.startDate, trip.endDate, 60);
+    const count = new Map<number, number>();
+    for (const stop of trip.stops) {
+      const day = stop.dayNumber ?? 0;
+      count.set(day, (count.get(day) ?? 0) + 1);
+    }
+    return [...count]
+      .sort(([a], [b]) => (a || Infinity) - (b || Infinity))
+      .map(([day, n]) => {
+        const date = dates[day - 1];
+        return {
+          day,
+          label: day ? `Ngày ${day}` : 'Chưa xếp',
+          count: n,
+          ...(date ? { sub: shortDate(date) } : {}),
+        };
+      });
   }, [trip]);
-
-  const unscheduled = trip?.stops.filter((s) => s.dayNumber == null) ?? [];
+  const [chosenDay, setChosenDay] = useState<number | null>(null);
+  const day = chosenDay ?? pills[0]?.day ?? 1;
+  const stops = trip?.stops.filter((s) => (s.dayNumber ?? 0) === day) ?? [];
 
   const copyText = async () => {
     if (!trip) return;
@@ -113,8 +128,10 @@ export function SharedTripPage() {
     );
   }
 
+  const length = formatTripLength(trip.startDate, trip.endDate);
+
   return (
-    <div className="mx-auto min-h-dvh max-w-lg bg-background pb-10">
+    <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-background">
       <header className="relative h-52 overflow-hidden">
         {trip.destinationImage ? (
           <img
@@ -127,13 +144,17 @@ export function SharedTripPage() {
         )}
         <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/75 to-transparent" />
         <div className="absolute inset-x-4 bottom-3 text-white">
+          <span className="mb-1.5 inline-block rounded-full bg-black/45 px-2.5 py-1 text-[11px] font-medium backdrop-blur-md">
+            Chỉ xem · Không cần tài khoản
+          </span>
           <h1 className="text-2xl font-bold leading-tight tracking-tight drop-shadow-md">
             {trip.name || 'Chuyến đi'}
           </h1>
           <p className="tabular mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-white/90">
             <span className="flex items-center gap-1.5">
               <CalendarDays className="h-4 w-4" aria-hidden="true" />
-              {longDate(trip.startDate)} – {longDate(trip.endDate)}
+              {formatDateRange(trip.startDate, trip.endDate)}
+              {length && ` · ${length}`}
             </span>
             {trip.destinationName && (
               <span className="flex items-center gap-1.5">
@@ -151,122 +172,116 @@ export function SharedTripPage() {
         </div>
       </header>
 
-      <div className="space-y-5 p-4">
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => void copyText()}>
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied ? 'Đã chép' : 'Chép lịch trình'}
-          </Button>
-        </div>
+      <main className="flex-1 space-y-4 p-4">
+        {pills.length > 0 && <DayPills items={pills} value={day} onChange={setChosenDay} />}
 
-        {trip.stops.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-border-strong bg-surface-subtle px-3.5 py-6 text-center text-sm text-muted-foreground">
-            Lịch trình này chưa có điểm nào được chốt.
-          </p>
-        )}
-
-        {days.map(({ dayNumber, stops }) => (
-          <section key={dayNumber} className="space-y-2">
-            <h2 className="text-base font-semibold tracking-tight">Ngày {dayNumber}</h2>
-            <ol className="space-y-2">
-              {stops.map((stop, index) => {
-                const category = travelCategory(stop.category);
-                return (
-                  <li
-                    key={`${dayNumber}-${index}`}
-                    className="flex items-start gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card"
-                  >
-                    <span
-                      className={cn(
-                        'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                        category.soft,
-                        category.text
-                      )}
-                    >
-                      <category.icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">
-                        {stop.timeSlot && (
-                          <span className="mr-1.5 text-muted-foreground">
-                            {slotLabel(stop.timeSlot)}
-                          </span>
-                        )}
-                        {stop.name || 'Chưa đặt tên'}
-                      </span>
-                      {stop.note && (
-                        <span className="block text-xs text-muted-foreground">{stop.note}</span>
-                      )}
-                      {(stop.mapsUrl || (stop.lat != null && stop.lng != null)) && (
-                        <a
-                          href={
-                            stop.mapsUrl ??
-                            `https://www.google.com/maps/search/?api=1&query=${stop.lat},${stop.lng}`
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer nofollow"
-                          className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline underline-offset-2"
-                        >
-                          Mở bản đồ
-                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                        </a>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
-        ))}
-
-        {unscheduled.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-base font-semibold tracking-tight">Chưa xếp ngày</h2>
-            <ul className="space-y-1.5">
-              {unscheduled.map((stop, index) => (
-                <li
-                  key={`u-${index}`}
-                  className="rounded-xl bg-surface-subtle px-3 py-2 text-sm"
-                >
-                  {stop.name || 'Chưa đặt tên'}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section className="space-y-2 rounded-2xl border border-border/70 bg-surface p-4 shadow-card">
-          <h2 className="text-base font-semibold tracking-tight">Chép chuyến này về mình</h2>
-          <p className="text-sm text-muted-foreground">
-            Tạo một chuyến mới trong tài khoản của bạn với đúng các điểm này — chọn ngày đi của
-            bạn, ngân sách và ghi chú của nhóm gốc không được sao chép.
-          </p>
-          <label className="block text-sm font-medium" htmlFor="clone-start">
-            Ngày bắt đầu
-          </label>
-          <Input
-            id="clone-start"
-            type="date"
-            className="tabular"
-            value={cloneStart}
-            onChange={(e) => setCloneStart(e.target.value)}
+        {trip.stops.length === 0 ? (
+          <EmptyState
+            icon={MapPin}
+            title="Lịch trình đang trống"
+            description="Chuyến này chưa có điểm nào được chốt."
           />
-          {signedIn ? (
-            <Button className="w-full" disabled={cloning} onClick={() => void clone()}>
-              {cloning ? 'Đang chép…' : 'Chép chuyến này'}
-            </Button>
-          ) : (
-            <Button variant="outline" className="w-full" onClick={() => navigate('/')}>
-              Đăng nhập để chép chuyến
-            </Button>
-          )}
-          {error && (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
+        ) : (
+          <ol className="space-y-2">
+            {stops.map((stop, index) => {
+              const category = travelCategory(stop.category);
+              // Typed by someone else and shown to the public: never used raw.
+              const mapsHref = openMapsUrl(
+                stop.mapsUrl,
+                null,
+                stop.lat != null && stop.lng != null ? { lat: stop.lat, lng: stop.lng } : null
+              );
+              return (
+                <li
+                  key={`${day}-${index}`}
+                  className="flex items-start gap-3 rounded-2xl border border-border/70 bg-surface p-3.5 shadow-card"
+                >
+                  <span
+                    className={cn(
+                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                      category.soft,
+                      category.text
+                    )}
+                  >
+                    <category.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {stop.timeSlot && (
+                      <span className="block text-xs font-medium text-muted-foreground">
+                        {slotLabel(stop.timeSlot)}
+                      </span>
+                    )}
+                    <span className="block break-words text-sm font-semibold">
+                      {stop.name || 'Chưa đặt tên'}
+                    </span>
+                    {stop.note && (
+                      <span className="block break-words text-xs text-muted-foreground">
+                        {stop.note}
+                      </span>
+                    )}
+                    {mapsHref && (
+                      <a
+                        href={mapsHref}
+                        target="_blank"
+                        rel="noopener noreferrer nofollow"
+                        className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs text-primary underline underline-offset-2"
+                      >
+                        Mở bản đồ
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      </a>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        <Button variant="ghost" className="w-full" onClick={() => void copyText()}>
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          {copied ? 'Đã chép' : 'Chép cả lịch trình dạng chữ'}
+        </Button>
+      </main>
+
+      <footer className="sticky bottom-0 space-y-2 border-t border-border/70 bg-surface/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur-lg">
+        {error && (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        )}
+        {signedIn ? (
+          <>
+            <div className="flex items-end gap-2.5">
+              <div className="w-36 shrink-0 space-y-1">
+                <label className="block text-xs font-medium" htmlFor="clone-start">
+                  Ngày bạn đi
+                </label>
+                <Input
+                  id="clone-start"
+                  type="date"
+                  className="tabular"
+                  value={cloneStart}
+                  onChange={(e) => setCloneStart(e.target.value)}
+                />
+              </div>
+              <Button
+                className="min-w-0 flex-1"
+                disabled={cloning || !cloneStart}
+                onClick={() => void clone()}
+              >
+                {cloning ? 'Đang sao chép…' : 'Sao chép về chuyến của tôi'}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Thành một chuyến riêng của bạn, không kèm ngân sách và ghi chú của nhóm gốc.
             </p>
-          )}
-        </section>
-      </div>
+          </>
+        ) : (
+          <Button className="w-full" onClick={() => navigate('/')}>
+            Đăng nhập để sao chép lịch trình này
+          </Button>
+        )}
+      </footer>
     </div>
   );
 }

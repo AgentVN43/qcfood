@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Search } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState } from '@/components/EmptyState';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { byPlaceCount, countByDestination } from '@/lib/destinations';
+import { normalize } from '@/lib/placeSearch';
 import * as places from '@/services/placesService';
 import type { FoodNote, LocationAlbum } from '@/types';
 
@@ -35,38 +37,17 @@ export function DestinationListPage() {
     void reload();
   }, [reload]);
 
-  // Đếm số địa điểm tại mỗi điểm đến
-  const placeCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    visiblePlaces.forEach((place) => {
-      if (place.locationAlbumId) {
-        counts[place.locationAlbumId] = (counts[place.locationAlbumId] || 0) + 1;
-      }
-    });
-    return counts;
-  }, [visiblePlaces]);
-
-  // Lọc danh sách điểm đến theo tìm kiếm
+  const counts = useMemo(() => countByDestination(visiblePlaces), [visiblePlaces]);
   const filteredDestinations = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return destinations;
-    return destinations.filter((d) => d.name.toLowerCase().includes(query));
-  }, [destinations, search]);
+    const needle = normalize(search);
+    return byPlaceCount(destinations, counts).filter((d) => normalize(d.name).includes(needle));
+  }, [destinations, counts, search]);
 
   return (
     <div className="space-y-4">
       <ScreenHeader title="Tất cả điểm đến" />
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          className="pl-9"
-          placeholder="Tìm kiếm điểm đến…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label="Tìm kiếm điểm đến"
-        />
-      </div>
+      <SearchInput label="Tìm điểm đến" value={search} onChange={setSearch} />
 
       {loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true">
@@ -78,7 +59,7 @@ export function DestinationListPage() {
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {filteredDestinations.map((destination) => {
-            const count = placeCounts[destination.id] || 0;
+            const count = counts.get(destination.id) ?? 0;
             return (
               <button
                 key={destination.id}

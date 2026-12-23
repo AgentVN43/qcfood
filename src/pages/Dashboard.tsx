@@ -1,13 +1,15 @@
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Compass, MapPin, Plus, Search } from 'lucide-react';
+import { Compass, MapPin, Plus, Search } from 'lucide-react';
 import { CardDestinations } from '@/components/CardDestinations';
 import { EmptyState } from '@/components/EmptyState';
 import { PlaceCardList, PlaceCardSkeletons } from '@/components/PlaceCardList';
 import { GroupChips, useFilterOptions } from '@/components/PlaceFilterBar';
 import { Button } from '@/components/ui/button';
+import { SelectField } from '@/components/ui/select-field';
 import { TravelFab } from '@/features/trips/components/TravelFab';
 import { useDirectory } from '@/hooks/useDirectory';
+import { byPlaceCount, countByDestination, destinationOptions } from '@/lib/destinations';
 import { matchesFilters, NO_FILTERS } from '@/lib/placeFilter';
 import type { TravelCategoryId } from '@/lib/travelCategories';
 
@@ -33,18 +35,12 @@ export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState<TravelCategoryId[]>([]);
 
-  const counts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const { locationAlbumId: id } of data?.places ?? []) {
-      if (id) map.set(id, (map.get(id) ?? 0) + 1);
-    }
-    return map;
-  }, [data]);
+  const counts = useMemo(() => countByDestination(data?.places ?? []), [data]);
 
   // A destination that has no places, or is gone, reads as "all of them".
   const wantedDestination = searchParams.get('dest') ?? '';
   const destinationId = counts.has(wantedDestination) ? wantedDestination : '';
-  const featured = data?.destinations.filter((d) => counts.has(d.id)) ?? [];
+  const featured = byPlaceCount(data?.destinations ?? [], counts).filter((d) => counts.has(d.id));
   const destination = featured.find((d) => d.id === destinationId);
 
   const here = useMemo(
@@ -60,32 +56,26 @@ export function DashboardPage() {
     <div className="space-y-4 pb-10">
       <h1 className="sr-only">Khám phá</h1>
 
-      <label className="relative block w-fit max-w-full">
-        <span className="block text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+      <div>
+        <label
+          htmlFor="explore-destination"
+          className="block text-[11px] font-bold uppercase tracking-wide text-muted-foreground"
+        >
           Đang khám phá
-        </span>
-        <span className="flex items-center gap-1.5 text-xl font-bold">
+        </label>
+        <div className="flex items-center gap-1.5">
           <MapPin className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-          <select
+          <SelectField
+            id="explore-destination"
+            title="Điểm đến"
+            emptyLabel="Tất cả điểm đến"
+            options={destinationOptions(featured, counts)}
             value={destinationId}
-            onChange={(e) =>
-              setSearchParams(e.target.value ? { dest: e.target.value } : {}, { replace: true })
-            }
-            className="h-10 min-w-0 max-w-full appearance-none truncate rounded-lg bg-transparent pr-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <option value="">Tất cả điểm đến</option>
-            {featured.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            className="pointer-events-none absolute bottom-2.5 right-0 h-5 w-5 text-muted-foreground"
-            aria-hidden="true"
+            onChange={(id) => setSearchParams(id ? { dest: id } : {}, { replace: true })}
+            className="h-10 border-0 bg-transparent pl-0 text-xl font-bold"
           />
-        </span>
-      </label>
+        </div>
+      </div>
 
       <Link
         to={destinationId ? `/search?dest=${destinationId}` : '/search'}

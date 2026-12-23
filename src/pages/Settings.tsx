@@ -1,339 +1,59 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Cloud,
-  Image as ImageIcon,
-  Pencil,
-  Plus,
+  ChevronRight,
+  Flag,
+  LogOut,
+  MapPin,
+  Store,
   Trash2,
+  Utensils,
+  type LucideIcon,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { ConfirmDialog } from '@/components/ui/dialog';
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from '@/components/ui/drawer';
+import { ManagedList } from '@/components/ManagedList';
 import { ReportedPlaces } from '@/components/ReportedPlaces';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { useToast } from '@/components/Toast';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { InitialAvatar } from '@/components/ui/initial-avatar';
+import { Input } from '@/components/ui/input';
 import * as db from '@/db/database';
-import * as places from '@/services/placesService';
 import { useAuth } from '@/hooks/useAuth';
+import { useDirectory } from '@/hooks/useDirectory';
+import { cn } from '@/lib/utils';
+import * as places from '@/services/placesService';
 import * as profile from '@/services/profileService';
+import { getReportedPlaces } from '@/services/reportsService';
+import * as trips from '@/services/tripsService';
 import type { Category, LocationAlbum, Tag } from '@/types';
 
-interface NamedItem {
-  id: string;
-  name: string;
-  imageUrl?: string;
-}
+const ROW =
+  'flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary';
+const CARD = 'divide-y divide-border/70 overflow-hidden rounded-2xl bg-surface shadow-card';
 
-interface ManagedListProps {
-  title: string;
-  items: NamedItem[];
-  addPlaceholder: string;
-  inUseMessage: string;
-  /** When true, shows an extra input for an external featured image URL. */
-  withImageUrl?: boolean;
-  imageUrlPlaceholder?: string;
-  /** When true, shows a search box that filters the list (for long lists). */
-  searchable?: boolean;
-  onAdd: (name: string, imageUrl?: string) => Promise<void>;
-  onUpdate: (id: string, name: string, imageUrl?: string) => Promise<void>;
-  onDelete: (id: string) => Promise<{ ok: true } | { ok: false; reason: 'in_use' }>;
-  onChanged: () => Promise<void>;
-}
-
-function ManagedList({
-  title,
-  items,
-  addPlaceholder,
-  inUseMessage,
-  withImageUrl = false,
-  imageUrlPlaceholder = 'Link ảnh đại diện (tuỳ chọn)',
-  searchable = false,
-  onAdd,
-  onUpdate,
-  onDelete,
-  onChanged,
-}: ManagedListProps) {
-  const { toast } = useToast();
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<NamedItem | null>(null);
-  const [name, setName] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [query, setQuery] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<NamedItem | null>(null);
-
-  const visibleItems = searchable && query.trim()
-    ? items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase()))
-    : items;
-
-  const resetForm = () => {
-    setEditing(null);
-    setName('');
-    setImageUrl('');
-  };
-
-  const openAdd = () => {
-    resetForm();
-    setOpen(true);
-  };
-
-  const openEdit = (item: NamedItem) => {
-    setEditing(item);
-    setName(item.name);
-    setImageUrl(item.imageUrl ?? '');
-    setOpen(true);
-  };
-
-  const handleSave = async () => {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      toast('Hãy nhập tên.', 'error');
-      return;
-    }
-    // Duplicate check ignores the item currently being edited.
-    if (
-      items.some(
-        (item) =>
-          item.id !== editing?.id && item.name.toLowerCase() === trimmed.toLowerCase()
-      )
-    ) {
-      toast('Tên này đã tồn tại.', 'error');
-      return;
-    }
-    const trimmedUrl = imageUrl.trim();
-    if (withImageUrl && trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
-      toast('Link ảnh phải bắt đầu bằng http:// hoặc https://', 'error');
-      return;
-    }
-    const url = withImageUrl && trimmedUrl ? trimmedUrl : undefined;
-    setSaving(true);
-    try {
-      if (editing) {
-        await onUpdate(editing.id, trimmed, url);
-      } else {
-        await onAdd(trimmed, url);
-      }
-      const wasEditing = editing !== null;
-      resetForm();
-      setOpen(false);
-      await onChanged();
-      toast(wasEditing ? `Đã cập nhật "${trimmed}".` : `Đã thêm "${trimmed}".`, 'success');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async (item: NamedItem) => {
-    const result = await onDelete(item.id);
-    setPendingDelete(null);
-    if (!result.ok) {
-      toast(inUseMessage, 'error');
-      return;
-    }
-    await onChanged();
-    toast(`Đã xoá "${item.name}".`, 'success');
-  };
-
+/** One line of the menu that opens a screen. */
+function MenuLink({
+  to,
+  icon: Icon,
+  label,
+  count,
+}: {
+  to: string;
+  icon: LucideIcon;
+  label: string;
+  count?: number | undefined;
+}) {
   return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">{title}</h2>
-        <Drawer
-          open={open}
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) resetForm();
-          }}
-        >
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={`Thêm ${title.toLowerCase()}`}
-            onClick={openAdd}
-          >
-            <Plus className="h-4 w-4" /> Thêm
-          </Button>
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle>
-                {editing ? `Sửa ${title.toLowerCase()}` : `Thêm ${title.toLowerCase()}`}
-              </DrawerTitle>
-              <DrawerDescription>Nhập thông tin rồi bấm Lưu.</DrawerDescription>
-            </DrawerHeader>
-            <div className="space-y-3 overflow-y-auto px-4">
-              <div className="space-y-1">
-                <label htmlFor={`${title}-name`} className="text-sm font-medium">
-                  Tên <span className="text-destructive">*</span>
-                </label>
-                <Input
-                  id={`${title}-name`}
-                  placeholder={addPlaceholder}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !withImageUrl) void handleSave();
-                  }}
-                  aria-label={addPlaceholder}
-                  autoFocus
-                />
-              </div>
-              {withImageUrl && (
-                <div className="space-y-1">
-                  <label htmlFor={`${title}-image`} className="text-sm font-medium">
-                    Ảnh đại diện
-                  </label>
-                  <Input
-                    id={`${title}-image`}
-                    type="url"
-                    inputMode="url"
-                    placeholder={imageUrlPlaceholder}
-                    value={imageUrl}
-                    onChange={(event) => setImageUrl(event.target.value)}
-                    aria-label={imageUrlPlaceholder}
-                  />
-                  {imageUrl.trim() && /^https?:\/\//i.test(imageUrl.trim()) && (
-                    <img
-                      src={imageUrl.trim()}
-                      alt="Xem trước ảnh đại diện"
-                      className="mt-1 h-28 w-full rounded-lg border border-border object-cover"
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-            <DrawerFooter>
-              <Button disabled={saving} onClick={() => void handleSave()}>
-                {saving ? 'Đang lưu…' : 'Lưu'}
-              </Button>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      </div>
-      {searchable && (
-        <Input
-          placeholder={`Tìm trong ${title.toLowerCase()}…`}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label={`Tìm ${title.toLowerCase()}`}
-        />
+    <Link to={to} className={ROW}>
+      <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count !== undefined && (
+        <span className="tabular text-xs text-muted-foreground">{count}</span>
       )}
-      <ul className="divide-y divide-border rounded-lg border border-border">
-        {visibleItems.map((item) => (
-          <li key={item.id} className="flex items-center gap-1 px-1 py-1 text-sm">
-            <button
-              type="button"
-              className="flex flex-1 items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-muted"
-              aria-label={`Sửa ${item.name}`}
-              onClick={() => openEdit(item)}
-            >
-              {withImageUrl &&
-                (item.imageUrl ? (
-                  <img
-                    src={item.imageUrl}
-                    alt={item.name}
-                    className="h-10 w-10 shrink-0 rounded-md object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    <ImageIcon className="h-4 w-4" />
-                  </div>
-                ))}
-              <span className="flex-1 truncate">{item.name}</span>
-              <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            </button>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={`Xoá ${item.name}`}
-              onClick={() => setPendingDelete(item)}
-            >
-              <Trash2 className="h-4 w-4 text-destructive" />
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        title={`Xoá "${pendingDelete?.name ?? ''}"?`}
-        description="Hành động này không thể hoàn tác."
-        confirmLabel="Xoá"
-        onConfirm={() => pendingDelete && void handleDelete(pendingDelete)}
-        onCancel={() => setPendingDelete(null)}
-      />
-    </section>
-  );
-}
-
-/**
- * Shows whether the ImageKit env vars were baked into this bundle and lets
- * the user ping the auth Worker — the two things that silently break
- * uploads on a misconfigured deploy.
- */
-function ImageKitDiagnostics() {
-  // const { toast } = useToast();
-  // const [checking, setChecking] = useState(false);
-
-  // const vars: Array<{ name: string; value: string | undefined }> = [
-  //   { name: 'VITE_IMAGEKIT_PUBLIC_KEY', value: import.meta.env.VITE_IMAGEKIT_PUBLIC_KEY },
-  //   { name: 'VITE_IMAGEKIT_URL_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_URL_ENDPOINT },
-  //   { name: 'VITE_IMAGEKIT_AUTH_ENDPOINT', value: import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT },
-  // ];
-
-  // const mask = (value: string) =>
-  //   value.length > 24 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
-
-  // const testAuth = async () => {
-  //   const endpoint = import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT;
-  //   if (!endpoint) {
-  //     toast('Thiếu VITE_IMAGEKIT_AUTH_ENDPOINT trong bundle này.', 'error');
-  //     return;
-  //   }
-  //   setChecking(true);
-  //   try {
-  //     const response = await fetch(endpoint);
-  //     const body = (await response.json()) as { token?: string; signature?: string };
-  //     if (response.ok && body.token && body.signature) {
-  //       toast('Worker auth OK — đã nhận được chữ ký upload.', 'success');
-  //     } else {
-  //       toast(`Worker trả về HTTP ${response.status} hoặc thiếu token/signature.`, 'error');
-  //     }
-  //   } catch (error) {
-  //     toast(
-  //       `Không gọi được Worker: ${error instanceof Error ? error.message : 'lỗi mạng'}`,
-  //       'error'
-  //     );
-  //   } finally {
-  //     setChecking(false);
-  //   }
-  // };
-
-  return (
-    <section className="space-y-2">
-      {/* <h2 className="font-semibold">Chẩn đoán ImageKit</h2>
-      <ul className="space-y-1 rounded-lg border border-border p-3 text-xs" data-testid="imagekit-diagnostics">
-        {vars.map(({ name, value }) => (
-          <li key={name} className="flex items-center justify-between gap-2">
-            <code>{name}</code>
-            {value ? (
-              <span className="text-success">✓ {mask(value)}</span>
-            ) : (
-              <span className="font-medium text-destructive">✗ thiếu trong bundle</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      <Button variant="outline" disabled={checking} onClick={() => void testAuth()}>
-        {checking ? 'Đang kiểm tra…' : 'Kiểm tra kết nối Worker'}
-      </Button> */}
-    </section>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -341,25 +61,17 @@ function ImageKitDiagnostics() {
  * The username is how friends find you when they add you to a trip, so it is
  * claimed here once and shown read-only afterwards until "Đổi" is pressed.
  */
-function UsernameField() {
+function UsernameField({
+  current,
+  onSaved,
+}: {
+  current: string | null;
+  onSaved: (username: string) => void;
+}) {
   const { toast } = useToast();
-  const [current, setCurrent] = useState<string | null | undefined>(undefined);
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const me = await profile.getMyProfile();
-        setCurrent(me?.username ?? null);
-      } catch {
-        setCurrent(null);
-      }
-    })();
-  }, []);
-
-  if (current === undefined) return null;
 
   const save = async () => {
     const problem = profile.validateUsername(draft);
@@ -368,9 +80,9 @@ function UsernameField() {
     try {
       const next = draft.trim().toLowerCase();
       await profile.setMyUsername(next);
-      setCurrent(next);
+      onSaved(next);
       setEditing(false);
-      toast('Đã lưu tên đăng nhập.', 'success');
+      toast('Đã lưu username.', 'success');
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được.', 'error');
     } finally {
@@ -381,12 +93,13 @@ function UsernameField() {
   if (!editing) {
     return (
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm">
-          Tên đăng nhập:{' '}
+        <p className="min-w-0 truncate text-sm">
           {current ? (
             <strong>@{current}</strong>
           ) : (
-            <span className="text-muted-foreground">chưa đặt — bạn bè chưa tìm được bạn</span>
+            <span className="text-muted-foreground">
+              Chưa có username, bạn bè chưa tìm được bạn
+            </span>
           )}
         </p>
         <Button
@@ -406,7 +119,7 @@ function UsernameField() {
   return (
     <div className="space-y-2">
       <label className="text-sm font-medium" htmlFor="username">
-        Tên đăng nhập
+        Username
       </label>
       <Input
         id="username"
@@ -425,189 +138,269 @@ function UsernameField() {
           {saving ? 'Đang lưu…' : 'Lưu'}
         </Button>
         <Button size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>
-          Hủy
+          Huỷ
         </Button>
       </div>
     </div>
   );
 }
 
-function AccountPanel() {
-  const { user, role, configured, signOut } = useAuth();
+function ProfileCard() {
+  const { user, role } = useAuth();
+  const [me, setMe] = useState<profile.MyProfile | null | undefined>(undefined);
 
-  const header = (
-    <div className="flex items-center gap-2">
-      <Cloud className="h-4 w-4 text-primary" />
-      <h2 className="font-semibold">Tài khoản</h2>
-    </div>
-  );
+  useEffect(() => {
+    profile
+      .getMyProfile()
+      .then(setMe)
+      .catch(() => setMe(null));
+  }, []);
 
-  if (!configured) {
-    return (
-      <section className="space-y-2">
-        {header}
-        <p className="rounded-lg border border-border p-3 text-sm text-destructive">
-          Thiếu cấu hình Supabase (<code>VITE_SUPABASE_URL</code>,{' '}
-          <code>VITE_SUPABASE_ANON_KEY</code>) trong bản build này.
-        </p>
-      </section>
-    );
-  }
-
-  // When configured, the auth gate guarantees a signed-in user here.
   if (!user) return null;
+  const email = user.email ?? '';
+  const name = me?.displayName || me?.username || email.split('@')[0] || 'Bạn';
 
   return (
-    <section className="space-y-2">
-      {header}
-      <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
-        <p className="text-success">
-          Đang đăng nhập: <strong>{user.email}</strong>
-          {role && role !== 'user' && (
-            <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
-              {role}
-            </span>
-          )}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Dữ liệu được lưu trên đám mây và đồng bộ tự động giữa các thiết bị.
-        </p>
-        <UsernameField />
-        <Button variant="ghost" onClick={() => void signOut()}>
-          Đăng xuất
-        </Button>
+    <section className="space-y-3 rounded-2xl bg-surface p-4 shadow-card">
+      <div className="flex items-center gap-3">
+        <InitialAvatar name={name} className="h-14 w-14 text-xl" />
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-lg font-bold">{name}</h2>
+          <p className="truncate text-sm text-muted-foreground">{email}</p>
+        </div>
+        {role && role !== 'user' && <Badge>{role}</Badge>}
       </div>
+      {me && (
+        <UsernameField
+          current={me.username}
+          onSaved={(username) => setMe({ ...me, username })}
+        />
+      )}
     </section>
   );
 }
 
+/** What this person has gathered so far; each number opens the list behind it. */
+function MyNumbers({ revision }: { revision: number }) {
+  const { data, savedIds, reload } = useDirectory();
+  const [tripCount, setTripCount] = useState<number | null>(null);
 
+  useEffect(() => {
+    trips
+      .getMyTrips()
+      .then((list) => setTripCount(list.length))
+      .catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    if (revision > 0) reload();
+  }, [revision, reload]);
+
+  const personal = data && !data.personalFailed;
+  const stats = [
+    { to: '/trips', label: 'Chuyến đi', value: tripCount },
+    { to: '/saved', label: 'Muốn đi', value: personal ? savedIds.size : null },
+    { to: '/saved?tab=visited', label: 'Đã đến', value: personal ? data.visits.length : null },
+  ];
+  return (
+    <nav aria-label="Của bạn" className="grid grid-cols-3 gap-2.5">
+      {stats.map(({ to, label, value }) => (
+        <Link
+          key={to}
+          to={to}
+          className="rounded-2xl bg-surface px-2 py-3 text-center shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="tabular block text-xl font-bold text-primary">{value ?? '–'}</span>
+          <span className="block text-xs text-muted-foreground">{label}</span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * «Cá nhân», laid out as SCR-16: who you are, your numbers, then a menu. The
+ * shared lists staff look after open as screens of their own (`?section=`): in
+ * one page the dishes alone pushed the account out of sight.
+ */
 export function SettingsPage() {
   const { toast } = useToast();
-  const { isStaff, role } = useAuth();
+  const { isStaff, role, configured, user, signOut } = useAuth();
+  const [searchParams] = useSearchParams();
+  const section = searchParams.get('section');
+  const isAdmin = role === 'admin';
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [locations, setLocations] = useState<LocationAlbum[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
+  const [reportCount, setReportCount] = useState<number | undefined>(undefined);
   const [confirmClear, setConfirmClear] = useState(false);
+  /** Goes up when the device is cleared, so the numbers are read again. */
+  const [revision, setRevision] = useState(0);
 
   const reload = useCallback(async () => {
-    setCategories(await places.getCategories());
-    setLocations(await places.getLocationAlbums());
-    setTags(await places.getTags());
+    const [nextCategories, nextLocations, nextTags] = await Promise.all([
+      places.getCategories(),
+      places.getLocationAlbums(),
+      places.getTags(),
+    ]);
+    setCategories(nextCategories);
+    setLocations(nextLocations);
+    setTags(nextTags);
   }, []);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (!isStaff) return;
+    reload().catch(() => toast('Không tải được danh mục dùng chung.', 'error'));
+    // Only a change of rights is a reason to load again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStaff]);
+
+  useEffect(() => {
+    // Read again on the way back from the list, where some were just handled.
+    if (!isAdmin || section) return;
+    getReportedPlaces()
+      .then((items) => setReportCount(items.length))
+      .catch(() => undefined);
+  }, [isAdmin, section]);
 
   const handleClearAll = async () => {
-    await db.clearAllLocalData();
     setConfirmClear(false);
-    await reload();
-    toast('Đã xoá toàn bộ dữ liệu trên máy.', 'success');
+    try {
+      await db.clearAllLocalData();
+      setRevision((n) => n + 1);
+      if (isStaff) await reload();
+      toast('Đã xoá dữ liệu trên máy.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không xoá được dữ liệu.', 'error');
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-bold">Cài đặt</h1>
+  const stamp = () => ({ createdAt: Date.now(), updatedAt: Date.now() });
 
-      {role === 'admin' && <ReportedPlaces />}
+  if (isAdmin && section === 'reports') {
+    return (
+      <div>
+        <ScreenHeader title="Địa điểm bị báo lỗi" fallback="/settings" />
+        <ReportedPlaces />
+      </div>
+    );
+  }
+  if (isStaff && section === 'tags') {
+    return (
+      <ManagedList
+        title="Món"
+        items={tags}
+        addPlaceholder="Tên nhóm món mới (VD: Bún - Phở - Mỳ)"
+        inUseMessage="Còn quán đang gắn món này — bỏ gắn trước rồi mới xoá được."
+        onAdd={(name) => places.saveTag({ id: crypto.randomUUID(), name, ...stamp() })}
+        onUpdate={(id, name) => places.saveTag({ id, name, ...stamp() })}
+        onDelete={places.deleteTag}
+        onChanged={reload}
+      />
+    );
+  }
+  if (isStaff && section === 'types') {
+    return (
+      <ManagedList
+        title="Phân loại quán"
+        items={categories}
+        addPlaceholder="Tên phân loại mới (VD: Quán cóc)"
+        inUseMessage="Không thể xoá phân loại này."
+        onAdd={(name) => places.saveCategory({ id: crypto.randomUUID(), name, ...stamp() })}
+        onUpdate={(id, name) => places.saveCategory({ id, name, ...stamp() })}
+        onDelete={places.deleteCategory}
+        onChanged={reload}
+      />
+    );
+  }
+  if (isStaff && section === 'destinations') {
+    const save = (id: string, name: string, imageUrl?: string) =>
+      places.saveLocationAlbum({ id, name, ...(imageUrl ? { imageUrl } : {}), ...stamp() });
+    return (
+      <ManagedList
+        title="Điểm đến"
+        items={locations}
+        addPlaceholder="Tên điểm đến mới (VD: Đà Lạt)"
+        inUseMessage="Không thể xoá điểm đến này."
+        withImageUrl
+        imageUrlPlaceholder="Link ảnh đại diện điểm đến (tuỳ chọn)"
+        onAdd={(name, imageUrl) => save(crypto.randomUUID(), name, imageUrl)}
+        onUpdate={save}
+        onDelete={places.deleteLocationAlbum}
+        onChanged={reload}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <h1 className="text-xl font-bold">Cá nhân</h1>
+
+      {!configured && (
+        <p className="rounded-2xl bg-destructive-soft p-3.5 text-sm text-destructive">
+          Thiếu cấu hình Supabase (<code>VITE_SUPABASE_URL</code>,{' '}
+          <code>VITE_SUPABASE_ANON_KEY</code>) trong bản build này.
+        </p>
+      )}
+      <ProfileCard />
+      <MyNumbers revision={revision} />
 
       {isStaff && (
-        <>
-          <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs text-primary">
-            Khu vực quản trị (admin/mod): món, phân loại quán và điểm đến dùng chung cho mọi người.
-          </p>
-
-          <ManagedList
-            title="Món"
-            items={tags}
-            addPlaceholder="Tên nhóm món mới (VD: Bún - Phở - Mỳ)"
-            inUseMessage="Còn quán đang gắn món này — bỏ gắn trước rồi mới xoá được."
-            searchable
-            onAdd={async (name) => {
-              const now = Date.now();
-              await places.saveTag({ id: crypto.randomUUID(), name, createdAt: now, updatedAt: now });
-            }}
-            onUpdate={async (id, name) => {
-              const now = Date.now();
-              await places.saveTag({ id, name, createdAt: now, updatedAt: now });
-            }}
-            onDelete={places.deleteTag}
-            onChanged={reload}
-          />
-
-          <ManagedList
-            title="Phân loại quán"
-            items={categories}
-            addPlaceholder="Tên phân loại mới (VD: Quán cóc)"
-            inUseMessage="Không thể xoá phân loại này."
-            onAdd={async (name) => {
-              const now = Date.now();
-              await places.saveCategory({
-                id: crypto.randomUUID(),
-                name,
-                createdAt: now,
-                updatedAt: now,
-              });
-            }}
-            onUpdate={async (id, name) => {
-              const now = Date.now();
-              await places.saveCategory({ id, name, createdAt: now, updatedAt: now });
-            }}
-            onDelete={places.deleteCategory}
-            onChanged={reload}
-          />
-
-          <ManagedList
-            title="Điểm đến"
-            items={locations}
-            addPlaceholder="Tên điểm đến mới (VD: Đà Lạt)"
-            inUseMessage="Không thể xoá điểm đến này."
-            withImageUrl
-            searchable
-            imageUrlPlaceholder="Link ảnh đại diện điểm đến (tuỳ chọn)"
-            onAdd={async (name, imageUrl) => {
-              const now = Date.now();
-              await places.saveLocationAlbum({
-                id: crypto.randomUUID(),
-                name,
-                ...(imageUrl ? { imageUrl } : {}),
-                createdAt: now,
-                updatedAt: now,
-              });
-            }}
-            onUpdate={async (id, name, imageUrl) => {
-              const now = Date.now();
-              await places.saveLocationAlbum({
-                id,
-                name,
-                ...(imageUrl ? { imageUrl } : {}),
-                createdAt: now,
-                updatedAt: now,
-              });
-            }}
-            onDelete={places.deleteLocationAlbum}
-            onChanged={reload}
-          />
-        </>
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            Quản trị, dùng chung cho mọi người
+          </h2>
+          <div className={CARD}>
+            {isAdmin && (
+              <MenuLink
+                to="?section=reports"
+                icon={Flag}
+                label="Địa điểm bị báo lỗi"
+                count={reportCount}
+              />
+            )}
+            <MenuLink to="?section=tags" icon={Utensils} label="Món" count={tags.length} />
+            <MenuLink
+              to="?section=types"
+              icon={Store}
+              label="Phân loại quán"
+              count={categories.length}
+            />
+            <MenuLink
+              to="?section=destinations"
+              icon={MapPin}
+              label="Điểm đến"
+              count={locations.length}
+            />
+          </div>
+        </section>
       )}
 
-      <ImageKitDiagnostics />
-
-      <AccountPanel />
-
-      <section className="space-y-2">
-        <h2 className="font-semibold text-destructive">Vùng nguy hiểm</h2>
-        <Button variant="destructive" onClick={() => setConfirmClear(true)}>
+      <div className={CARD}>
+        {user && (
+          <button type="button" className={ROW} onClick={() => void signOut()}>
+            <LogOut className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            Đăng xuất
+          </button>
+        )}
+        <button
+          type="button"
+          className={cn(ROW, 'text-destructive')}
+          onClick={() => setConfirmClear(true)}
+        >
+          <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           Xoá toàn bộ dữ liệu trên máy
-        </Button>
-      </section>
+        </button>
+      </div>
 
       <ConfirmDialog
         open={confirmClear}
         title="Xoá toàn bộ dữ liệu?"
-        description="Toàn bộ quán, phân loại, khu vực và ảnh chờ upload trên máy sẽ bị xoá vĩnh viễn. Ảnh đã upload lên ImageKit không bị ảnh hưởng."
+        description={
+          configured
+            ? 'Xoá bản lưu để xem offline và ảnh đang chờ tải lên trên máy này. Dữ liệu trong tài khoản của bạn không bị ảnh hưởng.'
+            : 'Toàn bộ quán, phân loại và ảnh trên máy sẽ bị xoá vĩnh viễn.'
+        }
         confirmLabel="Xoá tất cả"
         onConfirm={() => void handleClearAll()}
         onCancel={() => setConfirmClear(false)}

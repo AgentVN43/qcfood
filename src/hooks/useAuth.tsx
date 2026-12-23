@@ -17,12 +17,18 @@ interface AuthContextValue {
   /** True when the Supabase env vars are present in this bundle. */
   configured: boolean;
   signInWithPassword: (email: string, password: string) => Promise<void>;
-  signInWithEmail: (email: string) => Promise<void>;
+  /** `returnTo`: the path the link in the email opens. */
+  signInWithEmail: (email: string, returnTo?: string) => Promise<void>;
   /**
    * Email + password signup. Resolves 'session' when signed in right away, or
    * 'confirm_email' when the project requires clicking a confirmation email.
    */
-  signUpWithPassword: (email: string, password: string) => Promise<'session' | 'confirm_email'>;
+  signUpWithPassword: (
+    email: string,
+    password: string,
+    username: string,
+    returnTo?: string
+  ) => Promise<'session' | 'confirm_email'>;
   signOut: () => Promise<void>;
 }
 
@@ -123,18 +129,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           if (/email not confirmed/i.test(error.message)) {
             throw new Error(
-              'Email chưa được xác nhận. Vào Supabase → Authentication → Users để xác nhận, hoặc dùng link đăng nhập qua email.'
+              'Email chưa được xác nhận. Mở email xác nhận đã gửi, hoặc dùng link đăng nhập qua email.'
             );
           }
           throw new Error(error.message);
         }
       },
-      async signInWithEmail(email: string) {
+      async signInWithEmail(email: string, returnTo = '') {
         const client = getSupabase();
         if (!client) throw new Error('Supabase chưa được cấu hình trong bản build này.');
         const { error } = await client.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: window.location.origin + returnTo },
         });
         if (error) {
           const status = (error as { status?: number }).status;
@@ -146,13 +152,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error(error.message);
         }
       },
-      async signUpWithPassword(email: string, password: string) {
+      async signUpWithPassword(email: string, password: string, username: string, returnTo = '') {
         const client = getSupabase();
         if (!client) throw new Error('Supabase chưa được cấu hình trong bản build này.');
         const { data, error } = await client.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          // The signup trigger reads the username from here (migration 23).
+          options: { emailRedirectTo: window.location.origin + returnTo, data: { username } },
         });
         if (error) {
           if (/already registered/i.test(error.message)) {

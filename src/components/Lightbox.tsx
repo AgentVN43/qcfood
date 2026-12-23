@@ -17,7 +17,8 @@ export function Lightbox({
 }: {
   images: NoteImage[];
   startIndex?: number;
-  caption?: ReactNode;
+  /** The same words under every image, or words of its own for each. */
+  caption?: ReactNode | ((index: number) => ReactNode);
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(startIndex);
@@ -34,7 +35,13 @@ export function Lightbox({
   }, [images.length, onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/90" onClick={onClose}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Xem ảnh"
+      className="fixed inset-0 z-50 flex flex-col bg-black/90"
+      onClick={onClose}
+    >
       <button
         type="button"
         aria-label="Đóng"
@@ -45,7 +52,7 @@ export function Lightbox({
       </button>
 
       <div
-        className="relative flex flex-1 items-center justify-center p-4"
+        className="relative flex min-h-0 flex-1 items-center justify-center p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {images.length > 1 && index > 0 && (
@@ -59,7 +66,7 @@ export function Lightbox({
           </button>
         )}
         {src && (
-          <img src={src} alt="Ảnh đánh giá" className="max-h-full max-w-full object-contain" />
+          <img src={src} alt="" className="max-h-full max-w-full object-contain" />
         )}
         {images.length > 1 && index < images.length - 1 && (
           <button
@@ -78,7 +85,7 @@ export function Lightbox({
           className="px-4 pb-8 pt-2 text-center text-sm text-white"
           onClick={(e) => e.stopPropagation()}
         >
-          {caption}
+          {typeof caption === 'function' ? caption(index) : caption}
         </div>
       )}
     </div>

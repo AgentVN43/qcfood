@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { Bookmark, Compass, Map, Settings, WifiOff } from 'lucide-react';
+import { Bookmark, Compass, Map, UserRound, WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { InstallBanner } from '@/components/InstallBanner';
@@ -18,7 +18,7 @@ const navItems = [
   { to: '/trips', label: 'Chuyến đi', icon: Map },
   { to: '/', label: 'Khám phá', icon: Compass },
   { to: '/saved', label: 'Đã lưu', icon: Bookmark },
-  { to: '/settings', label: 'Cài đặt', icon: Settings },
+  { to: '/settings', label: 'Cá nhân', icon: UserRound },
 ];
 
 export function Layout() {

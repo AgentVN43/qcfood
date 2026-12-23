@@ -7,8 +7,11 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
+import { ConfirmInline } from '@/components/ui/confirm-inline';
+import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select-field';
 import { Textarea } from '@/components/ui/textarea';
-import { slotLabel, type DaySlot } from '@/lib/dayRhythms';
+import { dayOptions, slotLabel, type DaySlot } from '@/lib/dayRhythms';
 import type { TimeSlot, TripPlaceItem } from '@/types';
 
 /** What the sheet changes about a stop, saved together. */
@@ -33,9 +36,6 @@ export interface ItineraryItemDrawerProps {
   onOpenPlace?: () => void;
   readOnly?: boolean;
 }
-
-const SELECT =
-  'flex h-11 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 function StopForm({
   item,
@@ -89,31 +89,25 @@ function StopForm({
           <label htmlFor="stop-day" className="text-sm font-medium">
             Ngày
           </label>
-          <select
+          <SelectField
             id="stop-day"
-            value={day ?? ''}
+            title="Ngày"
+            emptyLabel="Chưa xếp"
+            options={dayOptions(dayCount)}
+            value={day === null ? '' : String(day)}
             disabled={readOnly}
-            onChange={(e) => setDay(e.target.value ? Number(e.target.value) : null)}
-            className={SELECT}
-          >
-            <option value="">Chưa xếp</option>
-            {Array.from({ length: dayCount }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>
-                Ngày {n}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setDay(next ? Number(next) : null)}
+          />
         </div>
         <div className="min-w-0 space-y-1.5">
           <label htmlFor="stop-slot" className="text-sm font-medium">
             Buổi
           </label>
-          <select
+          <Select
             id="stop-slot"
             value={slot ?? ''}
             disabled={readOnly}
             onChange={(e) => setSlot(e.target.value || null)}
-            className={SELECT}
           >
             <option value="">Chưa rõ buổi</option>
             {slots.map((s) => (
@@ -125,7 +119,7 @@ function StopForm({
             {slot && !slots.some((s) => s.id === slot) && (
               <option value={slot}>{slotLabel(slot) || slot}</option>
             )}
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -144,17 +138,13 @@ function StopForm({
       </div>
 
       {asking ? (
-        <div className="space-y-2 rounded-xl bg-surface-subtle p-3" role="alert">
-          <p className="text-sm">Xoá điểm này cùng ghi chú và phiếu của cả nhóm?</p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <Button variant="outline" onClick={() => setAsking(false)}>
-              Giữ lại
-            </Button>
-            <Button variant="destructive" disabled={readOnly} onClick={onRemove}>
-              Xoá hẳn
-            </Button>
-          </div>
-        </div>
+        <ConfirmInline
+          message="Xoá điểm này cùng ghi chú và phiếu của cả nhóm?"
+          confirmLabel="Xoá hẳn"
+          disabled={readOnly}
+          onCancel={() => setAsking(false)}
+          onConfirm={onRemove}
+        />
       ) : (
         <div className="flex gap-2.5">
           <Button

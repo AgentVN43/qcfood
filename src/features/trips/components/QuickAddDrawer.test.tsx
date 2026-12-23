@@ -42,8 +42,7 @@ describe('QuickAddDrawer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Thêm mới' }));
     await user.type(screen.getByLabelText(/Tên quán/), 'Cà phê Giảng');
-    await screen.findByRole('option', { name: 'Cafe' });
-    await user.selectOptions(screen.getByLabelText('Phân loại'), 'cat-cafe');
+    await user.click(await screen.findByRole('button', { name: 'Cafe' }));
     // The trip already knows its city, so it is filled in rather than asked.
     expect(screen.getByLabelText('Điểm đến')).toHaveValue('loc-ha-noi');
 
@@ -85,7 +84,7 @@ describe('QuickAddDrawer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Thêm mới' }));
     await user.click(screen.getByRole('button', { name: 'Lưu trú' }));
-    await user.selectOptions(screen.getByLabelText('Phân loại'), 'type-stay-hotel');
+    await user.click(screen.getByRole('button', { name: 'Khách sạn' }));
     await user.type(screen.getByLabelText(/Tên địa điểm/), 'Khách sạn A');
     await user.click(screen.getByRole('button', { name: 'Thêm vào hộp gom' }));
 
@@ -200,7 +199,7 @@ describe('QuickAddDrawer', () => {
     await user.click(screen.getByRole('button', { name: /^Di chuyển/ }));
     await user.click(screen.getByRole('button', { name: /^Sân bay/ }));
     await user.click(screen.getByRole('button', { name: 'Thêm địa điểm mới' }));
-    expect(screen.getByLabelText('Phân loại')).toHaveValue('type-transport-airport');
+    expect(screen.getByRole('button', { name: 'Sân bay' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('searches by name without going through the questions, accents or not', async () => {

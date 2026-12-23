@@ -101,7 +101,7 @@ export function ShareDrawer({
                 <p className="rounded-xl bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
                   Link này <strong>chỉ để xem</strong>. Người nhận bấm “chép chuyến” thì thành một
                   chuyến riêng của họ, sửa gì bạn cũng không thấy. Muốn ai đó cùng thêm quán và
-                  chia tiền trên chính chuyến này thì mời họ ở mục <strong>Người đi cùng</strong>
+                  chia tiền trên chính chuyến này thì mời họ ở mục <strong>Thành viên</strong>
                   {' '}(chạm vào các ảnh đại diện ở đầu màn hình).
                 </p>
                 <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-subtle px-3 py-2">
@@ -132,7 +132,7 @@ export function ShareDrawer({
               <p className="text-sm text-muted-foreground">
                 Chuyến này đang riêng tư. Bật chia sẻ để tạo một link ngắn cho người ngoài
                 <strong> xem</strong> lịch trình — họ chỉ thấy các điểm đã chốt, không thấy chi
-                tiêu, và không sửa được gì. Muốn cùng lên kế hoạch thì mời vào mục Người đi cùng,
+                tiêu, và không sửa được gì. Muốn cùng lên kế hoạch thì mời vào mục Thành viên,
                 đừng dùng link này.
               </p>
               {isOwner ? (

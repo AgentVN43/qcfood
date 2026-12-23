@@ -29,9 +29,9 @@ describe('settings page', () => {
   // so the global category/province management is hidden.
   it('hides staff management for non-staff users', async () => {
     renderSettings();
-    expect(await screen.findByRole('heading', { name: 'Cài đặt' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Thêm phân loại quán' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Thêm tỉnh / thành' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Cá nhân' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Phân loại quán/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Điểm đến/ })).not.toBeInTheDocument();
   });
 
   it('clears all local data after confirmation', async () => {

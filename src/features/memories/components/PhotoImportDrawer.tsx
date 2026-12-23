@@ -9,6 +9,7 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { Badge } from '@/components/ui/badge';
+import { SelectField } from '@/components/ui/select-field';
 import { cn } from '@/lib/utils';
 import { readPhotos, releasePhotos, type ReadPhoto } from '../services/exifReader';
 import {
@@ -16,13 +17,8 @@ import {
   matchPhotosToPlaces,
   type MatchTarget,
 } from '../utils/photoMatcher';
+import { FEELINGS } from '../utils/feelings';
 import type { Feeling, NewMemory } from '../services/memoriesService';
-
-const FEELINGS: { id: Feeling; label: string; className: string }[] = [
-  { id: 'revisit', label: 'Đáng quay lại', className: 'bg-success-soft text-success' },
-  { id: 'ok', label: 'Bình thường', className: 'bg-surface-subtle text-foreground-soft' },
-  { id: 'avoid', label: 'Né', className: 'bg-destructive-soft text-destructive' },
-];
 
 export interface PhotoImportDrawerProps {
   open: boolean;
@@ -92,6 +88,8 @@ export function PhotoImportDrawer({
   };
 
   const matched = photos.filter((p) => assignments[p.id]).length;
+  const unmatched = photos.length - matched;
+  const stops = targets.map((t) => ({ id: t.id, label: t.name }));
 
   const submit = async () => {
     setSaving(true);
@@ -153,8 +151,22 @@ export function PhotoImportDrawer({
           {photos.length > 0 && (
             <p className="text-xs text-muted-foreground">
               {photos.length} ảnh · khớp được {matched} ảnh với điểm trong chuyến
-              {photos.length > matched && ` · ${photos.length - matched} ảnh cần bạn chọn`}
+              {unmatched > 0 && ` · ${unmatched} ảnh cần bạn chọn`}
             </p>
+          )}
+          {/* Photos sent through a chat app lose their GPS, so whole batches arrive
+              with nothing to match on. */}
+          {unmatched > 1 && stops.length > 0 && (
+            <SelectField
+              title={`Gắn cả ${unmatched} ảnh còn lại vào…`}
+              options={stops}
+              value=""
+              onChange={(id) =>
+                setAssignments((a) =>
+                  Object.fromEntries(photos.map((p) => [p.id, a[p.id] ?? id]))
+                )
+              }
+            />
           )}
 
           <ul className="space-y-2">
@@ -195,21 +207,15 @@ export function PhotoImportDrawer({
                     <label className="sr-only" htmlFor={`target-${photo.id}`}>
                       Điểm cho ảnh này
                     </label>
-                    <select
+                    <SelectField
                       id={`target-${photo.id}`}
+                      title="Điểm trong chuyến"
+                      emptyLabel="Chưa gắn điểm nào"
+                      options={stops}
                       value={assignments[photo.id] ?? ''}
-                      onChange={(e) =>
-                        setAssignments((a) => ({ ...a, [photo.id]: e.target.value || null }))
-                      }
-                      className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-xs"
-                    >
-                      <option value="">Chưa gắn điểm nào</option>
-                      {targets.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(id) => setAssignments((a) => ({ ...a, [photo.id]: id || null }))}
+                      className="h-9 rounded-lg pl-2 text-xs"
+                    />
 
                     <div className="flex flex-wrap gap-1">
                       {FEELINGS.map(({ id, label, className }) => (

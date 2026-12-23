@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Chip, ChipRow, RemovableChip } from '@/components/ui/chip';
 import { withGroups, type PlaceFilters } from '@/lib/placeFilter';
-import { placeGroup, placeTypeName } from '@/lib/placeTypes';
+import { placeGroup, placeGroupLabel, placeTypeName } from '@/lib/placeTypes';
 import { TRAVEL_CATEGORIES, type TravelCategoryId } from '@/lib/travelCategories';
 import { MEAL_TIMES, type Category, type FoodNote, type Tag } from '@/types';
 
@@ -30,7 +30,7 @@ export function useFilterOptions(
     return {
       groups: TRAVEL_CATEGORIES.filter((g) => groups.has(g.id)).map((g) => ({
         id: g.id,
-        label: g.id === 'other' ? 'Chưa phân loại' : g.label,
+        label: placeGroupLabel(g.id),
       })),
       types: types.map((id) => ({ id, label: placeTypeName(id, categories) })),
       tags: tags.filter((t) => dishes.has(t.id)).map((t) => ({ id: t.id, label: t.name })),

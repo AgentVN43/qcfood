@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Plus, Search } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { SearchInput } from '@/components/ui/search-input';
 import { PlaceRow } from '@/components/PlaceRow';
 import { matchesQuery } from '@/lib/placeSearch';
-import { placeGroup } from '@/lib/placeTypes';
+import { placeGroup, placeGroupLabel } from '@/lib/placeTypes';
 import { TRAVEL_CATEGORIES, travelCategory, type TravelCategoryId } from '@/lib/travelCategories';
 import { cn } from '@/lib/utils';
 import {
@@ -97,7 +97,7 @@ export function SavedPlacePicker({
     () =>
       TRAVEL_CATEGORIES.map((c) => ({
         ...c,
-        label: c.id === 'other' ? 'Chưa phân loại' : c.label,
+        label: placeGroupLabel(c.id),
         count: reachable.filter((p) => placeGroup(p.categoryId) === c.id).length,
       })).filter((c) => c.count > 0 || (!mine && c.id !== 'other')),
     [reachable, mine]
@@ -117,8 +117,7 @@ export function SavedPlacePicker({
         : (pickerTags(places, group, tagNames).find((t) => t.id === tag)?.label ?? null),
     [places, group, tag, tagNames]
   );
-  const groupLabel =
-    group === null ? null : group === 'other' ? 'Chưa phân loại' : travelCategory(group).label;
+  const groupLabel = group === null ? null : placeGroupLabel(group);
 
   const needle = query.trim();
   /** What is on screen: a question to answer, or the places themselves. */
@@ -211,28 +210,21 @@ export function SavedPlacePicker({
 
   return (
     <div className="space-y-3">
-      <div className="relative">
-        <Search
-          className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          value={query}
-          placeholder={
-            narrowed
-              ? `Tìm trong ${narrowed}`
-              : scope === 'here' && destinationName
-                ? `Tìm ở ${destinationName}`
-                : 'Tìm địa điểm'
-          }
-          className="pl-9"
-          onChange={(e) => {
-            setLimit(PAGE);
-            onQueryChange(e.target.value);
-          }}
-          aria-label="Tìm địa điểm"
-        />
-      </div>
+      <SearchInput
+        label="Tìm địa điểm"
+        value={query}
+        placeholder={
+          narrowed
+            ? `Tìm trong ${narrowed}`
+            : scope === 'here' && destinationName
+              ? `Tìm ở ${destinationName}`
+              : 'Tìm địa điểm'
+        }
+        onChange={(next) => {
+          setLimit(PAGE);
+          onQueryChange(next);
+        }}
+      />
 
       {groupLabel && (
         <button

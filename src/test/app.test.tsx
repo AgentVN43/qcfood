@@ -138,6 +138,26 @@ describe('add note flows', () => {
 });
 
 describe('edit flow', () => {
+  it('changes the group and its tag, dropping what only a food place has', async () => {
+    const user = userEvent.setup();
+    const note = makeNote({ placeName: 'Nhà nghỉ Mây', mealTimes: ['breakfast'] });
+    await db.saveNote(note);
+    renderApp(`/note/${note.id}/edit`);
+
+    expect(await screen.findByText('Phù hợp cho bữa')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Lưu trú' }));
+    expect(screen.queryByText('Phù hợp cho bữa')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Homestay' }));
+    await user.click(screen.getByRole('button', { name: /Cập nhật/ }));
+
+    await waitFor(async () =>
+      expect(await db.getNote(note.id)).toMatchObject({
+        categoryId: 'type-stay-homestay',
+        mealTimes: [],
+      })
+    );
+  });
+
   it('edits a note and preserves uploaded images', async () => {
     const note = makeNote({ status: 'visited', revisitScore: 70, placeName: 'Tên cũ' });
     await db.saveNote(note);

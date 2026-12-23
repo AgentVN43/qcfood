@@ -1,4 +1,4 @@
-import { placeGroup, typesOfGroup } from '@/lib/placeTypes';
+import { defaultTypeOf, placeGroup, typesOfGroup } from '@/lib/placeTypes';
 import type { TravelCategoryId } from '@/lib/travelCategories';
 import type { FoodNote } from '@/types';
 
@@ -150,8 +150,8 @@ export function pickerTags(
     const none = withCount(NO_DISH, 'Chưa gắn món');
     return none.count > 0 ? [...dishes, none] : dishes;
   }
-  // The catch-all ("Lưu trú khác") comes first where a type is chosen; here it goes last.
-  const [catchAll, ...types] = typesOfGroup(group, []).map((t) => withCount(t.id, t.name));
-  if (!catchAll) return [];
-  return catchAll.count > 0 ? [...types, catchAll] : types;
+  // An empty "Lưu trú khác" is no help to anyone looking for a place.
+  return typesOfGroup(group, [])
+    .map((t) => withCount(t.id, t.name))
+    .filter((t) => t.count > 0 || t.id !== defaultTypeOf(group));
 }

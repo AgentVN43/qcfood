@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Flag } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/Toast';
@@ -38,10 +38,6 @@ export function ReportedPlaces() {
 
   return (
     <section className="space-y-2">
-      <h2 className="flex items-center gap-1.5 font-semibold">
-        <Flag className="h-4 w-4 text-primary" aria-hidden="true" />
-        Địa điểm bị báo lỗi{items && items.length > 0 ? ` (${items.length})` : ''}
-      </h2>
       {problem ? (
         <p className="text-sm text-destructive">{problem}</p>
       ) : items === null ? (

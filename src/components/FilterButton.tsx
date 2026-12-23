@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import { ToggleChips } from '@/components/PlaceFields';
+import { ToggleChips } from '@/components/ui/chip';
 import type { FilterOptions } from '@/components/PlaceFilterBar';
 import { Button } from '@/components/ui/button';
 import {

@@ -5,6 +5,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
+import { TravelFab } from '@/features/trips/components/TravelFab';
 import { TripCard } from '@/features/trips/components/TripCard';
 import { rankTripsForPicker } from '@/features/trips/utils/tripPicker';
 import { useAuth } from '@/hooks/useAuth';
@@ -55,20 +56,21 @@ export function TripListPage() {
   const past = ranked.filter((t) => t.phase === 'past');
   const shown = showPast ? past : open;
 
-  const createButton = (
-    <Button onClick={() => navigate('/trips/new')}>
-      <Plus className="h-4 w-4" /> Tạo chuyến
-    </Button>
-  );
+  const create = () => navigate('/trips/new');
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Chuyến đi</h1>
-        {configured && open.length + past.length > 0 && createButton}
+    <div className="space-y-4 pb-10">
+      <div className="flex items-baseline justify-between gap-2">
+        <h1 className="text-xl font-bold">Chuyến đi của tôi</h1>
+        {myTrips.length > 0 && (
+          <span className="tabular shrink-0 text-sm text-muted-foreground">
+            {myTrips.length} hành trình
+          </span>
+        )}
       </div>
 
       <Tabs
+        variant="segmented"
         label="Nhóm chuyến đi"
         items={[
           { value: 'open', label: 'Sắp tới & đang đi', count: open.length },
@@ -111,9 +113,14 @@ export function TripListPage() {
           icon={Luggage}
           title="Chưa có chuyến nào sắp tới"
           description="Chọn nơi đến và ngày đi, rồi gom quán cùng cả nhóm."
-          action={createButton}
+          action={
+            <Button onClick={create}>
+              <Plus className="h-4 w-4" /> Tạo chuyến đi
+            </Button>
+          }
         />
       )}
+      {myTrips.length > 0 && <TravelFab label="Tạo chuyến đi" onPress={create} />}
     </div>
   );
 }

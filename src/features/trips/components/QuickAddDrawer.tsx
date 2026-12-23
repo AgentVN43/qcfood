@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ui/segmented';
+import { Select } from '@/components/ui/select';
+import { SelectField } from '@/components/ui/select-field';
+import { StepBar } from '@/components/ui/step-bar';
 import { Textarea } from '@/components/ui/textarea';
 import {
   PlaceDishFields,
@@ -10,7 +14,7 @@ import {
   type PlaceIdentity,
 } from '@/components/PlaceFields';
 import { defaultTypeOf } from '@/lib/placeTypes';
-import { suggestSlot, type DaySlot } from '@/lib/dayRhythms';
+import { dayOptions, suggestSlot, type DaySlot } from '@/lib/dayRhythms';
 import {
   Drawer,
   DrawerContent,
@@ -281,66 +285,36 @@ export function QuickAddDrawer({
         </DrawerHeader>
 
         <div className="space-y-3 px-4 pb-3">
-          <div
-            role="group"
-            aria-label="Cách thêm"
-            className="grid grid-cols-3 gap-1 rounded-xl bg-surface-subtle p-1"
-          >
-            {VIEWS.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={view === id}
-                onClick={() => {
-                  setError('');
-                  setView(id);
-                }}
-                className={cn(
-                  'h-10 rounded-lg text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                  view === id ? 'bg-surface text-primary shadow-card' : 'text-muted-foreground'
-                )}
-              >
-                {label}
-                {id === 'saved' && mineHere > 0 && ` (${mineHere})`}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="Cách thêm"
+            options={VIEWS.map(({ id, label }) => ({
+              id,
+              label: id === 'saved' && mineHere > 0 ? `${label} (${mineHere})` : label,
+            }))}
+            value={view}
+            onChange={(next) => {
+              setError('');
+              setView(next);
+            }}
+          />
 
           <div className="flex items-center gap-2">
             <label htmlFor="quick-day" className="shrink-0 text-sm font-medium">
               Xếp vào
             </label>
-            <select
+            <SelectField
               id="quick-day"
-              value={day ?? ''}
-              onChange={(e) => onDayChange(e.target.value ? Number(e.target.value) : null)}
-              className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm"
-            >
-              <option value="">Chưa chọn ngày</option>
-              {Array.from({ length: dayCount }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>
-                  Ngày {n}
-                </option>
-              ))}
-            </select>
+              title="Ngày"
+              emptyLabel="Chưa chọn ngày"
+              options={dayOptions(dayCount)}
+              value={day === null ? '' : String(day)}
+              onChange={(next) => onDayChange(next ? Number(next) : null)}
+            />
           </div>
         </div>
 
         {showSteps && (
-          <ol
-            className="flex items-center gap-2 px-4 pb-3"
-            aria-label={`Bước ${step === 'identify' ? 1 : 2} trên 2`}
-          >
-            {['identify', 'details'].map((s, i) => (
-              <li
-                key={s}
-                className={cn(
-                  'h-1 flex-1 rounded-full',
-                  i === 0 || step === 'details' ? 'bg-primary' : 'bg-surface-subtle'
-                )}
-              />
-            ))}
-          </ol>
+          <StepBar step={step === 'identify' ? 1 : 2} total={2} className="px-4 pb-3" />
         )}
 
         <div className="space-y-4 overflow-y-auto px-4 pb-2">
@@ -447,11 +421,10 @@ export function QuickAddDrawer({
                   Buổi trong ngày
                   <span className="font-normal text-muted-foreground"> — để trống cũng được</span>
                 </label>
-                <select
+                <Select
                   id="quick-slot"
                   value={timeSlot ?? ''}
                   onChange={(e) => setTimeSlot(e.target.value || null)}
-                  className="h-10 w-full rounded-xl border border-border bg-surface px-3 text-sm"
                 >
                   <option value="">Chưa rõ buổi</option>
                   {slots.map((slot) => (
@@ -459,7 +432,7 @@ export function QuickAddDrawer({
                       {slot.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <div className="space-y-1.5">

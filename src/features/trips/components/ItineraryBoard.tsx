@@ -15,6 +15,7 @@ import { shortDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { emptySlots, slotIndex, slotLabel, type DaySlot } from '@/lib/dayRhythms';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import { DayPills } from '@/components/DayPills';
 import { EmptyState } from '@/components/EmptyState';
 import { PlaceThumb } from '@/components/PlaceThumb';
 import type { FoodNote, TripPlaceItem } from '@/types';
@@ -272,47 +273,21 @@ export function ItineraryBoard({
 
   return (
     <div className="space-y-3">
-      <div
-        role="tablist"
-        aria-label="Ngày trong chuyến"
-        className="flex gap-2 overflow-x-auto pb-1"
-      >
-        {unscheduled.length > 0 && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeDay === 0}
-            onClick={() => choose(0)}
-            className={cn(
-              'shrink-0 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors',
-              activeDay === 0
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-surface text-muted-foreground'
-            )}
-          >
-            Chưa xếp ({unscheduled.length})
-          </button>
-        )}
-        {days.map(({ dayNumber, date, ordered }) => (
-          <button
-            key={dayNumber}
-            type="button"
-            role="tab"
-            aria-selected={activeDay === dayNumber}
-            onClick={() => choose(dayNumber)}
-            className={cn(
-              'shrink-0 rounded-xl border px-3.5 py-2 text-center text-xs font-semibold transition-colors',
-              activeDay === dayNumber
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-border bg-surface text-muted-foreground'
-            )}
-          >
-            Ngày {dayNumber}
-            <span className="tabular"> ({ordered.length})</span>
-            {date && <span className="tabular block font-normal">{shortDate(date)}</span>}
-          </button>
-        ))}
-      </div>
+      <DayPills
+        value={activeDay}
+        onChange={choose}
+        items={[
+          ...(unscheduled.length > 0
+            ? [{ day: 0, label: 'Chưa xếp', count: unscheduled.length }]
+            : []),
+          ...days.map(({ dayNumber, date, ordered }) => ({
+            day: dayNumber,
+            label: `Ngày ${dayNumber}`,
+            count: ordered.length,
+            ...(date ? { sub: shortDate(date) } : {}),
+          })),
+        ]}
+      />
 
       {activeDay === 0 ? (
         <section className="space-y-2">
