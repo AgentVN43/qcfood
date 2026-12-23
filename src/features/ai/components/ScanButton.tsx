@@ -14,6 +14,8 @@ export interface ScanButtonProps {
   label: string;
   /** What the sheet says it is reading, for the status line. */
   busyLabel?: string;
+  /** A small button beside a field, for a form where scanning is the extra. */
+  compact?: boolean;
   onResult: (fields: ExtractedFields, file: File) => void;
 }
 
@@ -23,7 +25,7 @@ export interface ScanButtonProps {
  * When the server has no AI configured the button simply stops offering itself
  * rather than failing on every tap.
  */
-export function ScanButton({ kind, label, busyLabel, onResult }: ScanButtonProps) {
+export function ScanButton({ kind, label, busyLabel, compact = false, onResult }: ScanButtonProps) {
   const input = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -64,8 +66,9 @@ export function ScanButton({ kind, label, busyLabel, onResult }: ScanButtonProps
       />
       <Button
         type="button"
-        variant="accent"
-        className="w-full"
+        {...(compact
+          ? { variant: 'ghost' as const, size: 'sm' as const, className: 'text-primary' }
+          : { variant: 'accent' as const, className: 'w-full' })}
         disabled={busy}
         onClick={() => input.current?.click()}
       >
@@ -76,10 +79,12 @@ export function ScanButton({ kind, label, busyLabel, onResult }: ScanButtonProps
         )}
         {busy ? (busyLabel ?? 'Đang đọc ảnh…') : label}
       </Button>
-      <p className="flex items-start gap-1 text-xs text-muted-foreground">
-        <Sparkles className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
-        AI đọc ảnh và điền sẵn — bạn kiểm lại trước khi lưu.
-      </p>
+      {!compact && (
+        <p className="flex items-start gap-1 text-xs text-muted-foreground">
+          <Sparkles className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+          AI đọc ảnh và điền sẵn — bạn kiểm lại trước khi lưu.
+        </p>
+      )}
       {error && (
         <p className="text-xs text-destructive" role="alert">
           {error}

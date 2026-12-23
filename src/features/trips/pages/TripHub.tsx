@@ -36,7 +36,6 @@ import { isSolo } from '../utils/voteOutcome';
 import { datesBetween, todayIso } from '@/lib/format';
 import { travelCategory } from '@/lib/travelCategories';
 import { cacheAgeLabel, cacheTrip, readCachedTrip } from '../services/tripOffline';
-import type { TravelCategoryId } from '@/lib/travelCategories';
 import type {
   FoodNote,
   RatingSummary,
@@ -93,7 +92,6 @@ export function TripHubPage() {
   const [membersOpen, setMembersOpen] = useState(false);
   /** Set when the screen is showing a snapshot instead of live data. */
   const [offlineSince, setOfflineSince] = useState<number | null>(null);
-  const [fabCategory, setFabCategory] = useState<TravelCategoryId | undefined>(undefined);
   /** "Muốn đi" of the signed-in user — the notebook layer's signal, read by the
    *  picker so a place you already wanted is not buried among the rest. */
   const [wishlistIds, setWishlistIds] = useState<ReadonlySet<string>>(new Set());
@@ -410,9 +408,8 @@ export function TripHubPage() {
     }
   };
 
-  const openExpense = (expense: TripExpense | null, category?: TravelCategoryId) => {
+  const openExpense = (expense: TripExpense | null) => {
     setEditingExpense(expense);
-    setFabCategory(category);
     setExpenseDrawer(true);
   };
 
@@ -628,9 +625,8 @@ export function TripHubPage() {
         </section>
       )}
 
-      {/* The button follows the open tab, and only opens the dial where the group
-          picked there is used. Notes has nothing to add, and the button sat on
-          top of the text box. Keyed so an open dial never outlives its tab. */}
+      {/* The button follows the open tab. Notes has nothing to add, and the button
+          sat on top of the text box. */}
       {tab === 'memories' ? (
         <TravelFab
           key="memories"
@@ -642,7 +638,7 @@ export function TripHubPage() {
         <TravelFab
           key="expenses"
           label="Thêm khoản chi"
-          onPick={(category) => openExpense(null, category)}
+          onPress={() => openExpense(null)}
           disabled={offline}
         />
       ) : tab !== 'notes' ? (
@@ -745,7 +741,6 @@ export function TripHubPage() {
         members={members}
         myUserId={myUserId}
         expense={editingExpense}
-        {...(fabCategory ? { defaultCategory: fabCategory } : {})}
         onSave={async (input) => {
           await expensesService.saveExpense(input);
           setExpenses(await expensesService.getTripExpenses(trip.id));
