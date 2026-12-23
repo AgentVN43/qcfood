@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { NoteForm, type SharePrefill } from '@/components/NoteForm';
 import { extractFirstUrl, isGoogleMapsUrl, parseGoogleMapsUrl } from '@/services/mapsParser';
 
@@ -48,7 +49,8 @@ export function AddNotePage() {
   const prefill = useMemo(() => {
     const result = resolveSharePrefill(location.search);
     if (location.search) {
-      window.history.replaceState(null, '', '/add');
+      // The router keeps its place in the history in there.
+      window.history.replaceState(window.history.state, '', '/add');
     }
     return result;
     // Only resolve share params once on mount.
@@ -57,7 +59,7 @@ export function AddNotePage() {
 
   return (
     <div>
-      <h1 className="mb-4 text-xl font-bold">Thêm quán mới</h1>
+      <ScreenHeader title="Thêm địa điểm" />
       <NoteForm mode="add" prefill={prefill} />
     </div>
   );

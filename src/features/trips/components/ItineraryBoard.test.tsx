@@ -139,12 +139,15 @@ describe('ItineraryBoard', () => {
     expect(h.onAdd).toHaveBeenCalledWith(2);
   });
 
-  it('asks before removing a stop from its card', async () => {
+  it('removes a stop from its sheet only, and asks first', async () => {
     const user = userEvent.setup();
     const h = renderBoard();
-    await user.click(screen.getByRole('button', { name: 'Xoá Bánh căn Lệ' }));
+    expect(screen.queryByRole('button', { name: /Xoá/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sửa Bánh căn Lệ' }));
+    const sheet = within(await screen.findByRole('dialog'));
+    await user.click(sheet.getByRole('button', { name: 'Xoá' }));
     expect(h.onRemove).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Xoá' }));
+    await user.click(sheet.getByRole('button', { name: 'Xoá hẳn' }));
     expect(h.onRemove).toHaveBeenCalledOnce();
   });
 

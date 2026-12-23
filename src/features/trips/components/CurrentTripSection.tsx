@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { todayIso } from '@/lib/format';
 import * as trips from '@/services/tripsService';
+import { loadOrCopy } from '@/services/offlineCopy';
+import { readCachedTrip } from '../services/tripOffline';
 import * as tripPlaces from '../services/tripPlacesService';
 import { currentTrip, type RankedTrip } from '../utils/tripPicker';
 import { CurrentTripCard } from './CurrentTripCard';
@@ -26,12 +28,17 @@ export function CurrentTripSection({ places, destinations }: CurrentTripSectionP
     void (async () => {
       try {
         const found = currentTrip(await trips.getMyTrips(), todayIso());
-        const stops = found ? await tripPlaces.getTripPlaces(found.trip.id) : [];
+        const stops = found
+          ? await loadOrCopy(
+              () => tripPlaces.getTripPlaces(found.trip.id),
+              async () => (await readCachedTrip(found.trip.id))?.items
+            )
+          : [];
         if (cancelled) return;
         setTrip(found);
         setItems(stops);
       } catch {
-        // Offline or signed out: the rest of the home screen still works.
+        // Signed out, or offline with no copy: the rest of the home screen still works.
         if (!cancelled) {
           setTrip(null);
           setItems([]);

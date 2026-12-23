@@ -77,7 +77,7 @@ export interface NewTripPlace {
 function assertValid(input: NewTripPlace): void {
   if (!input.tripId) throw new Error('Thiếu chuyến đi.');
   if (!input.placeId && !input.title.trim()) {
-    throw new Error('Nhập tên địa điểm hoặc chọn một quán đã lưu.');
+    throw new Error('Nhập tên địa điểm hoặc chọn một nơi đã lưu.');
   }
   if (!TRAVEL_CATEGORY_IDS.includes(input.travelCategory as never)) {
     throw new Error('Nhóm không hợp lệ.');

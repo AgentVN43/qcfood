@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Plus, Settings, Share2 } from 'lucide-react';
+import { useGoBack } from '@/hooks/useGoBack';
 import { InitialAvatar } from '@/components/ui/initial-avatar';
 import { formatVndShort, shortDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -32,6 +33,7 @@ export function TripHero({
   onMembers,
 }: TripHeroProps) {
   const navigate = useNavigate();
+  const goBack = useGoBack('/trips');
   const state = budgetState(spent, trip.budget);
   const pct = trip.budget && trip.budget > 0 ? Math.min(100, (spent / trip.budget) * 100) : 0;
 
@@ -62,7 +64,7 @@ export function TripHero({
       <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-black/75 to-transparent" />
 
       <div className="relative flex items-center justify-between">
-        <button type="button" onClick={() => navigate(-1)} aria-label="Quay lại" className={round}>
+        <button type="button" onClick={goBack} aria-label="Quay lại" className={round}>
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="flex gap-2">

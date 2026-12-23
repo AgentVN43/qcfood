@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { CalendarDays, Check, Copy, ExternalLink, MapPin, Users } from 'lucide-react';
 import { formatTripLength } from '@/components/DateRangePicker';
 import { DayPills, type DayPill } from '@/components/DayPills';
 import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { openMapsUrl } from '@/features/trips/utils/directions';
 import { travelCategory } from '@/lib/travelCategories';
 import { slotLabel } from '@/lib/dayRhythms';
 import { datesBetween, formatDateRange, shortDate, todayIso } from '@/lib/format';
+import { forgetReturn, rememberReturn } from '@/lib/pendingReturn';
 import { cn } from '@/lib/utils';
 import { getMyProfile } from '@/services/profileService';
 import { getAuthContext } from '@/services/supabase';
@@ -32,23 +35,29 @@ export function SharedTripPage() {
   const navigate = useNavigate();
 
   const [trip, setTrip] = useState<SharedTrip | null | undefined>(undefined);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [copied, setCopied] = useState(false);
   const [cloneStart, setCloneStart] = useState(todayIso());
   const [cloning, setCloning] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [found, ctx] = await Promise.all([getSharedTrip(shareCode), getAuthContext()]);
-        setTrip(found);
-        setSignedIn(ctx !== null);
-      } catch {
-        setTrip(null);
-      }
-    })();
+  const load = useCallback(async () => {
+    setLoadFailed(false);
+    const ctx = await getAuthContext();
+    setSignedIn(ctx !== null);
+    // Back from signing in, if that is how they came.
+    if (ctx) forgetReturn();
+    try {
+      setTrip(await getSharedTrip(shareCode));
+    } catch {
+      setLoadFailed(true);
+    }
   }, [shareCode]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const pills = useMemo<DayPill[]>(() => {
     if (!trip) return [];
@@ -111,7 +120,17 @@ export function SharedTripPage() {
   };
 
   if (trip === undefined) {
-    return <p className="p-6 text-center text-sm text-muted-foreground">Đang mở lịch trình…</p>;
+    if (loadFailed) return <LoadFailed what="lịch trình" onRetry={() => void load()} />;
+    return (
+      <div className="mx-auto max-w-lg" role="status" aria-label="Đang mở lịch trình">
+        <Skeleton className="h-52 rounded-none" />
+        <div className="space-y-3 p-4">
+          <Skeleton className="h-12 w-2/3" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      </div>
+    );
   }
 
   if (trip === null) {
@@ -277,7 +296,13 @@ export function SharedTripPage() {
             </p>
           </>
         ) : (
-          <Button className="w-full" onClick={() => navigate('/')}>
+          <Button
+            className="w-full"
+            onClick={() => {
+              rememberReturn(`/t/${shareCode}`);
+              navigate('/');
+            }}
+          >
             Đăng nhập để sao chép lịch trình này
           </Button>
         )}

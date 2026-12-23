@@ -3,6 +3,8 @@ import type { Category, FoodNote, LocationAlbum, NoteImage, Tag, VisitStatus } f
 import * as db from '@/db/database';
 import { readNotes, writeNotes } from './placeNotesService';
 import { getSupabase } from './supabase';
+import { currentSession } from './session';
+import { loadOrCopy, savedCopy, withOfflineCopy } from './offlineCopy';
 
 /**
  * Data access for places/categories/locations with two modes:
@@ -19,8 +21,7 @@ interface Ctx {
 async function activeCtx(): Promise<Ctx | null> {
   const client = getSupabase();
   if (!client) return null;
-  const { data } = await client.auth.getSession();
-  const userId = data.session?.user?.id;
+  const userId = (await currentSession(client))?.user?.id;
   return userId ? { client, userId } : null;
 }
 
@@ -97,19 +98,21 @@ function noteToRow(note: FoodNote, userId: string): PlaceRow {
 export async function getCategories(): Promise<Category[]> {
   const ctx = await activeCtx();
   if (!ctx) return db.getAllCategories();
-  const { data, error } = await ctx.client
-    .from('categories')
-    .select('id,name,created_at,updated_at,sort_order')
-    .order('sort_order', { ascending: true });
-  if (error) throw new Error(error.message);
-  const categories = (data ?? []).map((r) => ({
-    id: r.id as string,
-    name: r.name as string,
-    createdAt: (r.created_at as number) ?? 0,
-    updatedAt: (r.updated_at as number) ?? 0,
-  }));
-  for (const category of categories) await db.saveCategory(category);
-  return categories;
+  return withOfflineCopy(ctx.userId, 'categories', async () => {
+    const { data, error } = await ctx.client
+      .from('categories')
+      .select('id,name,created_at,updated_at,sort_order')
+      .order('sort_order', { ascending: true });
+    if (error) throw new Error(error.message);
+    const categories = (data ?? []).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      createdAt: (r.created_at as number) ?? 0,
+      updatedAt: (r.updated_at as number) ?? 0,
+    }));
+    for (const category of categories) await db.saveCategory(category);
+    return categories;
+  });
 }
 
 /** Staff-only (RLS-enforced). Writes the global categories table. */
@@ -144,18 +147,20 @@ export async function deleteCategory(
 export async function getTags(): Promise<Tag[]> {
   const ctx = await activeCtx();
   if (!ctx) return [];
-  const { data, error } = await ctx.client
-    .from('tags')
-    .select('id,name,created_at,updated_at')
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => ({
-    id: r.id as string,
-    name: r.name as string,
-    createdAt: (r.created_at as number) ?? 0,
-    updatedAt: (r.updated_at as number) ?? 0,
-  }));
+  return withOfflineCopy(ctx.userId, 'tags', async () => {
+    const { data, error } = await ctx.client
+      .from('tags')
+      .select('id,name,created_at,updated_at')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      createdAt: (r.created_at as number) ?? 0,
+      updatedAt: (r.updated_at as number) ?? 0,
+    }));
+  });
 }
 
 /** Staff-only (RLS-enforced). */
@@ -209,24 +214,26 @@ interface DestinationRow {
 export async function getLocationAlbums(): Promise<LocationAlbum[]> {
   const ctx = await activeCtx();
   if (!ctx) return db.getAllLocationAlbums();
-  const { data, error } = await ctx.client
-    .from('destinations')
-    .select('id,name,image_url,is_active,sort_order,created_at,updated_at')
-    .eq('is_active', true)
-    .order('sort_order', { ascending: true });
-  if (error) throw new Error(error.message);
-  const locations = ((data ?? []) as DestinationRow[]).map(
-    (row) =>
-      ({
-        id: row.id,
-        name: row.name,
-        ...(row.image_url ? { imageUrl: row.image_url } : {}),
-        createdAt: (row.created_at as number) ?? 0,
-        updatedAt: (row.updated_at as number) ?? 0,
-      }) satisfies LocationAlbum
-  );
-  for (const location of locations) await db.saveLocationAlbum(location);
-  return locations;
+  return withOfflineCopy(ctx.userId, 'destinations', async () => {
+    const { data, error } = await ctx.client
+      .from('destinations')
+      .select('id,name,image_url,is_active,sort_order,created_at,updated_at')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+    if (error) throw new Error(error.message);
+    const locations = ((data ?? []) as DestinationRow[]).map(
+      (row) =>
+        ({
+          id: row.id,
+          name: row.name,
+          ...(row.image_url ? { imageUrl: row.image_url } : {}),
+          createdAt: (row.created_at as number) ?? 0,
+          updatedAt: (row.updated_at as number) ?? 0,
+        }) satisfies LocationAlbum
+    );
+    for (const location of locations) await db.saveLocationAlbum(location);
+    return locations;
+  });
 }
 
 /** Staff-only (RLS-enforced). Writes the global destinations table. */
@@ -263,16 +270,18 @@ export async function deleteLocationAlbum(
 export async function getMyNotes(): Promise<FoodNote[]> {
   const ctx = await activeCtx();
   if (!ctx) return db.getAllNotes();
-  const { data, error } = await ctx.client
-    .from('places')
-    .select('*')
-    .eq('owner_id', ctx.userId)
-    .order('created_at', { ascending: false });
-  if (error) throw new Error(error.message);
-  const mine = await readNotes(ctx);
-  const notes = ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
-  for (const note of notes) await db.saveNote(note);
-  return notes;
+  return withOfflineCopy(ctx.userId, 'mine', async () => {
+    const { data, error } = await ctx.client
+      .from('places')
+      .select('*')
+      .eq('owner_id', ctx.userId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    const mine = await readNotes(ctx);
+    const notes = ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
+    for (const note of notes) await db.saveNote(note);
+    return notes;
+  });
 }
 
 /**
@@ -283,26 +292,42 @@ export async function getMyNotes(): Promise<FoodNote[]> {
 export async function getVisiblePlaces(): Promise<FoodNote[]> {
   const ctx = await activeCtx();
   if (!ctx) return db.getAllNotes();
-  const [{ data, error }, mine] = await Promise.all([
-    ctx.client.from('places').select('*').order('created_at', { ascending: false }),
-    readNotes(ctx),
-  ]);
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
+  return withOfflineCopy(ctx.userId, 'places', async () => {
+    const [{ data, error }, mine] = await Promise.all([
+      ctx.client.from('places').select('*').order('created_at', { ascending: false }),
+      readNotes(ctx),
+    ]);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
+  });
 }
 
 export async function getNote(id: string): Promise<FoodNote | undefined> {
   const ctx = await activeCtx();
   if (!ctx) return db.getNote(id);
-  const [{ data, error }, mine] = await Promise.all([
-    ctx.client.from('places').select('*').eq('id', id).maybeSingle(),
-    readNotes(ctx, id),
-  ]);
-  if (error) throw new Error(error.message);
-  if (!data) return db.getNote(id);
-  const note = withMyNote(rowToNote(data as PlaceRow), mine, ctx.userId);
-  await db.saveNote(note);
-  return note;
+  return loadOrCopy(
+    async () => {
+      const [{ data, error }, mine] = await Promise.all([
+        ctx.client.from('places').select('*').eq('id', id).maybeSingle(),
+        readNotes(ctx, id),
+      ]);
+      if (error) throw new Error(error.message);
+      if (!data) return db.getNote(id);
+      const note = withMyNote(rowToNote(data as PlaceRow), mine, ctx.userId);
+      await db.saveNote(note);
+      return note;
+    },
+    async () => {
+      const listed = (await savedCopy<FoodNote[]>(ctx.userId, 'places'))?.find((p) => p.id === id);
+      if (listed) return listed;
+      // Opened before without the list. That store is shared by whoever uses this
+      // device, so only what this person could see online comes out of it.
+      const opened = await db.getNote(id);
+      return opened && (opened.isPublic || opened.ownerId === ctx.userId)
+        ? withMyNote(opened, null, ctx.userId)
+        : undefined;
+    }
+  );
 }
 
 /**
@@ -358,7 +383,7 @@ export async function pushNote(note: FoodNote): Promise<void> {
     .select('id');
   if (error) throw new Error(error.message);
   // RLS refuses by matching no rows, not by raising an error.
-  if (!data?.length) throw new Error('Bạn không có quyền sửa quán này.');
+  if (!data?.length) throw new Error('Bạn không có quyền sửa địa điểm này.');
 }
 
 export async function deleteNote(id: string): Promise<void> {
@@ -374,7 +399,7 @@ export async function deleteNote(id: string): Promise<void> {
         .eq('id', id)
         .maybeSingle();
       if (readError) throw new Error(readError.message);
-      if (still) throw new Error('Bạn không có quyền xoá quán này.');
+      if (still) throw new Error('Bạn không có quyền xoá địa điểm này.');
     }
   }
   await db.deleteNote(id);

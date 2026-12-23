@@ -100,7 +100,7 @@ export function ShareDrawer({
                 </p>
                 <p className="rounded-xl bg-surface-subtle px-3 py-2 text-xs text-muted-foreground">
                   Link này <strong>chỉ để xem</strong>. Người nhận bấm “chép chuyến” thì thành một
-                  chuyến riêng của họ, sửa gì bạn cũng không thấy. Muốn ai đó cùng thêm quán và
+                  chuyến riêng của họ, sửa gì bạn cũng không thấy. Muốn ai đó cùng thêm địa điểm và
                   chia tiền trên chính chuyến này thì mời họ ở mục <strong>Thành viên</strong>
                   {' '}(chạm vào các ảnh đại diện ở đầu màn hình).
                 </p>

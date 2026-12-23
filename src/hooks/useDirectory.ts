@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '@/components/Toast';
 import { useAuth } from '@/hooks/useAuth';
+import { useOnReconnect } from '@/hooks/useOnReconnect';
 import { visitsOf, type Visit } from '@/lib/visited';
 import * as checkins from '@/services/checkinsService';
 import * as places from '@/services/placesService';
@@ -123,5 +124,6 @@ export function useDirectory(): Directory {
   };
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useOnReconnect(reload);
   return { data, failed, reload, summaries, savedIds, savingId, toggleSaved };
 }

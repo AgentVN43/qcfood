@@ -23,6 +23,8 @@ import * as db from '@/db/database';
 import { useAuth } from '@/hooks/useAuth';
 import { useDirectory } from '@/hooks/useDirectory';
 import { cn } from '@/lib/utils';
+import { clearNoteDrafts } from '@/lib/noteDraft';
+import { groupNamed } from '@/lib/placeTypes';
 import * as places from '@/services/placesService';
 import * as profile from '@/services/profileService';
 import { getReportedPlaces } from '@/services/reportsService';
@@ -267,6 +269,7 @@ export function SettingsPage() {
     setConfirmClear(false);
     try {
       await db.clearAllLocalData();
+      clearNoteDrafts();
       setRevision((n) => n + 1);
       if (isStaff) await reload();
       toast('Đã xoá dữ liệu trên máy.', 'success');
@@ -300,14 +303,23 @@ export function SettingsPage() {
     );
   }
   if (isStaff && section === 'types') {
+    // These are kinds of eating place. One named after another group would file
+    // every hotel or bus station under «Ăn uống».
+    const saveType = async (id: string, name: string) => {
+      const group = groupNamed(name);
+      if (group) {
+        throw new Error(`«${group}» đã là một nhóm riêng. Ở đây chỉ thêm loại quán ăn.`);
+      }
+      await places.saveCategory({ id, name, ...stamp() });
+    };
     return (
       <ManagedList
         title="Phân loại quán"
         items={categories}
         addPlaceholder="Tên phân loại mới (VD: Quán cóc)"
         inUseMessage="Không thể xoá phân loại này."
-        onAdd={(name) => places.saveCategory({ id: crypto.randomUUID(), name, ...stamp() })}
-        onUpdate={(id, name) => places.saveCategory({ id, name, ...stamp() })}
+        onAdd={(name) => saveType(crypto.randomUUID(), name)}
+        onUpdate={saveType}
         onDelete={places.deleteCategory}
         onChanged={reload}
       />
@@ -399,7 +411,7 @@ export function SettingsPage() {
         description={
           configured
             ? 'Xoá bản lưu để xem offline và ảnh đang chờ tải lên trên máy này. Dữ liệu trong tài khoản của bạn không bị ảnh hưởng.'
-            : 'Toàn bộ quán, phân loại và ảnh trên máy sẽ bị xoá vĩnh viễn.'
+            : 'Toàn bộ địa điểm, phân loại và ảnh trên máy sẽ bị xoá vĩnh viễn.'
         }
         confirmLabel="Xoá tất cả"
         onConfirm={() => void handleClearAll()}

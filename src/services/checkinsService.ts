@@ -1,3 +1,4 @@
+import { loadOrCopy, savedCopy, withOfflineCopy } from './offlineCopy';
 import { getAuthContext } from './supabase';
 
 /** Lightweight "I've been here" signal. Online + signed in only. */
@@ -17,14 +18,22 @@ export async function getCheckinCount(placeId: string): Promise<number> {
 export async function getMyVisitDate(placeId: string): Promise<number | null> {
   const ctx = await getAuthContext();
   if (!ctx) return null;
-  const { data, error } = await ctx.client
-    .from('checkins')
-    .select('created_at')
-    .eq('place_id', placeId)
-    .eq('user_id', ctx.userId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return (data?.created_at as number | undefined) ?? null;
+  return loadOrCopy(
+    async () => {
+      const { data, error } = await ctx.client
+        .from('checkins')
+        .select('created_at')
+        .eq('place_id', placeId)
+        .eq('user_id', ctx.userId)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data?.created_at as number | undefined) ?? null;
+    },
+    async () => {
+      const mine = await savedCopy<MyCheckin[]>(ctx.userId, 'checkins');
+      return mine && (mine.find((c) => c.placeId === placeId)?.createdAt ?? null);
+    }
+  );
 }
 
 export interface MyCheckin {
@@ -36,16 +45,18 @@ export interface MyCheckin {
 export async function getMyCheckins(): Promise<MyCheckin[]> {
   const ctx = await getAuthContext();
   if (!ctx) return [];
-  const { data, error } = await ctx.client
-    .from('checkins')
-    .select('place_id,created_at')
-    .eq('user_id', ctx.userId)
-    .order('created_at', { ascending: true });
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => ({
-    placeId: r.place_id as string,
-    createdAt: r.created_at as number,
-  }));
+  return withOfflineCopy(ctx.userId, 'checkins', async () => {
+    const { data, error } = await ctx.client
+      .from('checkins')
+      .select('place_id,created_at')
+      .eq('user_id', ctx.userId)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => ({
+      placeId: r.place_id as string,
+      createdAt: r.created_at as number,
+    }));
+  });
 }
 
 export async function checkIn(placeId: string): Promise<void> {

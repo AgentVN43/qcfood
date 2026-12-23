@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '@/db/schema';
 import { TRAVEL_CATEGORY_IDS } from './travelCategories';
-import { defaultTypeOf, placeGroup, placeTypeName, typesOfGroup } from './placeTypes';
+import { defaultTypeOf, placeGroup, placeTypeName, typesOfGroup, groupNamed } from './placeTypes';
 import { matchesFilters, NO_FILTERS, withGroups } from './placeFilter';
 
 describe('placeTypes', () => {
@@ -52,5 +52,13 @@ describe('placeFilter', () => {
       tags: [],
       meals: [],
     });
+  });
+});
+
+describe('groupNamed', () => {
+  it('spots a food type named after another group', () => {
+    expect(groupNamed(' lưu TRÚ')).toBe('Lưu trú');
+    expect(groupNamed('di chuyen')).toBe('Di chuyển');
+    expect(groupNamed('Nhà hàng')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
 import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { byPlaceCount, countByDestination } from '@/lib/destinations';
@@ -17,8 +18,10 @@ export function DestinationListPage() {
   const [visiblePlaces, setVisiblePlaces] = useState<FoodNote[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
+    setFailed(false);
     try {
       const [dests, visible] = await Promise.all([
         places.getLocationAlbums(),
@@ -26,8 +29,8 @@ export function DestinationListPage() {
       ]);
       setDestinations(dests);
       setVisiblePlaces(visible);
-    } catch (error) {
-      console.error('Lỗi khi tải dữ liệu điểm đến:', error);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -54,6 +57,8 @@ export function DestinationListPage() {
           <Skeleton className="h-36 w-full rounded-2xl" />
           <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
+      ) : failed ? (
+        <LoadFailed what="điểm đến" onRetry={() => void reload()} />
       ) : filteredDestinations.length === 0 ? (
         <EmptyState icon={MapPin} title="Không tìm thấy điểm đến phù hợp" />
       ) : (

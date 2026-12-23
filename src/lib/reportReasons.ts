@@ -20,7 +20,7 @@ export function reportReasonLabel(id: string): string {
 export function reportProblem(reasons: string[], note: string): string | null {
   if (reasons.length === 0) return 'Hãy chọn ít nhất một lý do.';
   if (reasons.length === 1 && reasons[0] === 'other' && !note.trim()) {
-    return 'Hãy ghi rõ quán này sai chỗ nào.';
+    return 'Hãy ghi rõ địa điểm này sai chỗ nào.';
   }
   return null;
 }

@@ -67,10 +67,12 @@ export function ExpenseFormDrawer({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Reset every time the drawer opens so a cancelled edit doesn't leak into the
-  // next one.
+  // next one. By id: a background refresh hands over new objects, and must not
+  // wipe what is being typed.
   useEffect(() => {
     if (!open) return;
     setError('');
+    setConfirmDelete(false);
     if (expense) {
       setAmount(formatAmount(expense.amount));
       setDescription(expense.description);
@@ -93,7 +95,8 @@ export function ExpenseFormDrawer({
       if (current) URL.revokeObjectURL(current);
       return null;
     });
-  }, [open, expense, members, myUserId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, expense?.id, myUserId]);
 
   // The preview is an object URL; drop it when the drawer goes away.
   useEffect(
@@ -164,7 +167,7 @@ export function ExpenseFormDrawer({
   };
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} busy={saving}>
       <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>{expense ? 'Sửa khoản chi' : 'Thêm khoản chi'}</DrawerTitle>

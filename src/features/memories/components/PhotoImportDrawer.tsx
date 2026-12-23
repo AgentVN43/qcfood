@@ -115,7 +115,7 @@ export function PhotoImportDrawer({
   };
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} busy={saving}>
       <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>Nhập ảnh chuyến đi</DrawerTitle>

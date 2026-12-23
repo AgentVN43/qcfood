@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CalendarDays, Camera, CloudOff, NotebookPen, Wallet } from 'lucide-react';
+import { CalendarDays, Camera, NotebookPen, Wallet } from 'lucide-react';
+import { LoadFailed } from '@/components/LoadFailed';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useOnReconnect } from '@/hooks/useOnReconnect';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { describeCopy } from '@/services/offlineCopy';
 import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/Toast';
 import * as places from '@/services/placesService';
@@ -22,6 +25,7 @@ import { TravelFab } from '../components/TravelFab';
 import { QuickAddDrawer } from '../components/QuickAddDrawer';
 import { InviteLink } from '../components/InviteLink';
 import { MembersDrawer } from '../components/MembersDrawer';
+import { NotesTab } from '../components/NotesTab';
 import { ItineraryTab } from '../components/ItineraryTab';
 import type { StopChange } from '../components/ItineraryItemDrawer';
 import { MemoriesTab } from '@/features/memories/components/MemoriesTab';
@@ -67,10 +71,12 @@ const TABS = [
 export function TripHubPage() {
   const { id = '' } = useParams<{ id: string }>();
   const { toast } = useToast();
+  const online = useOnlineStatus();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [members, setMembers] = useState<TripMember[]>([]);
   const [expenses, setExpenses] = useState<TripExpense[]>([]);
   const [settlements, setSettlements] = useState<settlementsService.Settlement[]>([]);
@@ -98,10 +104,9 @@ export function TripHubPage() {
    *  picker so a place you already wanted is not buried among the rest. */
   const [wishlistIds, setWishlistIds] = useState<ReadonlySet<string>>(new Set());
   const [myCheckins, setMyCheckins] = useState<checkins.MyCheckin[]>([]);
-  const [notesDraft, setNotesDraft] = useState('');
-  const [savingNotes, setSavingNotes] = useState(false);
 
   const reload = useCallback(async () => {
+    setFailed(false);
     // Paint from the snapshot first: on a weak connection the trip is readable
     // immediately, and if the network never answers it stays readable.
     const cached = await readCachedTrip(id);
@@ -113,7 +118,6 @@ export function TripHubPage() {
       setTripItems(cached.items);
       setAllPlaces(cached.places);
       setDestinations(cached.destinations);
-      setNotesDraft(cached.trip.notes ?? '');
       setOfflineSince(cached.savedAt);
     }
 
@@ -163,7 +167,6 @@ export function TripHubPage() {
         .then(setRatings)
         .catch(() => setRatings({}));
       setMyUserId(ctx?.userId ?? null);
-      setNotesDraft(found?.notes ?? '');
       setOfflineSince(null);
       if (found) {
         void cacheTrip(id, {
@@ -178,19 +181,35 @@ export function TripHubPage() {
       }
     } catch {
       // No network. Keep whatever the snapshot gave us; only a trip we have
-      // never opened before is a dead end.
-      if (!cached) setTrip(null);
+      // never opened before is a dead end, and not one that was deleted.
+      if (!cached) setFailed(true);
     }
   }, [id]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+  useOnReconnect(reload);
 
   // A free-and-easy trip opens on expenses; a planned one on the itinerary.
   const defaultTab: TabValue = trip?.mode === 'free' ? 'expenses' : 'itinerary';
   /** Showing a snapshot: every write would fail, so none is offered. */
   const offline = offlineSince !== null;
+
+  // Online the copy is only on screen until the answer comes: say nothing unless
+  // that takes long enough to wonder why the buttons are off.
+  const copyAge = offlineSince === null ? null : cacheAgeLabel(offlineSince);
+  useEffect(() => {
+    if (copyAge === null) return;
+    const timer = setTimeout(
+      () => describeCopy(`bản lưu ${copyAge}. Thêm, sửa và bỏ phiếu tạm khoá.`),
+      online ? 3000 : 0
+    );
+    return () => {
+      clearTimeout(timer);
+      describeCopy(null);
+    };
+  }, [copyAge, online]);
   const destinationName = destinations.find((d) => d.id === trip?.destinationId)?.name;
   /** The trip's rhythm: how its days are divided. */
   const slots = useMemo(() => slotsOf(trip?.slots), [trip?.slots]);
@@ -400,18 +419,10 @@ export function TripHubPage() {
     }
   };
 
-  const saveNotes = async () => {
+  const saveNotes = async (notes: string) => {
     if (!trip) return;
-    setSavingNotes(true);
-    try {
-      await trips.updateTripNotes(trip.id, notesDraft);
-      setTrip({ ...trip, notes: notesDraft });
-      toast('Đã lưu ghi chú.', 'success');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Không lưu được ghi chú.', 'error');
-    } finally {
-      setSavingNotes(false);
-    }
+    await trips.updateTripNotes(trip.id, notes);
+    setTrip({ ...trip, notes });
   };
 
   const openExpense = (expense: TripExpense | null) => {
@@ -511,7 +522,21 @@ export function TripHubPage() {
     toast(next ? 'Đã bật chia sẻ.' : 'Đã tắt chia sẻ.', 'success');
   };
 
-  if (trip === undefined) return <p className="text-sm text-muted-foreground">Đang tải…</p>;
+  if (trip === undefined) {
+    return (
+      <div className="space-y-3" aria-busy={!failed}>
+        <ScreenHeader title="Chuyến đi" fallback="/trips" />
+        {failed ? (
+          <LoadFailed what="chuyến này" onRetry={() => void reload()} />
+        ) : (
+          <>
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </>
+        )}
+      </div>
+    );
+  }
   if (trip === null) {
     return (
       <div>
@@ -538,17 +563,6 @@ export function TripHubPage() {
 
       {/* Flush with the hero, as one block. */}
       <Tabs items={TABS} className="!mt-0" />
-
-      {offline && (
-        <p
-          role="status"
-          className="flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-warning"
-        >
-          <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Đang xem bản lưu offline ({cacheAgeLabel(offlineSince ?? 0)}). Các nút thêm, sửa và bỏ phiếu
-          tạm khoá cho tới khi có mạng.
-        </p>
-      )}
 
       {tab === 'itinerary' && (
         <ItineraryTab
@@ -607,31 +621,13 @@ export function TripHubPage() {
       )}
 
       {tab === 'notes' && (
-        <section className="space-y-2">
-          <label className="text-base font-semibold tracking-tight" htmlFor="trip-notes">
-            Ghi chú chung
-          </label>
-          <Textarea
-            id="trip-notes"
-            value={notesDraft}
-            rows={10}
-            placeholder={'Cần mang gì, đặt bàn lúc mấy giờ, ai lo vé…'}
-            readOnly={offline}
-            onChange={(e) => setNotesDraft(e.target.value)}
-          />
-          <div className="flex items-center gap-2">
-            <Button
-              disabled={offline || savingNotes || notesDraft === trip.notes}
-              onClick={() => void saveNotes()}
-            >
-              <NotebookPen className="h-4 w-4" />
-              {savingNotes ? 'Đang lưu…' : 'Lưu ghi chú'}
-            </Button>
-            {notesDraft !== trip.notes && (
-              <span className="text-xs text-muted-foreground">Có thay đổi chưa lưu</span>
-            )}
-          </div>
-        </section>
+        <NotesTab
+          key={trip.id}
+          tripId={trip.id}
+          notes={trip.notes ?? ''}
+          readOnly={offline}
+          onSave={saveNotes}
+        />
       )}
 
       {/* The button follows the open tab. Notes has nothing to add, and the button

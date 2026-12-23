@@ -8,7 +8,7 @@ import { SplashScreen } from '@/components/SplashScreen';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { formatDateRange } from '@/lib/format';
-import { forgetInvite, pendingInvite, rememberInvite } from '@/lib/pendingInvite';
+import { forgetReturn, pendingReturn, rememberReturn } from '@/lib/pendingReturn';
 import { getInvite, joinTrip, type InvitePreview } from '../services/inviteService';
 
 /**
@@ -36,7 +36,7 @@ export function InvitePage() {
     getInvite(code)
       .then((found) => {
         if (cancelled) return;
-        if (!found) forgetInvite();
+        if (!found) forgetReturn();
         setInvite(found);
       })
       .catch((error: unknown) => {
@@ -50,7 +50,7 @@ export function InvitePage() {
 
   const enter = useCallback(
     (tripId: string) => {
-      forgetInvite();
+      forgetReturn();
       navigate(`/trips/${tripId}`, { replace: true });
     },
     [navigate]
@@ -74,11 +74,11 @@ export function InvitePage() {
     if (!userId || !invite) return;
     if (invite.tripId) enter(invite.tripId);
     // They signed in here in order to join, so do not ask a second time.
-    else if (pendingInvite() === code) void join();
+    else if (pendingReturn() === `/invite/${code}`) void join();
   }, [userId, invite, code, enter, join]);
 
   const goHome = () => {
-    forgetInvite();
+    forgetReturn();
     navigate('/');
   };
 
@@ -148,7 +148,7 @@ export function InvitePage() {
           <AuthForm
             initialMode="signup"
             returnTo={`/invite/${code}`}
-            onAttempt={() => rememberInvite(code)}
+            onAttempt={() => rememberReturn(`/invite/${code}`)}
           />
         ) : (
           <div className="w-full max-w-sm space-y-3 text-center">

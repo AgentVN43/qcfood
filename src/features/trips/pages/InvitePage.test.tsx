@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { forgetInvite, pendingInvite, rememberInvite } from '@/lib/pendingInvite';
+import { forgetReturn, pendingReturn, rememberReturn } from '@/lib/pendingReturn';
 import { InvitePage } from './InvitePage';
 
 const auth = vi.hoisted(() => ({
@@ -38,7 +38,7 @@ const invite = {
 };
 
 beforeEach(() => {
-  forgetInvite();
+  forgetReturn();
   auth.user = null;
   auth.signUpWithPassword.mockClear();
   service.joinTrip.mockClear();
@@ -68,7 +68,7 @@ describe('InvitePage', () => {
     rerender(<div>{tree}</div>);
     expect(await screen.findByText('Trong chuyến')).toBeInTheDocument();
     expect(service.joinTrip).toHaveBeenCalledTimes(1);
-    expect(pendingInvite()).toBeNull();
+    expect(pendingReturn()).toBeNull();
   });
 
   it('asks someone already signed in before joining', async () => {
@@ -83,10 +83,10 @@ describe('InvitePage', () => {
   });
 
   it('says when a link is dead, and stops sending people back to it', async () => {
-    rememberInvite('abc123');
+    rememberReturn('/invite/abc123');
     service.getInvite.mockResolvedValue(null);
     render(tree);
     expect(await screen.findByText('Link mời không còn hiệu lực')).toBeInTheDocument();
-    expect(pendingInvite()).toBeNull();
+    expect(pendingReturn()).toBeNull();
   });
 });

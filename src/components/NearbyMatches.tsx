@@ -34,11 +34,11 @@ export function NearbyMatches({
     <section className="space-y-2 rounded-2xl border border-border bg-surface-subtle p-3">
       <div className="space-y-0.5">
         <h3 className="text-sm font-semibold">
-          {matches.length === 1 ? 'Có phải quán này không?' : 'Bạn đang ở quán nào?'}
+          {matches.length === 1 ? 'Có phải nơi này không?' : 'Bạn đang ở nơi nào?'}
         </h3>
         <p className="text-xs text-muted-foreground">
-          App đã có sẵn {matches.length === 1 ? 'quán này' : `${matches.length} quán`} ngay gần đây.
-          Chọn đúng quán thì khỏi tạo trùng.
+          App đã có sẵn {matches.length === 1 ? 'nơi này' : `${matches.length} địa điểm`} ngay gần đây.
+          Chọn đúng nơi thì khỏi tạo trùng.
         </p>
       </div>
 
@@ -59,7 +59,7 @@ export function NearbyMatches({
       </ul>
 
       <Button variant="ghost" size="sm" disabled={disabled} onClick={onDismiss}>
-        Không, đây là quán mới
+        Không, đây là nơi mới
       </Button>
 
       {accuracy != null && accuracy > 60 && (

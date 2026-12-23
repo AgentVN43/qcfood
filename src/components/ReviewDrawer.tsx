@@ -33,7 +33,8 @@ export function ReviewDrawer({ placeId, open, onOpenChange, existing, onSaved }:
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
 
-  // Prefill from the existing review whenever the drawer (re)opens.
+  // Prefill from the existing review whenever the drawer (re)opens. By id: a
+  // background refresh hands over a new object, and must not wipe the typing.
   useEffect(() => {
     if (open) {
       setRating(existing?.rating ?? null);
@@ -41,7 +42,8 @@ export function ReviewDrawer({ placeId, open, onOpenChange, existing, onSaved }:
       setKeptImages(existing?.images ?? []);
       setNewFiles([]);
     }
-  }, [open, existing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, existing?.id]);
 
   const handleSave = async () => {
     if (rating === null) {
@@ -72,11 +74,11 @@ export function ReviewDrawer({ placeId, open, onOpenChange, existing, onSaved }:
   };
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} busy={saving}>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>{existing ? 'Sửa đánh giá' : 'Đánh giá quán'}</DrawerTitle>
-          <DrawerDescription>Chia sẻ trải nghiệm của bạn về quán này.</DrawerDescription>
+          <DrawerTitle>{existing ? 'Sửa đánh giá' : 'Đánh giá địa điểm'}</DrawerTitle>
+          <DrawerDescription>Chia sẻ trải nghiệm của bạn về nơi này.</DrawerDescription>
         </DrawerHeader>
         <div className="space-y-4 overflow-y-auto px-4">
           <RevisitScoreSelector value={rating} onChange={setRating} />

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { LoadFailed } from '@/components/LoadFailed';
 import { NoteForm } from '@/components/NoteForm';
+import { ScreenHeader } from '@/components/ScreenHeader';
 import { useAuth } from '@/hooks/useAuth';
 import { placeAccess } from '@/lib/placeAccess';
 import * as places from '@/services/placesService';
@@ -12,19 +14,34 @@ export function EditNotePage() {
   const { configured, user, role } = useAuth();
   const [note, setNote] = useState<FoodNote | null | undefined>(undefined);
 
-  useEffect(() => {
+  const [failed, setFailed] = useState(false);
+
+  const load = useCallback(() => {
     if (!id) {
       setNote(null);
       return;
     }
-    places.getNote(id).then((found) => setNote(found ?? null));
+    setFailed(false);
+    places
+      .getNote(id)
+      .then((found) => setNote(found ?? null))
+      .catch(() => setFailed(true));
   }, [id]);
+  useEffect(load, [load]);
 
   useEffect(() => {
     if (note === null) navigate('/');
   }, [note, navigate]);
 
   if (note === undefined) {
+    if (failed) {
+      return (
+        <div>
+          <ScreenHeader title="Sửa địa điểm" fallback={`/place/${id}`} />
+          <LoadFailed what="địa điểm này" onRetry={load} />
+        </div>
+      );
+    }
     return <p className="text-sm text-muted-foreground">Đang tải…</p>;
   }
   if (note === null) return null;
@@ -32,16 +49,19 @@ export function EditNotePage() {
   const { isMine, canEdit } = placeAccess(note, { configured, userId: user?.id ?? null, role });
   if (!canEdit) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {/* The role arrives a moment after the session does. */}
-        {role === null ? 'Đang tải…' : 'Chỉ người thêm quán và admin sửa được quán này.'}
-      </p>
+      <div>
+        <ScreenHeader title="Sửa địa điểm" fallback={`/place/${id}`} />
+        <p className="text-sm text-muted-foreground">
+          {/* The role arrives a moment after the session does. */}
+          {role === null ? 'Đang tải…' : 'Chỉ người thêm và admin sửa được địa điểm này.'}
+        </p>
+      </div>
     );
   }
 
   return (
     <div>
-      <h1 className="mb-4 text-xl font-bold">Sửa quán</h1>
+      <ScreenHeader title="Sửa địa điểm" fallback={`/place/${id}`} />
       <NoteForm mode="edit" existingNote={note} sharedOnly={!isMine} />
     </div>
   );

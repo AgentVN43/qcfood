@@ -14,6 +14,7 @@ import {
 import { RevisitScoreSelector } from '@/components/RevisitScoreSelector';
 import { ImageUploader, MAX_IMAGES } from '@/components/ImageUploader';
 import { useToast } from '@/components/Toast';
+import { useGoBack } from '@/hooks/useGoBack';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import * as db from '@/db/database';
 import * as imageSync from '@/services/imageSync';
@@ -41,6 +42,7 @@ type Step = 'identify' | 'details';
 
 export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: NoteFormProps) {
   const navigate = useNavigate();
+  const backToPlace = useGoBack(existingNote ? `/place/${existingNote.id}` : '/');
   const { toast } = useToast();
   const online = useOnlineStatus();
 
@@ -113,11 +115,11 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
   const handleSave = async () => {
     const trimmedName = identity.placeName.trim();
     if (!trimmedName) {
-      toast('Tên quán là bắt buộc.', 'error');
+      toast('Hãy nhập tên địa điểm.', 'error');
       return;
     }
     if (!sharedOnly && visited && revisitScore === null) {
-      toast('Hãy chọn điểm quay lại cho quán đã đến.', 'error');
+      toast('Hãy chọn điểm quay lại cho nơi đã đến.', 'error');
       return;
     }
     // In cloud mode, writes require connectivity (online-first).
@@ -196,8 +198,10 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
         }
       }
 
-      toast(mode === 'add' ? 'Đã lưu quán mới.' : 'Đã cập nhật quán.', 'success');
-      navigate('/');
+      toast(mode === 'add' ? 'Đã lưu địa điểm mới.' : 'Đã cập nhật địa điểm.', 'success');
+      // Editing started from the place's own page.
+      if (mode === 'edit') backToPlace();
+      else navigate('/');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Có lỗi khi lưu. Thử lại nhé.';
       toast(message, 'error');
@@ -280,7 +284,7 @@ export function NoteForm({ mode, existingNote, prefill, sharedOnly = false }: No
   const saveButton = (
     <Button className="w-full" size="lg" disabled={saving} onClick={handleSave}>
       <Save className="h-4 w-4" />
-      {saving ? 'Đang lưu…' : mode === 'add' ? 'Lưu quán' : 'Cập nhật'}
+      {saving ? 'Đang lưu…' : mode === 'add' ? 'Lưu địa điểm' : 'Cập nhật'}
     </Button>
   );
 

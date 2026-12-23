@@ -145,7 +145,7 @@ export function PlaceIdentityFields({
 
       {isNew && (
         <Segmented
-          label="Cách nhập thông tin quán"
+          label="Cách nhập thông tin"
           options={scan ? SOURCES : SOURCES.filter(({ id }) => id !== 'scan')}
           value={source}
           onChange={chooseSource}
@@ -235,7 +235,7 @@ export function PlaceIdentityFields({
 
       {showDestination && value.destinationId === '' && (
         <p className="text-xs text-muted-foreground">
-          Chọn điểm đến để quán hiện đúng thành phố ở Khám phá và trong chuyến đi.
+          Chọn điểm đến để địa điểm hiện đúng thành phố ở Khám phá và trong chuyến đi.
         </p>
       )}
     </>
@@ -296,7 +296,7 @@ export function PublicSwitch({
   return (
     <SwitchRow
       label="Chia sẻ công khai"
-      description="Người khác có thể xem và đánh giá quán này."
+      description="Người khác có thể xem và đánh giá địa điểm này."
       checked={checked}
       onChange={onChange}
     />

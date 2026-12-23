@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarDays, Luggage, Plus } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
@@ -9,6 +9,7 @@ import { TravelFab } from '@/features/trips/components/TravelFab';
 import { TripCard } from '@/features/trips/components/TripCard';
 import { rankTripsForPicker } from '@/features/trips/utils/tripPicker';
 import { useAuth } from '@/hooks/useAuth';
+import { useOnReconnect } from '@/hooks/useOnReconnect';
 import { todayIso } from '@/lib/format';
 import * as places from '@/services/placesService';
 import * as trips from '@/services/tripsService';
@@ -31,9 +32,13 @@ export function TripListPage() {
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useOnReconnect(reload);
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     Promise.all([trips.getMyTrips(), places.getLocationAlbums()])
       .then(([list, dests]) => {
         if (cancelled) return;
@@ -49,7 +54,7 @@ export function TripListPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const ranked = rankTripsForPicker(myTrips, todayIso());
   const open = ranked.filter((t) => t.phase !== 'past');
@@ -89,7 +94,8 @@ export function TripListPage() {
         <EmptyState
           icon={Luggage}
           title="Không tải được danh sách chuyến"
-          description="Kiểm tra kết nối mạng rồi mở lại màn hình này."
+          description="Kiểm tra kết nối mạng rồi thử lại."
+          action={<Button onClick={reload}>Thử lại</Button>}
         />
       ) : shown.length > 0 ? (
         <div className="space-y-3">
@@ -112,7 +118,7 @@ export function TripListPage() {
         <EmptyState
           icon={Luggage}
           title="Chưa có chuyến nào sắp tới"
-          description="Chọn nơi đến và ngày đi, rồi gom quán cùng cả nhóm."
+          description="Chọn nơi đến và ngày đi, rồi gom địa điểm cùng cả nhóm."
           action={
             <Button onClick={create}>
               <Plus className="h-4 w-4" /> Tạo chuyến đi

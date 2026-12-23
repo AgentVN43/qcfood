@@ -271,7 +271,7 @@ export function QuickAddDrawer({
   const showSteps = view === 'new' && hasDishStep;
 
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} busy={saving}>
       <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>{day === null ? 'Thêm địa điểm' : `Thêm vào Ngày ${day}`}</DrawerTitle>
@@ -391,7 +391,7 @@ export function QuickAddDrawer({
                       setHint(
                         draft.placeName
                           ? 'Đã đọc từ ảnh — kiểm lại giúp mình nhé.'
-                          : 'Không thấy tên quán trong ảnh — nhập tay giúp mình nhé.'
+                          : 'Không thấy tên địa điểm trong ảnh — nhập tay giúp mình nhé.'
                       );
                     }}
                   />

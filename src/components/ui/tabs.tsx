@@ -59,6 +59,8 @@ export function Tabs({
             <li key={item.value} className={cn((boxed || item.icon) && 'flex-1')}>
               <NavLink
                 to={`?${param}=${item.value}`}
+                // A tab is not a step: Back leaves the screen, not the tab.
+                replace
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
                   'flex items-center justify-center gap-1.5 whitespace-nowrap px-2 text-sm font-medium transition-colors',

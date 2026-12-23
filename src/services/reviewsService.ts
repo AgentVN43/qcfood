@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { NoteImage, RatingSummary, Review, RevisitScore } from '@/types';
 import { getSupabase } from './supabase';
+import { currentSession } from './session';
 import { uploadImage } from './imageUpload';
 
 /** Reviews live only in Supabase (online-first, multi-user). */
@@ -13,8 +14,7 @@ interface Ctx {
 async function activeCtx(): Promise<Ctx | null> {
   const client = getSupabase();
   if (!client) return null;
-  const { data } = await client.auth.getSession();
-  const userId = data.session?.user?.id;
+  const userId = (await currentSession(client))?.user?.id;
   return userId ? { client, userId } : null;
 }
 

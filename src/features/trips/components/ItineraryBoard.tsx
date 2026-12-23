@@ -7,14 +7,12 @@ import {
   Map as MapIcon,
   Navigation,
   Plus,
-  Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { travelCategory } from '@/lib/travelCategories';
 import { shortDate, todayIso } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { emptySlots, slotIndex, slotLabel, type DaySlot } from '@/lib/dayRhythms';
-import { ConfirmDialog } from '@/components/ui/dialog';
 import { DayPills } from '@/components/DayPills';
 import { EmptyState } from '@/components/EmptyState';
 import { PlaceThumb } from '@/components/PlaceThumb';
@@ -51,8 +49,10 @@ export interface ItineraryBoardProps {
   readOnly?: boolean;
 }
 
-const TINY =
-  'flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-subtle text-foreground-soft disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+/** Deleting is not among them: next to «xuống» it was one slip away. It is in
+ *  the sheet a tap on the card opens. */
+const ACTION =
+  'flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface-subtle text-foreground-soft disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /**
  * The agreed places laid out day by day, as SCR-09 of the prototype: day pills,
@@ -123,9 +123,6 @@ export function ItineraryBoard({
   const openItem = items.find((i) => i.id === openId) ?? null;
   const openPlace = openItem ? placeOf(openItem) : undefined;
 
-  /** The stop someone asked to delete from its card, until they confirm. */
-  const [removing, setRemoving] = useState<TripPlaceItem | null>(null);
-
   const card = (item: TripPlaceItem) => {
     const category = travelCategory(item.travelCategory);
     const saved = placeOf(item);
@@ -152,7 +149,7 @@ export function ItineraryBoard({
                 aria-pressed={visited}
                 aria-label={`Đã đến ${name}`}
                 onClick={() => onToggleVisited(saved)}
-                className={cn(TINY, visited && 'border-success bg-success-soft text-success')}
+                className={cn(ACTION, visited && 'border-success bg-success-soft text-success')}
               >
                 {visited ? (
                   <Check className="h-4 w-4" aria-hidden="true" />
@@ -167,7 +164,7 @@ export function ItineraryBoard({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Chỉ đường tới ${name}`}
-                className={cn(TINY, 'text-primary')}
+                className={cn(ACTION, 'text-primary')}
               >
                 <Navigation className="h-4 w-4" aria-hidden="true" />
               </a>
@@ -178,7 +175,7 @@ export function ItineraryBoard({
                 disabled={readOnly}
                 aria-label={`Đưa ${name} lên trước`}
                 onClick={() => onReorder(reorder(siblings, item.id, -1))}
-                className={TINY}
+                className={ACTION}
               >
                 <ArrowUp className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -189,20 +186,11 @@ export function ItineraryBoard({
                 disabled={readOnly}
                 aria-label={`Đưa ${name} xuống sau`}
                 onClick={() => onReorder(reorder(siblings, item.id, 1))}
-                className={TINY}
+                className={ACTION}
               >
                 <ArrowDown className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
-            <button
-              type="button"
-              disabled={readOnly}
-              aria-label={`Xoá ${name}`}
-              onClick={() => setRemoving(item)}
-              className={cn(TINY, 'text-destructive')}
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         </div>
 
@@ -362,20 +350,6 @@ export function ItineraryBoard({
           </section>
         ))
       )}
-
-      <ConfirmDialog
-        open={removing !== null}
-        title="Xoá khỏi chuyến?"
-        description={
-          removing ? `«${nameOf(removing)}» sẽ mất cùng ghi chú và phiếu của cả nhóm.` : ''
-        }
-        confirmLabel="Xoá"
-        onCancel={() => setRemoving(null)}
-        onConfirm={() => {
-          if (removing) onRemove(removing);
-          setRemoving(null);
-        }}
-      />
 
       <ItineraryItemDrawer
         item={openItem}

@@ -140,6 +140,7 @@ export function ManagedList({
       <ScreenHeader title={title} fallback="/settings">
         <Drawer
           open={open}
+          busy={saving}
           onOpenChange={(next) => {
             setOpen(next);
             if (!next) resetForm();

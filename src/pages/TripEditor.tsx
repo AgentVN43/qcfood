@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Luggage, Trash2 } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useToast } from '@/components/Toast';
 import { Button } from '@/components/ui/button';
@@ -19,20 +20,24 @@ export function TripEditorPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const [trip, setTrip] = useState<Trip | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setTrip(undefined);
+    setFailed(false);
     trips
       .getTrip(id)
       .then((found) => !cancelled && setTrip(found))
-      .catch(() => !cancelled && setTrip(null));
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   const save = async (input: trips.TripInput) => {
     setBusy(true);
@@ -65,7 +70,9 @@ export function TripEditorPage() {
   return (
     <div>
       <ScreenHeader title="Sửa chuyến đi" fallback={`/trips/${id}`} />
-      {trip === undefined ? (
+      {failed ? (
+        <LoadFailed what="chuyến này" onRetry={retry} />
+      ) : trip === undefined ? (
         <div className="space-y-3" aria-busy="true">
           <Skeleton className="h-44 w-full" />
           <Skeleton className="h-11 w-full" />
@@ -101,7 +108,7 @@ export function TripEditorPage() {
       <ConfirmDialog
         open={confirmDelete}
         title="Xoá chuyến?"
-        description="Lịch trình, khoản chi và ảnh của cả nhóm trong chuyến này sẽ mất. Quán và lượt đã đến thì còn."
+        description="Lịch trình, khoản chi và ảnh của cả nhóm trong chuyến này sẽ mất. Địa điểm và lượt đã đến thì còn."
         confirmLabel="Xoá"
         onConfirm={() => void remove()}
         onCancel={() => setConfirmDelete(false)}

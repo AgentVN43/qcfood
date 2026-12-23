@@ -1,3 +1,4 @@
+import { withOfflineCopy } from './offlineCopy';
 import { getAuthContext } from './supabase';
 
 /**
@@ -13,15 +14,16 @@ import { getAuthContext } from './supabase';
 export async function getMyWishlistIds(): Promise<Set<string>> {
   const ctx = await getAuthContext();
   if (!ctx) return new Set();
-  const [wanted, hearted] = await Promise.all([
-    ctx.client.from('wishlist').select('place_id').eq('user_id', ctx.userId),
-    ctx.client.from('favorites').select('place_id').eq('user_id', ctx.userId),
-  ]);
-  const error = wanted.error ?? hearted.error;
-  if (error) throw new Error(error.message);
-  return new Set(
-    [...(wanted.data ?? []), ...(hearted.data ?? [])].map((r) => r.place_id as string)
-  );
+  const ids = await withOfflineCopy(ctx.userId, 'wishlist', async () => {
+    const [wanted, hearted] = await Promise.all([
+      ctx.client.from('wishlist').select('place_id').eq('user_id', ctx.userId),
+      ctx.client.from('favorites').select('place_id').eq('user_id', ctx.userId),
+    ]);
+    const error = wanted.error ?? hearted.error;
+    if (error) throw new Error(error.message);
+    return [...(wanted.data ?? []), ...(hearted.data ?? [])].map((r) => r.place_id as string);
+  });
+  return new Set(ids);
 }
 
 export async function isWanted(placeId: string): Promise<boolean> {

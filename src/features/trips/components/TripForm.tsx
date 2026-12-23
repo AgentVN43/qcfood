@@ -20,7 +20,7 @@ const BUDGETS = [1_000_000, 3_000_000, 5_000_000, 10_000_000].map((amount) => ({
   label: formatVndShort(amount),
 }));
 const MODES: { id: TripMode; label: string; hint: string }[] = [
-  { id: 'planned', label: 'Có plan', hint: 'Gom điểm đến, chốt quán và xếp lịch theo ngày.' },
+  { id: 'planned', label: 'Có plan', hint: 'Gom điểm đến, chốt địa điểm và xếp lịch theo ngày.' },
   { id: 'free', label: 'Đi tự do', hint: 'Không xếp lịch, tập trung check-in và chia tiền.' },
 ];
 /** Photos to choose from; every other destination is in the searchable list. */

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { currentSession } from './session';
 
 let client: SupabaseClient | null | undefined;
 
@@ -24,7 +25,6 @@ export function getSupabase(): SupabaseClient | null {
 export async function getAuthContext(): Promise<{ client: SupabaseClient; userId: string } | null> {
   const c = getSupabase();
   if (!c) return null;
-  const { data } = await c.auth.getSession();
-  const userId = data.session?.user?.id;
+  const userId = (await currentSession(c))?.user?.id;
   return userId ? { client: c, userId } : null;
 }

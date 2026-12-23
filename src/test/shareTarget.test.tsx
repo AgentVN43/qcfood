@@ -105,7 +105,7 @@ describe('/add page share handling', () => {
     // Everything that identifies the place is on one screen: how to fill it in
     // is a switch, not a step of its own.
     expect(await screen.findByLabelText(/Tên quán/)).toBeInTheDocument();
-    const switcher = screen.getByRole('group', { name: /Cách nhập thông tin quán/ });
+    const switcher = screen.getByRole('group', { name: /Cách nhập thông tin/ });
     expect(within(switcher).getByRole('button', { name: /Lấy vị trí/ })).toBeInTheDocument();
     expect(within(switcher).getByRole('button', { name: /Dán link/ })).toBeInTheDocument();
     // Phân loại and điểm đến sit here too, so step two is only about the food.

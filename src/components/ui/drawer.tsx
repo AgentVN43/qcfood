@@ -4,18 +4,32 @@ import { Drawer as DrawerPrimitive } from 'vaul';
 import { cn } from '@/lib/utils';
 
 const InsideDrawer = React.createContext(false);
+const BusyDrawer = React.createContext(false);
 
 const Drawer = ({
   shouldScaleBackground = true,
+  busy = false,
   ...props
-}: React.ComponentProps<typeof DrawerPrimitive.Root>) => {
+}: React.ComponentProps<typeof DrawerPrimitive.Root> & {
+  /** While something is being sent: no swipe, tap outside or ✕ may close the
+   *  sheet, or a failure would be reported to nobody. */
+  busy?: boolean;
+}) => {
   // A sheet opened from inside another has to tell the one below, or dragging
   // and closing act on both.
   const nested = React.useContext(InsideDrawer);
-  return nested ? (
-    <DrawerPrimitive.NestedRoot {...props} />
-  ) : (
-    <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
+  return (
+    <BusyDrawer.Provider value={busy}>
+      {nested ? (
+        <DrawerPrimitive.NestedRoot dismissible={!busy} {...props} />
+      ) : (
+        <DrawerPrimitive.Root
+          shouldScaleBackground={shouldScaleBackground}
+          dismissible={!busy}
+          {...props}
+        />
+      )}
+    </BusyDrawer.Provider>
   );
 };
 Drawer.displayName = 'Drawer';
@@ -70,7 +84,8 @@ const DrawerHeader = ({
     <div className="grid min-w-0 flex-1 gap-1 pt-1.5 text-left">{children}</div>
     <DrawerPrimitive.Close
       aria-label="Đóng"
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      disabled={React.useContext(BusyDrawer)}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <X className="h-5 w-5" aria-hidden="true" />
     </DrawerPrimitive.Close>

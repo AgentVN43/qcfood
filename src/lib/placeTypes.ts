@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORY_ID } from '@/db/schema';
 import { TRAVEL_CATEGORY_IDS, travelCategory, type TravelCategoryId } from '@/lib/travelCategories';
+import { normalize } from '@/lib/placeSearch';
 import type { Category } from '@/types';
 
 /**
@@ -103,4 +104,13 @@ export function placeTypeName(
   return (
     known.get(categoryId)?.name ?? categories.find((c) => c.id === categoryId)?.name ?? 'Không rõ'
   );
+}
+
+/** The label of the non-food group a name spells out, however it is typed. */
+export function groupNamed(name: string): string | null {
+  const wanted = normalize(name).trim();
+  const group = TRAVEL_CATEGORY_IDS.filter(isTypedGroup).find(
+    (id) => normalize(travelCategory(id).label) === wanted
+  );
+  return group ? travelCategory(group).label : null;
 }

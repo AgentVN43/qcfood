@@ -1,4 +1,5 @@
 import { getAuthContext } from './supabase';
+import { withOfflineCopy } from './offlineCopy';
 import type { Trip, TripMode } from '@/types';
 
 /**
@@ -72,22 +73,24 @@ function assertValidInput(input: TripInput): void {
 export async function getMyTrips(): Promise<Trip[]> {
   const ctx = await getAuthContext();
   if (!ctx) return [];
-  const [{ data: trips, error: e1 }, { data: links, error: e2 }] = await Promise.all([
-    ctx.client.from('trips').select(COLUMNS).order('start_date', { ascending: false }),
-    // Only agreed items count as "the trip's places"; inbox suggestions don't.
-    ctx.client.from('trip_places').select('trip_id,place_id').eq('status', 'planned'),
-  ]);
-  if (e1) throw new Error(e1.message);
-  if (e2) throw new Error(e2.message);
+  return withOfflineCopy(ctx.userId, 'trips', async () => {
+    const [{ data: trips, error: e1 }, { data: links, error: e2 }] = await Promise.all([
+      ctx.client.from('trips').select(COLUMNS).order('start_date', { ascending: false }),
+      // Only agreed items count as "the trip's places"; inbox suggestions don't.
+      ctx.client.from('trip_places').select('trip_id,place_id').eq('status', 'planned'),
+    ]);
+    if (e1) throw new Error(e1.message);
+    if (e2) throw new Error(e2.message);
 
-  const placesByTrip = new Map<string, string[]>();
-  for (const link of (links ?? []) as { trip_id: string; place_id: string | null }[]) {
-    if (!link.place_id) continue; // a pasted suggestion with no saved place yet
-    const list = placesByTrip.get(link.trip_id) ?? [];
-    list.push(link.place_id);
-    placesByTrip.set(link.trip_id, list);
-  }
-  return ((trips ?? []) as TripRow[]).map((row) => toTrip(row, placesByTrip.get(row.id) ?? []));
+    const placesByTrip = new Map<string, string[]>();
+    for (const link of (links ?? []) as { trip_id: string; place_id: string | null }[]) {
+      if (!link.place_id) continue; // a pasted suggestion with no saved place yet
+      const list = placesByTrip.get(link.trip_id) ?? [];
+      list.push(link.place_id);
+      placesByTrip.set(link.trip_id, list);
+    }
+    return ((trips ?? []) as TripRow[]).map((row) => toTrip(row, placesByTrip.get(row.id) ?? []));
+  });
 }
 
 /** One trip by id, or null when it doesn't exist or isn't visible to this user. */

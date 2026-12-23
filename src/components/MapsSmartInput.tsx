@@ -38,7 +38,7 @@ export function MapsSmartInput({
       return;
     }
     if (!isGoogleMapsUrl(trimmed)) {
-      setWarning('Không nhận diện được link Google Maps. Bạn có thể nhập tên quán thủ công.');
+      setWarning('Không nhận diện được link Google Maps. Bạn có thể nhập tên địa điểm thủ công.');
       return;
     }
     const parsed = parseGoogleMapsUrl(trimmed);
@@ -53,7 +53,7 @@ export function MapsSmartInput({
       void resolveShortLink(trimmed);
       return;
     }
-    setWarning('Không đọc được tên quán từ link — hãy nhập tên quán thủ công.');
+    setWarning('Không đọc được tên địa điểm từ link — hãy nhập tên địa điểm thủ công.');
   };
 
   // A link shared from Google Maps never fires onChange, so its coordinates were
@@ -65,7 +65,7 @@ export function MapsSmartInput({
 
   const resolveShortLink = async (shortUrl: string) => {
     setResolving(true);
-    setWarning('Đang lấy tên quán từ link rút gọn…');
+    setWarning('Đang lấy tên địa điểm từ link rút gọn…');
     try {
       const resolved = await resolveMapsShortUrl(shortUrl);
       const parsed = resolved ? parseGoogleMapsUrl(resolved) : null;
@@ -74,7 +74,7 @@ export function MapsSmartInput({
         onPlaceNameParsed(parsed.placeName);
         setWarning(null);
       } else {
-        setWarning('Link rút gọn không lấy được tên quán — hãy nhập tên quán thủ công.');
+        setWarning('Link rút gọn không lấy được tên địa điểm — hãy nhập tên địa điểm thủ công.');
       }
     } finally {
       setResolving(false);

@@ -2,10 +2,12 @@ import { ReviewDrawer } from '@/components/ReviewDrawer';
 import { HERO_BUTTON, PlaceHero } from '@/components/PlaceHero';
 import { ReportButton } from '@/components/ReportButton';
 import { VisitNote, type VisitNoteProps } from '@/components/VisitNote';
+import { LoadFailed } from '@/components/LoadFailed';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { useToast } from '@/components/Toast';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Drawer,
   DrawerContent,
@@ -14,6 +16,8 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { useAuth } from '@/hooks/useAuth';
+import { useGoBack } from '@/hooks/useGoBack';
+import { useOnReconnect } from '@/hooks/useOnReconnect';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { cn } from '@/lib/utils';
 import { placeAccess } from '@/lib/placeAccess';
@@ -58,11 +62,13 @@ const TILE =
 export function PlaceDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const goBack = useGoBack('/');
   const { toast } = useToast();
   const { user, configured, role } = useAuth();
   const online = useOnlineStatus();
 
   const [note, setNote] = useState<FoodNote | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [destinations, setDestinations] = useState<LocationAlbum[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [allTags, setAllTags] = useState<Tag[]>([]);
@@ -84,12 +90,17 @@ export function PlaceDetailPage() {
 
   const reloadReviews = useCallback(async () => {
     if (!configured) return;
-    const [all, mine, count, myVisit, want] = await Promise.all([
+    // Yours first and on its own: it has a copy to read offline, the rest does not.
+    const [myVisit, want] = await Promise.all([
+      checkins.getMyVisitDate(id),
+      wishlist.isWanted(id),
+    ]);
+    setVisitedAt(myVisit);
+    setWanted(want);
+    const [all, mine, count] = await Promise.all([
       reviews.getReviewsByPlace(id),
       reviews.getMyReview(id),
       checkins.getCheckinCount(id),
-      checkins.getMyVisitDate(id),
-      wishlist.isWanted(id),
     ]);
     setReviewCount(all.length);
     // Community average of the revisit-score ratings (null ratings excluded).
@@ -101,35 +112,54 @@ export function PlaceDetailPage() {
     );
     setMyReview(mine);
     setCheckinCount(count);
-    setVisitedAt(myVisit);
-    setWanted(want);
     setCommunityReady(true);
   }, [id, configured]);
 
   const reload = useCallback(async () => {
-    const [found, dests, tags, cats] = await Promise.all([
-      places.getNote(id),
-      places.getLocationAlbums(),
-      places.getTags(),
-      places.getCategories(),
-    ]);
-    setNote(found ?? null);
-    setDestinations(dests);
-    setAllTags(tags);
-    setCategories(cats);
-    await reloadReviews();
+    setFailed(false);
+    try {
+      const [found, dests, tags, cats] = await Promise.all([
+        places.getNote(id),
+        places.getLocationAlbums(),
+        places.getTags(),
+        places.getCategories(),
+      ]);
+      setNote(found ?? null);
+      setDestinations(dests);
+      setAllTags(tags);
+      setCategories(cats);
+    } catch {
+      setFailed(true);
+      return;
+    }
+    // The place is on screen; without these its cards simply stay away.
+    await reloadReviews().catch(() => undefined);
   }, [id, reloadReviews]);
 
   useEffect(() => {
     void reload();
   }, [reload]);
+  useOnReconnect(reload);
 
-  if (note === undefined) return <p className="text-sm text-muted-foreground">Đang tải…</p>;
+  if (note === undefined) {
+    return failed ? (
+      <div>
+        <ScreenHeader title="Địa điểm" />
+        <LoadFailed what="địa điểm này" onRetry={() => void reload()} />
+      </div>
+    ) : (
+      <div className="space-y-3" aria-busy="true">
+        <Skeleton className="-mx-4 -mt-4 h-52 rounded-none" />
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-16 w-full" />
+      </div>
+    );
+  }
   if (note === null) {
     return (
       <div>
         <ScreenHeader title="Không tìm thấy" />
-        <p className="text-sm text-muted-foreground">Quán này không tồn tại hoặc đã bị xoá.</p>
+        <p className="text-sm text-muted-foreground">Địa điểm này không tồn tại hoặc đã bị xoá.</p>
       </div>
     );
   }
@@ -157,20 +187,15 @@ export function PlaceDetailPage() {
   const canReview = configured && note.isPublic;
   const myScore = isOwner ? note.revisitScore : null;
 
-  const goBack = () => {
-    if (window.history.length > 1) navigate(-1);
-    else navigate('/');
-  };
-
   const handleDelete = async () => {
     setMenuOpen(false);
     try {
       await places.deleteNote(note.id);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Không xoá được quán.', 'error');
+      toast(error instanceof Error ? error.message : 'Không xoá được địa điểm.', 'error');
       return;
     }
-    toast('Đã xoá quán.', 'success');
+    toast('Đã xoá địa điểm.', 'success');
     navigate('/');
   };
 
@@ -224,7 +249,9 @@ export function PlaceDetailPage() {
   };
 
   return (
-    <div>
+    // As tall as the space above the nav, so the bar at the end sits on the nav
+    // even when there is little to say about the place.
+    <div className="-mb-[calc(2.5rem-env(safe-area-inset-bottom))] flex min-h-[calc(100dvh-5.5rem-env(safe-area-inset-bottom))] flex-col">
       <PlaceHero
         images={note.images}
         title={note.placeName}
@@ -248,7 +275,7 @@ export function PlaceDetailPage() {
         )}
       </PlaceHero>
 
-      <div className="relative -mx-4 -mt-6 space-y-3.5 rounded-t-3xl bg-background px-4 pt-5">
+      <div className="relative -mx-4 -mt-6 space-y-3.5 rounded-t-3xl bg-background px-4 pb-4 pt-5">
         <header className="space-y-2">
           <div className="flex flex-wrap gap-1">
             {categoryName && <Badge>{categoryName}</Badge>}
@@ -391,14 +418,14 @@ export function PlaceDetailPage() {
           </section>
         )}
         {configured && !note.isPublic && (
-          <p className="text-xs text-muted-foreground">Quán riêng tư, chưa nhận đánh giá.</p>
+          <p className="text-xs text-muted-foreground">Địa điểm riêng tư, chưa nhận đánh giá.</p>
         )}
       </div>
 
       {/* The two things people come here to do, in reach of a thumb and above
           the nav however long the page gets. */}
       {configured && (
-        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 flex gap-2 border-t border-border/70 bg-surface/95 px-4 py-3 backdrop-blur-lg">
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 -mx-4 mt-auto flex gap-2 border-t border-border/70 bg-surface/95 px-4 py-3 backdrop-blur-lg">
           <Button variant="outline" aria-pressed={wanted} onClick={() => void toggleWant()}>
             {wanted ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
             {/* One list, named for where you are with the place. */}
@@ -417,7 +444,7 @@ export function PlaceDetailPage() {
           open={reviewOpen}
           onOpenChange={setReviewOpen}
           existing={myReview}
-          onSaved={() => void reloadReviews()}
+          onSaved={() => void reloadReviews().catch(() => undefined)}
         />
       )}
 
@@ -426,12 +453,12 @@ export function PlaceDetailPage() {
       <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
         <DrawerContent>
           <DrawerHeader>
-            <DrawerTitle>{confirmDelete ? 'Xoá quán?' : 'Tuỳ chọn'}</DrawerTitle>
+            <DrawerTitle>{confirmDelete ? 'Xoá địa điểm?' : 'Tuỳ chọn'}</DrawerTitle>
             <DrawerDescription>
               {confirmDelete
                 ? `Xoá "${note.placeName}" và ảnh chờ upload trên máy. Ảnh đã upload lên ImageKit sẽ không bị xoá.${
                     note.isPublic
-                      ? ' Đánh giá, lượt đến và chỗ của quán trong các chuyến của mọi người cũng mất theo.'
+                      ? ' Đánh giá, lượt đến và chỗ của nó trong các chuyến của mọi người cũng mất theo.'
                       : ''
                   }`
                 : note.placeName}

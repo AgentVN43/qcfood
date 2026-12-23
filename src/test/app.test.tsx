@@ -26,7 +26,10 @@ async function startManualAdd(
   user: ReturnType<typeof userEvent.setup>,
   placeName: string
 ): Promise<void> {
-  await user.click(await screen.findByRole('button', { name: /Nhập tay/ }));
+  // The first test here also pays for loading the screen's own bundle.
+  await user.click(
+    await screen.findByRole('button', { name: /Nhập tay/ }, { timeout: 5000 })
+  );
   await user.type(await screen.findByLabelText(/Tên quán/), placeName);
   await user.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 }
@@ -68,7 +71,7 @@ describe('add note flows', () => {
     renderApp('/add');
 
     await startManualAdd(user, 'Phở Thìn');
-    await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
+    await user.click(screen.getByRole('button', { name: /Lưu địa điểm/ }));
 
     await screen.findByText('Phở Thìn');
     const notes = await db.getAllNotes();
@@ -90,7 +93,7 @@ describe('add note flows', () => {
 
     await startManualAdd(user, 'Quán A');
     await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
-    await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
+    await user.click(screen.getByRole('button', { name: /Lưu địa điểm/ }));
 
     expect(await screen.findByText(/chọn điểm quay lại/i)).toBeInTheDocument();
     expect(await db.getAllNotes()).toHaveLength(0);
@@ -105,7 +108,7 @@ describe('add note flows', () => {
     await user.click(screen.getByRole('switch', { name: 'Đã đến' }));
     await user.click(screen.getByRole('button', { name: 'Không quay lại (0)' }));
     await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
-    await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
+    await user.click(screen.getByRole('button', { name: /Lưu địa điểm/ }));
 
     await screen.findByText('Bún Bò Huế');
     const notes = await db.getAllNotes();
@@ -126,7 +129,7 @@ describe('add note flows', () => {
     await user.click(screen.getByRole('button', { name: 'Có quay lại' }));
     await user.click(screen.getByRole('button', { name: '70' }));
     await user.upload(screen.getByTestId('gallery-input'), makeImageFile());
-    await user.click(screen.getByRole('button', { name: /Lưu quán/ }));
+    await user.click(screen.getByRole('button', { name: /Lưu địa điểm/ }));
 
     await screen.findByText('Cơm Tấm Đêm');
     const notes = await db.getAllNotes();
@@ -220,7 +223,7 @@ describe('delete flow', () => {
     await user.click(await screen.findByRole('button', { name: 'Tuỳ chọn khác' }));
     await user.click(await screen.findByRole('button', { name: 'Xoá địa điểm' }));
 
-    const confirm = await screen.findByRole('dialog', { name: 'Xoá quán?' });
+    const confirm = await screen.findByRole('dialog', { name: 'Xoá địa điểm?' });
     await user.click(within(confirm).getByRole('button', { name: 'Xoá' }));
 
     await waitFor(async () => {

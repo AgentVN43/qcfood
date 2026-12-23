@@ -1,7 +1,11 @@
 import * as React from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabase';
+import { currentSession } from '@/services/session';
 import { migrateLocalDataOnce } from '@/services/placesService';
+
+/** The server will not send another email yet, so asking again is pointless. */
+export class EmailLimitError extends Error {}
 
 export type UserRole = 'user' | 'mod' | 'admin';
 
@@ -94,14 +98,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setRole(null);
       }
     };
-    // getSession() restores from storage without a network round-trip.
-    void client.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      setLoading(false);
-      onUser(data.session?.user ?? null);
-    });
-    const { data: sub } = client.auth.onAuthStateChange((_event, next) => {
+    void currentSession(client)
+      .catch(() => null)
+      .then((restored) => {
+        if (!active) return;
+        // Someone may have signed in while this was waiting.
+        setSession((now) => now ?? restored);
+        setLoading(false);
+        if (restored) onUser(restored.user);
+      });
+    const { data: sub } = client.auth.onAuthStateChange((event, next) => {
+      // With no network the first event says "nobody" about a sign-in that only
+      // needs renewing; `currentSession` above knows better.
+      if (!next && event !== 'SIGNED_OUT') return;
       setSession(next);
       onUser(next?.user ?? null);
     });
@@ -144,8 +153,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         if (error) {
           const status = (error as { status?: number }).status;
+          if (/security purposes/i.test(error.message)) {
+            throw new EmailLimitError('Vừa gửi một email rồi. Đợi một phút rồi thử lại.');
+          }
           if (status === 429 || /rate limit/i.test(error.message)) {
-            throw new Error(
+            throw new EmailLimitError(
               'Đã gửi quá nhiều email đăng nhập. Hãy đợi ~1 giờ rồi thử lại, hoặc dùng link trong email gần nhất (vẫn còn hiệu lực).'
             );
           }

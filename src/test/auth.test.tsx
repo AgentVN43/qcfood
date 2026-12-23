@@ -108,6 +108,25 @@ describe('auth login screen', () => {
     expect(await screen.findByTestId('login-sent')).toBeInTheDocument();
   });
 
+  it('lets a link that never left be asked for again at once, unless the server says wait', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    const button = () => screen.getByRole('button', { name: /link/ });
+    await user.type(await screen.findByLabelText('Email'), 'me@example.com');
+
+    signInWithOtp.mockResolvedValueOnce({ error: { message: 'Failed to fetch' } } as never);
+    await user.click(button());
+    expect(await screen.findByText(/Không kết nối được/)).toBeInTheDocument();
+    expect(button()).toBeEnabled();
+
+    signInWithOtp.mockResolvedValueOnce({
+      error: { status: 429, message: 'For security purposes, you can only request this after 40 seconds.' },
+    } as never);
+    await user.click(button());
+    expect(await screen.findByText(/Vừa gửi một email rồi/)).toBeInTheDocument();
+    expect(button()).toBeDisabled();
+  });
+
   it('rejects an invalid email without calling Supabase', async () => {
     const user = userEvent.setup();
     renderSettings();
@@ -116,6 +135,7 @@ describe('auth login screen', () => {
     await user.click(screen.getByRole('button', { name: 'Gửi link đăng nhập qua email' }));
 
     expect(await screen.findByText('Email không hợp lệ.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toBeInvalid();
     expect(signInWithOtp).not.toHaveBeenCalled();
   });
 

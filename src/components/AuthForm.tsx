@@ -3,13 +3,36 @@ import { Eye, EyeOff, MailCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/Toast';
-import { useAuth } from '@/hooks/useAuth';
+import { EmailLimitError, useAuth } from '@/hooks/useAuth';
+import { isNetworkError } from '@/services/offlineCopy';
 import { isUsernameFree, validateUsername } from '@/services/profileService';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const MIN_PASSWORD = 6;
 
 export type AuthMode = 'signin' | 'signup';
+type Field = 'email' | 'username' | 'password';
+
+const FIELD_ID: Record<Field, string> = {
+  email: 'login-email',
+  username: 'login-username',
+  password: 'login-password',
+};
+
+/** What is wrong with one box, under that box, until it is typed in again. */
+function FieldError({ field, message }: { field: Field; message: string | undefined }) {
+  if (!message) return null;
+  return (
+    <p id={`${FIELD_ID[field]}-error`} role="alert" className="text-xs text-destructive">
+      {message}
+    </p>
+  );
+}
+
+function reason(error: unknown, fallback: string): string {
+  if (isNetworkError(error)) return 'Không kết nối được. Kiểm tra mạng rồi thử lại.';
+  return error instanceof Error ? error.message : fallback;
+}
 
 /** "Check your inbox": the same box for both kinds of email. */
 function MailNotice({ children, testId }: { children: ReactNode; testId: string }) {
@@ -47,6 +70,18 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+
+  const reject = (field: Field, message: string) => {
+    setErrors({ [field]: message });
+    document.getElementById(FIELD_ID[field])?.focus();
+  };
+  const clearError = (field: Field) =>
+    setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current));
+  const errorProps = (field: Field) =>
+    errors[field]
+      ? { 'aria-invalid': true, 'aria-describedby': `${FIELD_ID[field]}-error` }
+      : {};
   // Signup succeeded but the project requires clicking a confirmation email.
   const [confirmEmailTo, setConfirmEmailTo] = useState<string | null>(null);
 
@@ -64,7 +99,7 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
   const validEmail = (): string | null => {
     const trimmed = email.trim();
     if (!EMAIL_RE.test(trimmed)) {
-      toast('Email không hợp lệ.', 'error');
+      reject('email', 'Email không hợp lệ.');
       return null;
     }
     return trimmed;
@@ -74,7 +109,7 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
     const trimmed = validEmail();
     if (!trimmed) return;
     if (!password) {
-      toast('Hãy nhập mật khẩu.', 'error');
+      reject('password', 'Hãy nhập mật khẩu.');
       return;
     }
     setBusy(true);
@@ -83,7 +118,7 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
       await signInWithPassword(trimmed, password);
       // The screen moves on by itself once the session updates.
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Đăng nhập thất bại.', 'error');
+      toast(reason(error, 'Đăng nhập thất bại.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -94,18 +129,18 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
     if (!trimmed) return;
     const problem = validateUsername(username);
     if (problem) {
-      toast(problem, 'error');
+      reject('username', problem);
       return;
     }
     if (password.length < MIN_PASSWORD) {
-      toast(`Mật khẩu tối thiểu ${MIN_PASSWORD} ký tự.`, 'error');
+      reject('password', `Mật khẩu tối thiểu ${MIN_PASSWORD} ký tự.`);
       return;
     }
     setBusy(true);
     try {
       const wanted = username.trim();
       if (!(await isUsernameFree(wanted))) {
-        toast('Username này đã có người dùng.', 'error');
+        reject('username', 'Username này đã có người dùng.');
         return;
       }
       onAttempt?.();
@@ -116,7 +151,7 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
         toast('Đăng ký thành công!', 'success');
       }
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Đăng ký thất bại.', 'error');
+      toast(reason(error, 'Đăng ký thất bại.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -124,6 +159,7 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
 
   const sendLink = async () => {
     if (cooldown > 0) return;
+    setErrors({});
     const trimmed = validEmail();
     if (!trimmed) return;
     setSendingLink(true);
@@ -134,8 +170,9 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
       setCooldown(60);
       toast('Đã gửi link đăng nhập tới email của bạn.', 'success');
     } catch (error) {
-      setCooldown(60);
-      toast(error instanceof Error ? error.message : 'Không gửi được link đăng nhập.', 'error');
+      // Nothing was sent, so there is nothing to wait for, unless the server says so.
+      if (error instanceof EmailLimitError) setCooldown(60);
+      toast(reason(error, 'Không gửi được link đăng nhập.'), 'error');
     } finally {
       setSendingLink(false);
     }
@@ -144,11 +181,13 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setPassword('');
+    setErrors({});
     setConfirmEmailTo(null);
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setErrors({});
     void (mode === 'signin' ? signInPassword() : signUp());
   };
 
@@ -178,9 +217,14 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
                 autoComplete="email"
                 placeholder="email@vidu.com"
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  clearError('email');
+                }}
                 aria-label="Email"
+                {...errorProps('email')}
               />
+              <FieldError field="email" message={errors.email} />
             </div>
             {mode === 'signup' && (
               <div className="space-y-1">
@@ -195,8 +239,13 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
                   spellCheck={false}
                   placeholder="vd: an_nk"
                   value={username}
-                  onChange={(event) => setUsername(event.target.value.toLowerCase())}
+                  onChange={(event) => {
+                    setUsername(event.target.value.toLowerCase());
+                    clearError('username');
+                  }}
+                  {...errorProps('username')}
                 />
+                <FieldError field="username" message={errors.username} />
                 <p className="text-xs text-muted-foreground">
                   3–20 ký tự: chữ thường không dấu, số, gạch dưới.
                 </p>
@@ -213,9 +262,13 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                   placeholder={mode === 'signin' ? '••••••••' : `Tối thiểu ${MIN_PASSWORD} ký tự`}
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    clearError('password');
+                  }}
                   aria-label="Mật khẩu"
                   className="pr-12"
+                  {...errorProps('password')}
                 />
                 <button
                   type="button"
@@ -230,6 +283,12 @@ export function AuthForm({ initialMode = 'signin', returnTo = '', onAttempt }: A
                   )}
                 </button>
               </div>
+              <FieldError field="password" message={errors.password} />
+              {mode === 'signin' && (
+                <p className="text-xs text-muted-foreground">
+                  Quên mật khẩu? Dùng link đăng nhập qua email ở bên dưới.
+                </p>
+              )}
             </div>
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
               {busy

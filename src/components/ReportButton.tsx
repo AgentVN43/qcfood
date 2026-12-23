@@ -74,7 +74,7 @@ export function ReportButton({ placeId, className }: { placeId: string; classNam
       >
         <Flag className="h-5 w-5" />
       </Button>
-      <Drawer open={open} onOpenChange={setOpen}>
+      <Drawer open={open} onOpenChange={setOpen} busy={sending}>
         <DrawerContent>
           <DrawerHeader>
             <DrawerTitle>Báo lỗi địa điểm</DrawerTitle>

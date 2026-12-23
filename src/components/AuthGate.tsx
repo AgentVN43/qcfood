@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { SplashScreen } from '@/components/SplashScreen';
 import { LoginScreen } from '@/pages/Login';
 import { useAuth } from '@/hooks/useAuth';
-import { pendingInvite } from '@/lib/pendingInvite';
+import { pendingReturn } from '@/lib/pendingReturn';
 
 /**
  * Gates the app behind login when Supabase is configured: splash while the session
@@ -17,8 +17,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { configured, loading, user } = useAuth();
   if (configured && loading) return <SplashScreen />;
   if (configured && !user) return <LoginScreen />;
-  // Signed in on the way to an invite, but the email link opened the app here.
-  const invite = user ? pendingInvite() : null;
-  if (invite) return <Navigate to={`/invite/${invite}`} replace />;
+  // Signed in on the way to an invite or a shared trip: take them back to it.
+  const back = user ? pendingReturn() : null;
+  if (back) return <Navigate to={back} replace />;
   return <>{children}</>;
 }

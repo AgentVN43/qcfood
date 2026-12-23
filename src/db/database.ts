@@ -1,4 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import { clearCopies } from './readCache';
 import type {
   Category,
   FoodNote,
@@ -219,6 +220,7 @@ export async function clearAllLocalData(): Promise<void> {
   // otherwise "xoá dữ liệu" leaves someone else's trip readable on the device.
   await tx.objectStore('trip_cache').clear();
   await tx.done;
+  await clearCopies();
   // Restore seeded defaults so the app stays usable.
   await init();
 }
