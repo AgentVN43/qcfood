@@ -5,7 +5,10 @@ type NotesReply = {
   data: { place_id: string; note: string }[] | null;
   error: { code: string; message: string } | null;
 };
-const state = vi.hoisted(() => ({ notes: { data: [], error: null } as NotesReply }));
+const state = vi.hoisted(() => ({
+  notes: { data: [], error: null } as NotesReply,
+  filter: '',
+}));
 
 const row = (id: string, owner_id: string) => ({
   id,
@@ -27,7 +30,15 @@ vi.mock('./supabase', () => ({
         table === 'place_notes'
           ? { eq: async () => state.notes }
           : {
-              order: async () => ({ data: [row('mine', 'me'), row('theirs', 'them')], error: null }),
+              or: (filter: string) => {
+                state.filter = filter;
+                return {
+                  order: async () => ({
+                    data: [row('mine', 'me'), row('theirs', 'them')],
+                    error: null,
+                  }),
+                };
+              },
             },
     }),
   }),
@@ -58,4 +69,9 @@ it("falls back to the adder's column until the migration has run", async () => {
 it('fails loudly otherwise: a blank read would be saved back as a deletion', async () => {
   state.notes = { data: null, error: { code: '500', message: 'hỏng' } };
   await expect(getVisiblePlaces()).rejects.toThrow('hỏng');
+});
+
+it("leaves a trip-mate's private place out of the directory, though RLS lets it through", async () => {
+  await read();
+  expect(state.filter).toBe('is_public.eq.true,owner_id.eq.me');
 });

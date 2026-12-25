@@ -17,6 +17,8 @@ export interface TabItem {
   icon?: LucideIcon;
   /** Optional count shown after the label. */
   count?: number;
+  /** Something inside is waiting: draws a dot, and says this to a screen reader. */
+  alert?: string;
 }
 
 export interface TabsProps {
@@ -81,6 +83,11 @@ export function Tabs({
               >
                 {item.icon && <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
                 {item.label}
+                {item.alert && (
+                  <span className="absolute right-0.5 top-2 h-2 w-2 rounded-full bg-warning">
+                    <span className="sr-only">{item.alert}</span>
+                  </span>
+                )}
                 {item.count !== undefined && (
                   <span className="tabular text-xs text-muted-foreground">{boxed ? `(${item.count})` : item.count}</span>
                 )}

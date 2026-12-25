@@ -22,6 +22,15 @@ import type { TripExpense, TripMember } from '@/types';
 import { splitEvenly } from '../utils/splitCalculator';
 import type { ExpenseInput } from '../services/expensesService';
 
+export interface ExpenseStop {
+  /** The trip_places row. */
+  id: string;
+  name: string;
+  category: string;
+  /** The day it was reached, 'YYYY-MM-DD'. */
+  date: string;
+}
+
 export interface ExpenseFormDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,6 +40,8 @@ export interface ExpenseFormDrawerProps {
   myUserId: string | null;
   /** Set to edit an existing expense. */
   expense?: TripExpense | null;
+  /** A stop someone has reached: everything but the amount is filled in. */
+  stop?: ExpenseStop | null;
   onSave: (input: ExpenseInput) => Promise<void>;
   /** Only set when editing: removes the expense after a confirmation. */
   onDelete?: (expenseId: string) => Promise<void>;
@@ -49,6 +60,7 @@ export function ExpenseFormDrawer({
   members,
   myUserId,
   expense,
+  stop,
   onSave,
   onDelete,
 }: ExpenseFormDrawerProps) {
@@ -82,9 +94,9 @@ export function ExpenseFormDrawer({
       setSharedWith(expense.splits.map((s) => s.memberId));
     } else {
       setAmount('');
-      setDescription('');
-      setCategory('food');
-      setDate(todayIso());
+      setDescription(stop?.name ?? '');
+      setCategory((stop?.category as TravelCategoryId | undefined) ?? 'food');
+      setDate(stop?.date ?? todayIso());
       const me = myUserId ? members.find((m) => m.userId === myUserId) : undefined;
       setPaidBy((me ?? members[0])?.id ?? '');
       setSharedWith(members.map((m) => m.id));
@@ -96,7 +108,7 @@ export function ExpenseFormDrawer({
       return null;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, expense?.id, myUserId]);
+  }, [open, expense?.id, stop?.id, myUserId]);
 
   // The preview is an object URL; drop it when the drawer goes away.
   useEffect(
@@ -144,7 +156,7 @@ export function ExpenseFormDrawer({
         });
       }
       await onSave({
-        ...(expense ? { id: expense.id } : {}),
+        ...(expense ? { id: expense.id } : stop ? { tripPlaceId: stop.id } : {}),
         tripId,
         amount: parsed,
         description: description.trim(),

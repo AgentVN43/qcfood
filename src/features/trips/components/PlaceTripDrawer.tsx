@@ -76,6 +76,7 @@ export function PlaceTripDrawer({ place, onClose }: PlaceTripDrawerProps) {
       open={place !== null}
       onOpenChange={(open) => !open && onClose()}
       placeName={place?.placeName ?? ''}
+      isPrivate={place?.isPublic === false}
       trips={myTrips}
       tripIdsWithPlace={tripIdsWithPlace}
       loading={loading}

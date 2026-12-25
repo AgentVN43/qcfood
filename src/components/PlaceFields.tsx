@@ -301,14 +301,21 @@ export function PlaceDishFields({
 export function PublicSwitch({
   checked,
   onChange,
+  inTrip = false,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** Being added to a trip, whose members see it either way. */
+  inTrip?: boolean;
 }) {
   return (
     <SwitchRow
       label="Chia sẻ công khai"
-      description="Người khác có thể xem và đánh giá địa điểm này."
+      description={
+        inTrip
+          ? 'Thành viên chuyến luôn xem được. Bật thì mọi người thấy ở Khám phá và đánh giá được.'
+          : 'Người khác có thể xem và đánh giá địa điểm này.'
+      }
       checked={checked}
       onChange={onChange}
     />

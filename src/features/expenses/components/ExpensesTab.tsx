@@ -17,6 +17,15 @@ import {
 } from '../utils/splitCalculator';
 import type { Settlement } from '../services/settlementsService';
 
+export interface PendingExpense {
+  /** The trip_places row. */
+  id: string;
+  name: string;
+  category: string;
+  /** The day it was reached. */
+  date: string;
+}
+
 export interface ExpensesTabProps {
   expenses: TripExpense[];
   members: TripMember[];
@@ -24,6 +33,12 @@ export interface ExpensesTabProps {
   dayCount: number;
   /** Transfers already made; they cancel out the debts shown here. */
   settlements: Settlement[];
+  /** Places the group has reached with no amount written down yet. */
+  pending: PendingExpense[];
+  /** Opens the form for one of them, filled in but for the amount. */
+  onFill: (stop: PendingExpense) => void;
+  /** Nothing was paid there, or it is already in the list. */
+  onNoExpense: (stop: PendingExpense) => void;
   onAdd: () => void;
   onEdit: (expense: TripExpense) => void;
   onSettle: (transfer: Transfer) => void;
@@ -62,6 +77,9 @@ export function ExpensesTab({
   budget,
   dayCount,
   settlements,
+  pending,
+  onFill,
+  onNoExpense,
   onAdd,
   onEdit,
   onSettle,
@@ -119,14 +137,56 @@ export function ExpensesTab({
     </dl>
   );
 
+  const toFill = pending.length > 0 && (
+    <section className="rounded-2xl border border-border/70 bg-surface p-4 shadow-card">
+      <h3 className="text-base font-semibold tracking-tight">
+        Đã đến, chưa nhập tiền ({pending.length})
+      </h3>
+      <ul className="mt-2">
+        {pending.map((stop) => {
+          const category = travelCategory(stop.category);
+          return (
+            <li key={stop.id} className="border-t border-border/70 py-2.5">
+              <p className="break-words text-sm font-semibold">{stop.name}</p>
+              <p className="tabular text-xs text-muted-foreground">
+                {shortDate(stop.date)} · {category.label}
+              </p>
+              <div className="mt-2 flex gap-2">
+                <Button
+                  size="sm"
+                  className="flex-1"
+                  disabled={readOnly}
+                  aria-label={`Nhập số tiền cho ${stop.name}`}
+                  onClick={() => onFill(stop)}
+                >
+                  Nhập số tiền
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={readOnly}
+                  aria-label={`Bỏ qua ${stop.name}`}
+                  onClick={() => onNoExpense(stop)}
+                >
+                  Bỏ qua
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+
   if (expenses.length === 0 && settlements.length === 0) {
     return (
       <div className="space-y-4">
         {stats}
+        {toFill}
         <EmptyState
           icon={Receipt}
           title="Chưa có khoản chi nào"
-          description="Thêm khoản đầu tiên để cả nhóm biết đã tiêu bao nhiêu và ai đang trả hộ ai."
+          description="Bấm «Đã đến» ở Lịch trình thì điểm đó hiện ở đây để nhập tiền. Mua quà, mua sắm thì thêm tay, để cả nhóm biết đã tiêu bao nhiêu và ai đang trả hộ ai."
           action={
             <Button onClick={onAdd} disabled={readOnly}>
               Thêm khoản chi
@@ -140,6 +200,7 @@ export function ExpensesTab({
   return (
     <div className="space-y-4">
       {stats}
+      {toFill}
 
       {/* Alone there is nobody to settle with, and "cả nhóm đã sòng phẳng" is noise. */}
       {(members.length > 1 || transfers.length > 0 || settlements.length > 0) && (

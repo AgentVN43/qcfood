@@ -17,6 +17,8 @@ export interface AddToTripDrawerProps {
   onOpenChange: (open: boolean) => void;
   /** The place being added; only its name is shown. */
   placeName: string;
+  /** Says who will be able to see it once it is in a trip. */
+  isPrivate?: boolean;
   trips: Trip[];
   /** Trips that already hold this place — offered as a way out, not a dead end. */
   tripIdsWithPlace: Set<string>;
@@ -42,6 +44,7 @@ export function AddToTripDrawer({
   open,
   onOpenChange,
   placeName,
+  isPrivate = false,
   trips,
   tripIdsWithPlace,
   loading,
@@ -79,6 +82,7 @@ export function AddToTripDrawer({
           <DrawerTitle>Thêm vào chuyến</DrawerTitle>
           <p className="text-sm text-muted-foreground">
             “{placeName}” sẽ vào hộp gom của chuyến để cả nhóm bỏ phiếu.
+            {isPrivate && ' Địa điểm này riêng tư nên chỉ thành viên chuyến xem được.'}
           </p>
         </DrawerHeader>
 

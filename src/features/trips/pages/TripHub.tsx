@@ -9,17 +9,20 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { describeCopy } from '@/services/offlineCopy';
 import { Tabs } from '@/components/ui/tabs';
 import { useToast } from '@/components/Toast';
+import { inDirectory } from '@/lib/placeAccess';
 import * as places from '@/services/placesService';
 import * as trips from '@/services/tripsService';
 import * as tripMembers from '../services/tripMembersService';
 import * as tripPlaces from '../services/tripPlacesService';
+import * as tripVisits from '../services/tripVisitsService';
+import { othersAt, reachedByMe, stopsWithoutExpense } from '../utils/tripVisits';
 import { getAuthContext } from '@/services/supabase';
 import { slotsOf } from '@/lib/dayRhythms';
 import * as expensesService from '@/features/expenses/services/expensesService';
 import * as settlementsService from '@/features/expenses/services/settlementsService';
 import { ExpensesTab } from '@/features/expenses/components/ExpensesTab';
 import type { Transfer } from '@/features/expenses/utils/splitCalculator';
-import { ExpenseFormDrawer } from '@/features/expenses/components/ExpenseFormDrawer';
+import { ExpenseFormDrawer, type ExpenseStop } from '@/features/expenses/components/ExpenseFormDrawer';
 import { TripHero } from '../components/TripHero';
 import { TravelFab } from '../components/TravelFab';
 import { QuickAddDrawer } from '../components/QuickAddDrawer';
@@ -90,6 +93,9 @@ export function TripHubPage() {
   const [tripMemories, setTripMemories] = useState<memories.TripMemory[]>([]);
   const [myUserId, setMyUserId] = useState<string | null>(null);
 
+  /** Set when the expense form was opened from a stop someone has reached. */
+  const [expenseStop, setExpenseStop] = useState<ExpenseStop | null>(null);
+  const [visits, setVisits] = useState<tripVisits.TripVisit[]>([]);
   const [editingExpense, setEditingExpense] = useState<TripExpense | null>(null);
   const [expenseDrawer, setExpenseDrawer] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
@@ -118,6 +124,7 @@ export function TripHubPage() {
       setExpenses(cached.expenses);
       setSettlements(cached.settlements);
       setTripItems(cached.items);
+      setVisits(cached.visits);
       setAllPlaces(cached.places);
       setDestinations(cached.destinations);
       setOfflineSince(cached.savedAt);
@@ -130,8 +137,10 @@ export function TripHubPage() {
         tripExpenses,
         paid,
         items,
+        arrivals,
         photos,
-        visible,
+        directory,
+        shared,
         dests,
         dishTags,
         wanted,
@@ -143,19 +152,24 @@ export function TripHubPage() {
         expensesService.getTripExpenses(id),
         settlementsService.getTripSettlements(id),
         tripPlaces.getTripPlaces(id),
+        tripVisits.getTripVisits(id),
         memories.getTripMemories(id),
         places.getVisiblePlaces(),
+        // Until migration 27 has run there are none; never worth losing the trip for.
+        places.getPlacesSharedInTrips().catch((): FoodNote[] => []),
         places.getLocationAlbums(),
         places.getTags(),
         wishlist.getMyWishlistIds(),
         checkins.getMyCheckins(),
         getAuthContext(),
       ]);
+      const visible = [...directory, ...shared];
       setTrip(found);
       setMembers(roster);
       setExpenses(tripExpenses);
       setSettlements(paid);
       setTripItems(items);
+      setVisits(arrivals);
       setTripMemories(photos);
       setAllPlaces(visible);
       setDestinations(dests);
@@ -175,6 +189,7 @@ export function TripHubPage() {
           trip: found,
           members: roster,
           items,
+          visits: arrivals,
           expenses: tripExpenses,
           settlements: paid,
           places: visible,
@@ -192,6 +207,15 @@ export function TripHubPage() {
     void reload();
   }, [reload]);
   useOnReconnect(reload);
+
+  // Answered from the reminder on top of the screen, or by a card here.
+  useEffect(
+    () =>
+      tripVisits.onTripVisitsChanged(() => {
+        tripVisits.getTripVisits(id).then(setVisits).catch(() => undefined);
+      }),
+    [id]
+  );
 
   // A free-and-easy trip opens on expenses; a planned one on the itinerary.
   const defaultTab: TabValue = trip?.mode === 'free' ? 'expenses' : 'itinerary';
@@ -227,6 +251,13 @@ export function TripHubPage() {
   const visitedPlaceIds = useMemo(
     () => new Set(visitsOf(allPlaces, myCheckins, myUserId).map((v) => v.place.id)),
     [allPlaces, myCheckins, myUserId]
+  );
+
+  /** What the add sheet may offer: a mate's private place stays in the trip its
+   *  owner brought it to. */
+  const pickable = useMemo(
+    () => allPlaces.filter((p) => myUserId === null || inDirectory(p, myUserId)),
+    [allPlaces, myUserId]
   );
 
   /** «Đã lưu»: wanted, visited, or added by this person. */
@@ -266,23 +297,65 @@ export function TripHubPage() {
     setReviewOpen(true);
   };
 
-  const toggleVisited = async (place: FoodNote) => {
-    const arriving = !visitedPlaceIds.has(place.id);
+  const reachedIds = useMemo(
+    () =>
+      trip ? reachedByMe(tripItems, visits, myCheckins, trip, myUserId) : new Set<string>(),
+    [trip, tripItems, visits, myCheckins, myUserId]
+  );
+  const pendingStops = useMemo(
+    () => stopsWithoutExpense(tripItems, visits, reachedIds, myCheckins, expenses),
+    [tripItems, visits, reachedIds, myCheckins, expenses]
+  );
+
+  const toggleReached = async (item: TripPlaceItem) => {
+    const arriving = !reachedIds.has(item.id);
+    const place = item.placeId ? allPlaces.find((p) => p.id === item.placeId) : undefined;
     // Whatever review was on its way belongs to an earlier tap.
     reviewAsked.current = '';
     try {
-      const updated = await setVisited(place, myUserId, arriving);
-      setAllPlaces((current) => current.map((p) => (p.id === updated.id ? updated : p)));
+      if (arriving) {
+        await tripVisits.markArrived(item.id);
+        if (place) await setVisited(place, myUserId, true);
+      } else {
+        const visit = visits.find((v) => v.tripPlaceId === item.id && v.userId === myUserId);
+        // Fresh: the reminder on top of the screen may have added one.
+        const checkin = (await checkins.getMyCheckins()).find((c) => c.placeId === item.placeId);
+        const elsewhere = tripItems.some(
+          (i) => i.id !== item.id && i.placeId === item.placeId && reachedIds.has(i.id)
+        );
+        await tripVisits.clearVisit(item.id);
+        // Undo what this tap recorded, not a visit from before the trip.
+        if (place && checkin && !elsewhere && checkin.createdAt >= (visit?.createdAt ?? 0)) {
+          const updated = await setVisited(place, myUserId, false);
+          setAllPlaces((current) => current.map((p) => (p.id === updated.id ? updated : p)));
+        }
+      }
+      setVisits(await tripVisits.getTripVisits(id));
       setMyCheckins(await checkins.getMyCheckins());
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không lưu được “Đã đến”.', 'error');
       return;
     }
     if (!arriving) return;
-    toast('Đã lưu vào “Đã đến”.', 'success');
+    const priced = item.noExpense || expenses.some((e) => e.tripPlaceId === item.id);
+    toast(
+      priced ? 'Đã lưu vào “Đã đến”.' : 'Đã đến. Điểm này chờ bạn nhập tiền ở «Chi tiêu».',
+      'success'
+    );
     // Just been there: the moment to ask. Closing the sheet keeps the visit, and
     // failing to open it is not worth an error, the button is on the card.
-    if (place.isPublic) await openReview(place, true).catch(() => undefined);
+    if (place?.isPublic) await openReview(place, true).catch(() => undefined);
+  };
+
+  const skipExpense = async (itemId: string) => {
+    try {
+      await tripPlaces.updateTripPlace(itemId, { noExpense: true });
+      setTripItems((current) =>
+        current.map((i) => (i.id === itemId ? { ...i, noExpense: true } : i))
+      );
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được.', 'error');
+    }
   };
 
   const spent = useMemo(() => expenses.reduce((sum, e) => sum + e.amount, 0), [expenses]);
@@ -454,8 +527,9 @@ export function TripHubPage() {
     setTrip({ ...trip, notes });
   };
 
-  const openExpense = (expense: TripExpense | null) => {
+  const openExpense = (expense: TripExpense | null, stop: ExpenseStop | null = null) => {
     setEditingExpense(expense);
+    setExpenseStop(stop);
     setExpenseDrawer(true);
   };
 
@@ -591,7 +665,14 @@ export function TripHubPage() {
       />
 
       {/* Flush with the hero, as one block. */}
-      <Tabs items={TABS} className="!mt-0" />
+      <Tabs
+        items={TABS.map((t) =>
+          t.value === 'expenses' && pendingStops.length > 0
+            ? { ...t, alert: `${pendingStops.length} điểm chưa nhập tiền` }
+            : t
+        )}
+        className="!mt-0"
+      />
 
       {tab === 'itinerary' && (
         <ItineraryTab
@@ -612,8 +693,9 @@ export function TripHubPage() {
           onConfirmAgreed={(list) => void confirmAgreed(list)}
           onReturnToInbox={(item) => void returnToInbox(item)}
           onConfirm={(item) => void confirmItem(item)}
-          visitedPlaceIds={visitedPlaceIds}
-          onToggleVisited={(place) => void toggleVisited(place)}
+          reachedIds={reachedIds}
+          onToggleReached={(item) => void toggleReached(item)}
+          othersAt={(itemId) => othersAt(itemId, visits, members, myUserId)}
           onReview={(place) => {
             openReview(place).catch(() =>
               toast('Không mở được đánh giá. Kiểm tra mạng rồi thử lại.', 'error')
@@ -633,6 +715,14 @@ export function TripHubPage() {
           budget={trip.budget}
           dayCount={Math.max(1, dayDates.length)}
           settlements={settlements}
+          pending={pendingStops.map(({ item, date }) => ({
+            id: item.id,
+            name: stopLabel(item.id) ?? '',
+            category: item.travelCategory,
+            date,
+          }))}
+          onFill={(stop) => openExpense(null, stop)}
+          onNoExpense={(stop) => void skipExpense(stop.id)}
           readOnly={offline}
           onAdd={() => openExpense(null)}
           onEdit={(expense) => openExpense(expense)}
@@ -703,7 +793,7 @@ export function TripHubPage() {
         open={quickAdd}
         onOpenChange={setQuickAdd}
         tripId={trip.id}
-        savedPlaces={allPlaces}
+        savedPlaces={pickable}
         ratings={ratings}
         tagNames={tagNames}
         wishlistIds={wishlistIds}
@@ -810,6 +900,7 @@ export function TripHubPage() {
         members={members}
         myUserId={myUserId}
         expense={editingExpense}
+        stop={expenseStop}
         onSave={async (input) => {
           await expensesService.saveExpense(input);
           setExpenses(await expensesService.getTripExpenses(trip.id));

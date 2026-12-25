@@ -21,6 +21,7 @@ import type { FoodNote, TripPlaceItem } from '@/types';
 import { dayRouteUrl, directionsUrl, openMapsUrl, routeLengthKm } from '../utils/directions';
 import { distanceKm } from '../utils/geoCluster';
 import { reorder } from '../utils/reorder';
+import { joinNames } from '../utils/tripVisits';
 import { ItineraryItemDrawer, type StopChange } from './ItineraryItemDrawer';
 
 export interface ItineraryBoardProps {
@@ -42,9 +43,11 @@ export interface ItineraryBoardProps {
   onAdd: (dayNumber: number) => void;
   /** The day someone chose to look at, or today mid-trip; null until then. */
   onViewDay?: (dayNumber: number | null) => void;
-  /** Saved places this person has already been to. */
-  visitedPlaceIds: ReadonlySet<string>;
-  onToggleVisited: (place: FoodNote) => void;
+  /** Stops (item ids) this person has reached on this trip. */
+  reachedIds: ReadonlySet<string>;
+  onToggleReached: (item: TripPlaceItem) => void;
+  /** Trip-mates who have reached a stop. */
+  othersAt: (itemId: string) => string[];
   /** Opens the review sheet here, without leaving the trip. */
   onReview: (place: FoodNote) => void;
   onOpenPlace: (placeId: string) => void;
@@ -81,8 +84,9 @@ export function ItineraryBoard({
   onReorder,
   onAdd,
   onViewDay,
-  visitedPlaceIds,
-  onToggleVisited,
+  reachedIds,
+  onToggleReached,
+  othersAt,
   onReview,
   onOpenPlace,
   readOnly = false,
@@ -139,7 +143,8 @@ export function ItineraryBoard({
     const savedPoint =
       saved?.lat != null && saved.lng != null ? { lat: saved.lat, lng: saved.lng } : null;
     const point = pointOf(item) ?? savedPoint;
-    const visited = saved ? visitedPlaceIds.has(saved.id) : false;
+    const visited = reachedIds.has(item.id);
+    const others = othersAt(item.id);
     const name = nameOf(item);
     // Like the place's page: without coordinates the saved listing still has
     // its own directions button.
@@ -201,6 +206,12 @@ export function ItineraryBoard({
               <category.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {category.label}
             </span>
+            {others.length > 0 && (
+              <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-success">
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {joinNames(others)} đã đến
+              </span>
+            )}
             {item.note && (
               <span className="mt-1.5 block break-words rounded-lg border-l-[3px] border-primary bg-surface-subtle px-2.5 py-1.5 text-xs text-foreground-soft">
                 {item.note}
@@ -209,52 +220,48 @@ export function ItineraryBoard({
           </span>
         </button>
 
-        {(directionsHref || saved) && (
-          <div className="mt-2.5 grid auto-cols-fr grid-flow-col gap-1.5">
-            {directionsHref && (
-              <a
-                href={directionsHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Chỉ đường tới ${name}`}
-                className={STREET}
-              >
-                <Navigation className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                Chỉ đường
-              </a>
+        <div className="mt-2.5 grid auto-cols-fr grid-flow-col gap-1.5">
+          {directionsHref && (
+            <a
+              href={directionsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Chỉ đường tới ${name}`}
+              className={STREET}
+            >
+              <Navigation className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              Chỉ đường
+            </a>
+          )}
+          <button
+            type="button"
+            disabled={readOnly}
+            aria-pressed={visited}
+            aria-label={`Đã đến ${name}`}
+            onClick={() => onToggleReached(item)}
+            className={cn(STREET, visited && 'border-success bg-success-soft text-success')}
+          >
+            {visited ? (
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Footprints className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             )}
-            {saved && (
-              <button
-                type="button"
-                disabled={readOnly}
-                aria-pressed={visited}
-                aria-label={`Đã đến ${name}`}
-                onClick={() => onToggleVisited(saved)}
-                className={cn(STREET, visited && 'border-success bg-success-soft text-success')}
-              >
-                {visited ? (
-                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Footprints className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                )}
-                Đã đến
-              </button>
-            )}
-            {/* Reviews are for everyone, so only a public place takes them. */}
-            {saved?.isPublic && visited && (
-              <button
-                type="button"
-                disabled={readOnly}
-                aria-label={`Đánh giá ${name}`}
-                onClick={() => onReview(saved)}
-                className={STREET}
-              >
-                <Star className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                Đánh giá
-              </button>
-            )}
-          </div>
-        )}
+            Đã đến
+          </button>
+          {/* Reviews are for everyone, so only a public place takes them. */}
+          {saved?.isPublic && visited && (
+            <button
+              type="button"
+              disabled={readOnly}
+              aria-label={`Đánh giá ${name}`}
+              onClick={() => onReview(saved)}
+              className={STREET}
+            >
+              <Star className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              Đánh giá
+            </button>
+          )}
+        </div>
       </div>
     );
   };

@@ -45,8 +45,9 @@ const element = (items: TripPlaceItem[], started: boolean) => {
       onConfirm={noop}
       onConfirmAgreed={noop}
       onReturnToInbox={noop}
-      visitedPlaceIds={new Set()}
-      onToggleVisited={noop}
+      reachedIds={new Set()}
+      onToggleReached={noop}
+      othersAt={() => []}
       onReview={noop}
       onOpenPlace={noop}
       onRemove={noop}

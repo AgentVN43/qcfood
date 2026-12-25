@@ -16,3 +16,14 @@ export function placeAccess(place: FoodNote, viewer: Viewer): { isMine: boolean;
   const isMine = !viewer.configured || !place.ownerId || place.ownerId === viewer.userId;
   return { isMine, canEdit: isMine || (viewer.role === 'admin' && place.isPublic) };
 }
+
+/**
+ * Public, or the viewer's own. Anything else they can open is a trip-mate's
+ * private place: it shows inside that trip and nowhere else.
+ */
+export function inDirectory(
+  place: Pick<FoodNote, 'isPublic' | 'ownerId'>,
+  userId: string | null
+): boolean {
+  return place.isPublic || place.ownerId === undefined || place.ownerId === userId;
+}

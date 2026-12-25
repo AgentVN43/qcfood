@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Category, FoodNote, LocationAlbum, NoteImage, Tag, VisitStatus } from '@/types';
 import * as db from '@/db/database';
+import { inDirectory } from '@/lib/placeAccess';
 import { readNotes, writeNotes } from './placeNotesService';
 import { getSupabase } from './supabase';
 import { currentSession } from './session';
@@ -285,8 +286,9 @@ export async function getMyNotes(): Promise<FoodNote[]> {
 }
 
 /**
- * All places visible to the user: public ones from everyone plus their own.
- * RLS already enforces this, so no owner filter is needed. In local mode this
+ * The directory: public places from everyone plus the user's own. RLS also lets
+ * through a trip-mate's private place; that belongs to the trip, not in Khám phá,
+ * so it is asked for separately (`getPlacesSharedInTrips`). In local mode this
  * falls back to the local notebook.
  */
 export async function getVisiblePlaces(): Promise<FoodNote[]> {
@@ -294,12 +296,31 @@ export async function getVisiblePlaces(): Promise<FoodNote[]> {
   if (!ctx) return db.getAllNotes();
   return withOfflineCopy(ctx.userId, 'places', async () => {
     const [{ data, error }, mine] = await Promise.all([
-      ctx.client.from('places').select('*').order('created_at', { ascending: false }),
+      ctx.client
+        .from('places')
+        .select('*')
+        .or(`is_public.eq.true,owner_id.eq.${ctx.userId}`)
+        .order('created_at', { ascending: false }),
       readNotes(ctx),
     ]);
     if (error) throw new Error(error.message);
     return ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
   });
+}
+
+/**
+ * Private places trip-mates brought into a trip shared with this person. Which
+ * ones those are is RLS's decision (27-private-places-in-trips.sql).
+ */
+export async function getPlacesSharedInTrips(): Promise<FoodNote[]> {
+  const ctx = await activeCtx();
+  if (!ctx) return [];
+  const [{ data, error }, mine] = await Promise.all([
+    ctx.client.from('places').select('*').eq('is_public', false).neq('owner_id', ctx.userId),
+    readNotes(ctx),
+  ]);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as PlaceRow[]).map((row) => withMyNote(rowToNote(row), mine, ctx.userId));
 }
 
 export async function getNote(id: string): Promise<FoodNote | undefined> {
@@ -312,9 +333,14 @@ export async function getNote(id: string): Promise<FoodNote | undefined> {
         readNotes(ctx, id),
       ]);
       if (error) throw new Error(error.message);
-      if (!data) return db.getNote(id);
+      if (!data) {
+        // Not on the server for this person. Only their own unsent one may show.
+        const kept = await db.getNote(id);
+        return kept && inDirectory(kept, ctx.userId) ? kept : undefined;
+      }
       const note = withMyNote(rowToNote(data as PlaceRow), mine, ctx.userId);
-      await db.saveNote(note);
+      // A trip-mate's private place is theirs to take back: keep no copy.
+      if (inDirectory(note, ctx.userId)) await db.saveNote(note);
       return note;
     },
     async () => {
@@ -323,7 +349,7 @@ export async function getNote(id: string): Promise<FoodNote | undefined> {
       // Opened before without the list. That store is shared by whoever uses this
       // device, so only what this person could see online comes out of it.
       const opened = await db.getNote(id);
-      return opened && (opened.isPublic || opened.ownerId === ctx.userId)
+      return opened && inDirectory(opened, ctx.userId)
         ? withMyNote(opened, null, ctx.userId)
         : undefined;
     }

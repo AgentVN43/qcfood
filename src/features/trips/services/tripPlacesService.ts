@@ -3,7 +3,7 @@ import { TRAVEL_CATEGORY_IDS } from '@/lib/travelCategories';
 import type { TimeSlot, TripPlaceItem, TripPlaceStatus, VoteValue } from '@/types';
 
 const COLUMNS =
-  'id,trip_id,place_id,status,travel_category,title,lat,lng,source_url,note,day_number,time_slot,sort_order,votes,added_by,created_at';
+  'id,trip_id,place_id,status,travel_category,title,lat,lng,source_url,note,day_number,time_slot,sort_order,votes,no_expense,added_by,created_at';
 
 interface ItemRow {
   id: string;
@@ -20,6 +20,7 @@ interface ItemRow {
   time_slot: string | null;
   sort_order: number | null;
   votes: Record<string, string> | null;
+  no_expense: boolean | null;
   added_by: string | null;
   created_at: number;
 }
@@ -54,6 +55,7 @@ function toItem(row: ItemRow): TripPlaceItem {
     timeSlot: row.time_slot && row.time_slot.length <= MAX_SLOT_LEN ? row.time_slot : null,
     sortOrder: row.sort_order ?? 0,
     votes,
+    noExpense: row.no_expense ?? false,
     addedBy: row.added_by,
     createdAt: row.created_at,
   };
@@ -164,6 +166,7 @@ export interface SchedulePatch {
   sortOrder?: number;
   note?: string;
   travelCategory?: string;
+  noExpense?: boolean;
 }
 
 /** Moves an item on the board, or in and out of the inbox. */
@@ -176,6 +179,7 @@ export async function updateTripPlace(itemId: string, patch: SchedulePatch): Pro
   if (patch.timeSlot !== undefined) payload['time_slot'] = patch.timeSlot;
   if (patch.sortOrder !== undefined) payload['sort_order'] = patch.sortOrder;
   if (patch.note !== undefined) payload['note'] = patch.note.trim();
+  if (patch.noExpense !== undefined) payload['no_expense'] = patch.noExpense;
   if (patch.travelCategory !== undefined) {
     if (!TRAVEL_CATEGORY_IDS.includes(patch.travelCategory as never)) {
       throw new Error('Nhóm không hợp lệ.');

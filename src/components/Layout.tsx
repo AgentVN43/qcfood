@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Bookmark, Compass, Map, UserRound, WifiOff } from 'lucide-react';
@@ -6,6 +6,11 @@ import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { copyStatus } from '@/services/offlineCopy';
 import { InstallBanner } from '@/components/InstallBanner';
+
+// Lazy: the trip code must not weigh on the first screen's bundle.
+const VisitReminder = lazy(() =>
+  import('@/features/trips/components/VisitReminder').then((m) => ({ default: m.VisitReminder }))
+);
 
 /**
  * Four destinations, trips first — the app is trip-centric now. Adding a place
@@ -54,6 +59,12 @@ export function Layout() {
           {online ? 'Mạng yếu' : 'Đang offline'}: {copyDetail ?? 'đang xem bản đã lưu trên máy'}
         </div>
       )}
+      {/* Its own boundary: a reminder must never take the app down with it. */}
+      <ErrorBoundary fallback={() => null}>
+        <Suspense fallback={null}>
+          <VisitReminder />
+        </Suspense>
+      </ErrorBoundary>
       <main ref={mainRef} className="flex-1 px-4 pb-28 pt-4">
         {/* Re-key by route so each screen plays a subtle enter animation. */}
         <div

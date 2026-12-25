@@ -38,9 +38,10 @@ export interface ItineraryTabProps {
   onConfirmAgreed: (items: TripPlaceItem[]) => void;
   /** Sends an agreed item back to the inbox, votes intact, so a plan can be redone. */
   onReturnToInbox: (item: TripPlaceItem) => void;
-  /** Ids of saved places this person has been to. */
-  visitedPlaceIds: ReadonlySet<string>;
-  onToggleVisited: (place: FoodNote) => void;
+  /** Stops (item ids) this person has reached on this trip. */
+  reachedIds: ReadonlySet<string>;
+  onToggleReached: (item: TripPlaceItem) => void;
+  othersAt: (itemId: string) => string[];
   onReview: (place: FoodNote) => void;
   onOpenPlace: (placeId: string) => void;
   onRemove: (item: TripPlaceItem) => void;
@@ -67,8 +68,9 @@ export function ItineraryTab({
   onConfirm,
   onConfirmAgreed,
   onReturnToInbox,
-  visitedPlaceIds,
-  onToggleVisited,
+  reachedIds,
+  onToggleReached,
+  othersAt,
   onReview,
   onOpenPlace,
   onRemove,
@@ -220,8 +222,9 @@ export function ItineraryTab({
         onReorder={onReorder}
         onAdd={onAdd}
         {...(onViewDay ? { onViewDay } : {})}
-        visitedPlaceIds={visitedPlaceIds}
-        onToggleVisited={onToggleVisited}
+        reachedIds={reachedIds}
+        onToggleReached={onToggleReached}
+        othersAt={othersAt}
         onReview={onReview}
         onOpenPlace={onOpenPlace}
         readOnly={readOnly}

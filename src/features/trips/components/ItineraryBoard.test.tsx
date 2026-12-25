@@ -46,7 +46,7 @@ function renderBoard(props: Partial<ItineraryBoardProps> = {}) {
   const handlers = {
     onEdit: vi.fn().mockResolvedValue(true),
     onReturnToInbox: vi.fn(),
-    onToggleVisited: vi.fn(),
+    onToggleReached: vi.fn(),
     onReview: vi.fn(),
     onOpenPlace: vi.fn(),
     onRemove: vi.fn(),
@@ -60,7 +60,8 @@ function renderBoard(props: Partial<ItineraryBoardProps> = {}) {
       place={(id) => (id === 'p1' ? saved : undefined)}
       dayDates={datesBetween('2026-06-12', '2026-06-14', 60)}
       slots={slots}
-      visitedPlaceIds={new Set()}
+      reachedIds={new Set()}
+      othersAt={() => []}
       {...handlers}
       {...props}
     />
@@ -78,7 +79,7 @@ describe('ItineraryBoard', () => {
   it('marks a stop as visited in one tap, without leaving the itinerary', async () => {
     const h = renderBoard();
     await userEvent.click(screen.getByRole('button', { name: 'Đã đến Bánh căn Lệ' }));
-    expect(h.onToggleVisited).toHaveBeenCalledWith(saved);
+    expect(h.onToggleReached).toHaveBeenCalledWith(expect.objectContaining({ id: 'i1' }));
   });
 
   it('edits day, buổi and note together, then follows the stop to its new day', async () => {
@@ -129,20 +130,25 @@ describe('ItineraryBoard', () => {
 
   it('offers a review once visited, and only for a public place', async () => {
     const open = { ...saved, isPublic: true };
-    const h = renderBoard({ place: () => open, visitedPlaceIds: new Set(['p1']) });
+    const h = renderBoard({ place: () => open, reachedIds: new Set(['i1']) });
     await userEvent.click(screen.getByRole('button', { name: 'Đánh giá Bánh căn Lệ' }));
     expect(h.onReview).toHaveBeenCalledWith(open);
     cleanup();
     renderBoard({ place: () => open });
     expect(screen.queryByRole('button', { name: /Đánh giá/ })).not.toBeInTheDocument();
     cleanup();
-    renderBoard({ visitedPlaceIds: new Set(['p1']) });
+    renderBoard({ reachedIds: new Set(['i1']) });
     expect(screen.queryByRole('button', { name: /Đánh giá/ })).not.toBeInTheDocument();
   });
 
-  it('offers no visit button for something that is not a saved place', () => {
-    renderBoard({ items: [item({ placeId: null, title: 'Xe khách 7h' })] });
-    expect(screen.queryByRole('button', { name: /Đã đến/ })).not.toBeInTheDocument();
+  it('checks in at a stop that is no saved place, and names who is already there', async () => {
+    const h = renderBoard({
+      items: [item({ placeId: null, title: 'Xe khách 7h' })],
+      othersAt: () => ['An', 'Bình'],
+    });
+    expect(screen.getByText('An và Bình đã đến')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Đã đến Xe khách 7h' }));
+    expect(h.onToggleReached).toHaveBeenCalledOnce();
   });
 
   it('opens on today while the trip is running', () => {

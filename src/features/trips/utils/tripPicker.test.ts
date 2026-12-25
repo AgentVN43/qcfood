@@ -146,6 +146,7 @@ describe('stopsOnDay', () => {
     timeSlot: null,
     sortOrder: 0,
     votes: {},
+    noExpense: false,
     addedBy: null,
     createdAt: 0,
     ...partial,

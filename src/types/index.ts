@@ -146,6 +146,8 @@ export interface TripExpense {
   expenseDate: string;
   paidByMemberId: string;
   receiptImage?: UploadedImage | null;
+  /** The itinerary stop it was spent at; none for anything added by hand. */
+  tripPlaceId?: string | null;
   createdBy?: string | null;
   /** Who owes what for this expense. Shares sum to `amount`. */
   splits: ExpenseSplit[];
@@ -257,6 +259,8 @@ export interface TripPlaceItem {
   sortOrder: number;
   /** userId → vote. Only the voter's own key is ever written. */
   votes: Record<string, VoteValue>;
+  /** Nothing to pay here, or already written down elsewhere. */
+  noExpense: boolean;
   addedBy: string | null;
   createdAt: number;
 }

@@ -63,6 +63,7 @@ export interface TripSnapshot {
   expenses: unknown[];
   /** Added after v3; an older snapshot simply has none. */
   settlements?: unknown[];
+  visits?: unknown[];
   places: unknown[];
   destinations: unknown[];
 }

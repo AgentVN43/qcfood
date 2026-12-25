@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@/components/Toast';
+import * as expenses from '@/features/expenses/services/expensesService';
 import * as places from '@/services/placesService';
 import * as reviews from '@/services/reviewsService';
 import type { FoodNote, Review, Trip, TripPlaceItem } from '@/types';
@@ -51,7 +52,41 @@ vi.mock('../services/tripPlacesService', () => ({
     } as unknown as TripPlaceItem,
   ],
 }));
+const arrived = vi.hoisted(() => new Map<string, number>());
+vi.mock('../services/tripVisitsService', () => ({
+  getTripVisits: async () =>
+    [...arrived].map(([tripPlaceId, createdAt]) => ({
+      tripPlaceId,
+      userId: 'me',
+      skipped: false,
+      createdAt,
+    })),
+  markArrived: async (id: string) => void arrived.set(id, 1),
+  clearVisit: async (id: string) => void arrived.delete(id),
+  onTripVisitsChanged: () => () => undefined,
+}));
+vi.mock('@/services/supabase', async (original) => ({
+  ...(await original<typeof import('@/services/supabase')>()),
+  getAuthContext: async () => ({ userId: 'me' }),
+}));
+vi.mock('../services/tripMembersService', () => ({
+  getTripMembers: async () => [
+    { id: 'm1', tripId: 't', userId: 'me', displayName: 'An', role: 'owner', createdAt: 0 },
+  ],
+}));
+vi.mock('@/features/expenses/services/expensesService', () => ({
+  getTripExpenses: async () => [],
+  saveExpense: vi.fn(async () => 'e1'),
+}));
+vi.mock('@/features/expenses/services/settlementsService', () => ({
+  getTripSettlements: async () => [],
+}));
+vi.mock('@/features/memories/services/memoriesService', () => ({
+  getTripMemories: async () => [],
+}));
+vi.mock('@/services/wishlistService', () => ({ getMyWishlistIds: async () => new Set() }));
 vi.mock('@/services/placesService', () => ({
+  getPlacesSharedInTrips: async () => [],
   getVisiblePlaces: vi.fn(),
   getLocationAlbums: async () => [],
   getTags: async () => [],
@@ -90,6 +125,7 @@ beforeEach(() => {
   Element.prototype.setPointerCapture ??= () => {};
   Element.prototype.releasePointerCapture ??= () => {};
   visited.clear();
+  arrived.clear();
   vi.mocked(places.getVisiblePlaces).mockResolvedValue([place]);
   vi.mocked(reviews.getMyReview).mockReset().mockResolvedValue(undefined);
   vi.mocked(reviews.saveReview).mockClear();
@@ -130,7 +166,7 @@ describe('TripHub check-in', () => {
   });
 
   it('never opens an empty form when the earlier review could not be read', async () => {
-    visited.add('p1');
+    arrived.set('i1', 1);
     vi.mocked(reviews.getMyReview).mockRejectedValue(new Error('mạng'));
     const user = userEvent.setup();
     open();
@@ -145,7 +181,39 @@ describe('TripHub check-in', () => {
     const user = userEvent.setup();
     open();
     await user.click(await visitButton());
-    expect(await screen.findByText('Đã lưu vào “Đã đến”.')).toBeInTheDocument();
+    expect(await screen.findByText(/Điểm này chờ bạn nhập tiền/)).toBeInTheDocument();
     expect(reviews.getMyReview).not.toHaveBeenCalled();
+  });
+
+  it('puts the stop in «Chi tiêu», filled in but for the amount', async () => {
+    arrived.set('i1', new Date('2026-06-12T12:00:00').getTime());
+    const user = userEvent.setup();
+    open();
+    await visitButton();
+    await user.click(screen.getByRole('link', { name: /Chi tiêu.*1 điểm chưa nhập tiền/ }));
+    await user.click(await screen.findByRole('button', { name: 'Nhập số tiền cho Bánh căn Lệ' }));
+    expect(await screen.findByLabelText('Nội dung chi')).toHaveValue('Bánh căn Lệ');
+    await user.type(screen.getByLabelText(/Số tiền/), '90000');
+    await user.click(screen.getByRole('button', { name: 'Lưu khoản chi' }));
+    await waitFor(() =>
+      expect(expenses.saveExpense).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tripPlaceId: 'i1',
+          amount: 90_000,
+          category: 'food',
+          expenseDate: '2026-06-12',
+        })
+      )
+    );
+  });
+
+  it('undoes only what the tap recorded, not a visit from before the trip', async () => {
+    visited.add('p1');
+    arrived.set('i1', 5);
+    const user = userEvent.setup();
+    open();
+    await user.click(await visitButton());
+    await waitFor(() => expect(arrived.size).toBe(0));
+    expect(visited.has('p1')).toBe(true);
   });
 });

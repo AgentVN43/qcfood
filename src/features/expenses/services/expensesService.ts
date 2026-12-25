@@ -19,6 +19,7 @@ interface ExpenseRow {
   expense_date: string;
   paid_by_member_id: string;
   receipt_image: UploadedImage | null;
+  trip_place_id: string | null;
   created_by: string | null;
   created_at: number;
   updated_at: number;
@@ -34,6 +35,8 @@ export interface ExpenseInput {
   expenseDate: string;
   paidByMemberId: string;
   receiptImage?: UploadedImage | null;
+  /** The itinerary stop this was spent at. */
+  tripPlaceId?: string | null;
   splits: ExpenseSplit[];
 }
 
@@ -61,7 +64,7 @@ export async function getTripExpenses(tripId: string): Promise<TripExpense[]> {
   const { data: rows, error } = await ctx.client
     .from('trip_expenses')
     .select(
-      'id,trip_id,amount,description,category,expense_date,paid_by_member_id,receipt_image,created_by,created_at,updated_at'
+      'id,trip_id,amount,description,category,expense_date,paid_by_member_id,receipt_image,trip_place_id,created_by,created_at,updated_at'
     )
     .eq('trip_id', tripId)
     .order('expense_date', { ascending: false })
@@ -100,6 +103,7 @@ export async function getTripExpenses(tripId: string): Promise<TripExpense[]> {
     expenseDate: row.expense_date,
     paidByMemberId: row.paid_by_member_id,
     receiptImage: row.receipt_image,
+    tripPlaceId: row.trip_place_id,
     createdBy: row.created_by,
     splits: byExpense.get(row.id) ?? [],
     createdAt: row.created_at,
@@ -122,6 +126,7 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
     p_paid_by_member_id: input.paidByMemberId,
     p_receipt_image: input.receiptImage ?? null,
     p_splits: input.splits,
+    p_trip_place_id: input.tripPlaceId ?? null,
   });
   if (error) throw new Error(error.message);
   return data as string;

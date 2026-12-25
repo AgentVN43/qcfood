@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TripExpense, TripMember } from '@/types';
 import { splitEvenly } from '../utils/splitCalculator';
-import { ExpensesTab } from './ExpensesTab';
+import { ExpensesTab, type PendingExpense } from './ExpensesTab';
 
 const member = (id: string) =>
   ({ id, tripId: 't', userId: id, displayName: id, role: 'editor', createdAt: 0 }) satisfies TripMember;
@@ -20,8 +20,18 @@ const expense = (id: string, category: string, amount: number, among: string[]) 
     splits: splitEvenly(amount, among),
   }) as unknown as TripExpense;
 
-function renderTab(names: string[], expenses: TripExpense[], budget: number | null = null) {
-  const handlers = { onSettle: vi.fn(), onMembers: vi.fn() };
+function renderTab(
+  names: string[],
+  expenses: TripExpense[],
+  budget: number | null = null,
+  pending: PendingExpense[] = []
+) {
+  const handlers = {
+    onSettle: vi.fn(),
+    onMembers: vi.fn(),
+    onFill: vi.fn(),
+    onNoExpense: vi.fn(),
+  };
   render(
     <ExpensesTab
       expenses={expenses}
@@ -29,6 +39,7 @@ function renderTab(names: string[], expenses: TripExpense[], budget: number | nu
       budget={budget}
       dayCount={3}
       settlements={[]}
+      pending={pending}
       onAdd={vi.fn()}
       onEdit={vi.fn()}
       onUndoSettlement={vi.fn()}
@@ -53,6 +64,16 @@ describe('ExpensesTab', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: '2 người' }));
     expect(h.onMembers).toHaveBeenCalledOnce();
+  });
+
+  it('lists places reached without an amount, even before the first expense', async () => {
+    const stop = { id: 'i1', name: 'Phở Hiếu', category: 'food', date: '2026-06-12' };
+    const h = renderTab(['An'], [], null, [stop]);
+    expect(screen.getByRole('heading', { name: 'Đã đến, chưa nhập tiền (1)' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Nhập số tiền cho Phở Hiếu' }));
+    expect(h.onFill).toHaveBeenCalledWith(stop);
+    await userEvent.click(screen.getByRole('button', { name: 'Bỏ qua Phở Hiếu' }));
+    expect(h.onNoExpense).toHaveBeenCalledWith(stop);
   });
 
   it('shows each group as a share of the total', () => {

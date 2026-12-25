@@ -180,8 +180,10 @@ export function PlaceDetailPage() {
   /** The saved listing has its own directions button, for a place with no coordinates. */
   const directionsHref = (point && directionsUrl(point)) ?? mapsHref;
   const edit = () => navigate(`/note/${note.id}/edit`);
-  /** A private place is still somewhere its owner has been. */
-  const canVisit = configured && (note.isPublic || isOwner);
+  /** Public or your own; otherwise a trip-mate's, readable because it is in a
+   *  trip together, and it goes no further than that trip. */
+  const listed = note.isPublic || isOwner;
+  const canVisit = configured;
   const canReview = configured && note.isPublic;
   const myScore = isOwner ? note.revisitScore : null;
 
@@ -416,13 +418,17 @@ export function PlaceDetailPage() {
           </section>
         )}
         {configured && !note.isPublic && (
-          <p className="text-xs text-muted-foreground">Địa điểm riêng tư, chưa nhận đánh giá.</p>
+          <p className="text-xs text-muted-foreground">
+            {isOwner
+              ? 'Riêng tư: chỉ bạn xem được, và thành viên của chuyến bạn thêm nó vào.'
+              : 'Riêng tư: bạn xem được vì đang đi cùng chuyến với người thêm.'}
+          </p>
         )}
       </div>
 
       {/* The two things people come here to do, in reach of a thumb and above
           the nav however long the page gets. */}
-      {configured && (
+      {configured && listed && (
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 -mx-4 mt-auto flex gap-2 border-t border-border/70 bg-surface/95 px-4 py-3 backdrop-blur-lg">
           <Button variant="outline" aria-pressed={wanted} onClick={() => void toggleWant()}>
             {wanted ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}

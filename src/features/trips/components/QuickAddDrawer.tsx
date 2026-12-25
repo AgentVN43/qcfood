@@ -353,6 +353,12 @@ export function QuickAddDrawer({
             />
           )}
 
+          {view === 'saved' && mine.some((p) => !p.isPublic) && (
+            <p className="text-xs text-muted-foreground">
+              Địa điểm riêng tư thêm vào đây thì chỉ thành viên chuyến xem được.
+            </p>
+          )}
+
           {view === 'new' && (
             // Hidden, not unmounted, so going back finds the step as it was left.
             <div className={cn('space-y-4', step !== 'identify' && 'hidden')}>
@@ -449,7 +455,7 @@ export function QuickAddDrawer({
               </div>
 
               {savesPlace && !hasDishStep && (
-                <PublicSwitch checked={isPublic} onChange={setIsPublic} />
+                <PublicSwitch inTrip checked={isPublic} onChange={setIsPublic} />
               )}
             </div>
           )}
@@ -462,7 +468,7 @@ export function QuickAddDrawer({
                 mealTimes={mealTimes}
                 onMealTimesChange={setMealTimes}
               />
-              <PublicSwitch checked={isPublic} onChange={setIsPublic} />
+              <PublicSwitch inTrip checked={isPublic} onChange={setIsPublic} />
             </>
           )}
 
