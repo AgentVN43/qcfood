@@ -4,6 +4,7 @@ import type { TripVisit } from '../services/tripVisitsService';
 import { joinNames, missedStops, reachedByMe, stopsWithoutExpense } from './tripVisits';
 
 const trip = { startDate: '2026-06-12', endDate: '2026-06-14' };
+const days = ['2026-06-12', '2026-06-13', '2026-06-14'];
 const at = (iso: string) => new Date(iso).getTime();
 const item = (id: string, over: Partial<TripPlaceItem> = {}) =>
   ({ id, placeId: `p-${id}`, status: 'planned', dayNumber: 1, noExpense: false, ...over }) as TripPlaceItem;
@@ -51,13 +52,21 @@ describe('stopsWithoutExpense', () => {
     ];
     const visits = ['a', 'paid', 'free', 'back'].map((id) => visit(id, 'an'));
     const expenses = [{ tripPlaceId: 'paid' }, {}] as TripExpense[];
-    const list = stopsWithoutExpense(items, visits, new Set(), [], expenses);
+    const list = stopsWithoutExpense(items, visits, new Set(), [], expenses, days);
     expect(list.map((p) => [p.item.id, p.date])).toEqual([['a', '2026-06-12']]);
+  });
+
+  it('dates a stop ticked off back home by the day it was planned for', () => {
+    const late = { createdAt: at('2026-06-20T09:00:00') };
+    const items = [item('a', { dayNumber: 2 }), item('b', { dayNumber: null })];
+    const visits = [visit('a', 'me', late), visit('b', 'me', late)];
+    const list = stopsWithoutExpense(items, visits, new Set(), [], [], days);
+    expect(list.map((p) => p.date)).toEqual(['2026-06-13', '2026-06-14']);
   });
 
   it('does not count a stop someone only said they would skip', () => {
     const skipped = [visit('a', 'an', { skipped: true })];
-    expect(stopsWithoutExpense([item('a')], skipped, new Set(), [], [])).toEqual([]);
+    expect(stopsWithoutExpense([item('a')], skipped, new Set(), [], [], days)).toEqual([]);
   });
 });
 

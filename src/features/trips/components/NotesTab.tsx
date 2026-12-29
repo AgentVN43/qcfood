@@ -7,20 +7,37 @@ import { keepNoteDraft, readNoteDraft, type NoteDraft } from '@/lib/noteDraft';
 
 export interface NotesTabProps {
   tripId: string;
+  /** What the text is; both are one box shared by the group. */
+  kind?: 'notes' | 'lessons';
   /** The notes as last saved by anyone on the trip. */
   notes: string;
   readOnly: boolean;
   onSave: (notes: string) => Promise<void>;
 }
 
+const COPY = {
+  notes: {
+    label: 'Ghi chú chung',
+    placeholder: 'Cần mang gì, đặt bàn lúc mấy giờ, ai lo vé…',
+    rows: 10,
+  },
+  lessons: {
+    label: 'Rút kinh nghiệm',
+    placeholder: 'Khách sạn ồn, nên đặt xe sớm, đi mùa này hay mưa…',
+    rows: 4,
+  },
+};
+
 /**
  * The trip's shared notes. What is typed stays on the device until it is saved,
  * so leaving the trip loses nothing. It is not saved by itself: the notes belong
  * to the whole group, and two people typing would keep overwriting each other.
  */
-export function NotesTab({ tripId, notes, readOnly, onSave }: NotesTabProps) {
+export function NotesTab({ tripId, kind = 'notes', notes, readOnly, onSave }: NotesTabProps) {
   const { toast } = useToast();
-  const [draft, setDraft] = useState<NoteDraft | null>(() => readNoteDraft(tripId));
+  const copy = COPY[kind];
+  const draftKey = kind === 'notes' ? tripId : `${tripId}:${kind}`;
+  const [draft, setDraft] = useState<NoteDraft | null>(() => readNoteDraft(draftKey));
   const [saving, setSaving] = useState(false);
 
   const text = draft?.text ?? notes;
@@ -30,7 +47,7 @@ export function NotesTab({ tripId, notes, readOnly, onSave }: NotesTabProps) {
 
   const update = (next: NoteDraft | null) => {
     setDraft(next);
-    keepNoteDraft(tripId, next);
+    keepNoteDraft(draftKey, next);
   };
 
   const save = async () => {
@@ -49,13 +66,13 @@ export function NotesTab({ tripId, notes, readOnly, onSave }: NotesTabProps) {
   return (
     <section className="space-y-2">
       <label className="text-base font-semibold tracking-tight" htmlFor="trip-notes">
-        Ghi chú chung
+        {copy.label}
       </label>
       <Textarea
         id="trip-notes"
         value={text}
-        rows={10}
-        placeholder={'Cần mang gì, đặt bàn lúc mấy giờ, ai lo vé…'}
+        rows={copy.rows}
+        placeholder={copy.placeholder}
         readOnly={readOnly || saving}
         onChange={(e) => {
           const next = e.target.value;

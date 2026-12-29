@@ -12,7 +12,7 @@ import type { Trip, TripMode } from '@/types';
  */
 
 const COLUMNS =
-  'id,user_id,name,destination_id,start_date,end_date,mode,slots,budget,notes,share_code,is_shared,created_at,updated_at';
+  'id,user_id,name,destination_id,start_date,end_date,mode,slots,budget,notes,lessons,share_code,is_shared,created_at,updated_at';
 
 interface TripRow {
   id: string;
@@ -25,6 +25,7 @@ interface TripRow {
   slots: string[] | null;
   budget: number | null;
   notes: string | null;
+  lessons: string | null;
   share_code: string | null;
   is_shared: boolean;
   created_at: number;
@@ -55,6 +56,7 @@ function toTrip(row: TripRow, placeIds: string[]): Trip {
     slots: Array.isArray(row.slots) ? row.slots : [],
     budget: row.budget ?? null,
     notes: row.notes ?? '',
+    lessons: row.lessons ?? '',
     shareCode: row.share_code,
     isShared: row.is_shared ?? false,
     ownerId: row.user_id,
@@ -177,13 +179,16 @@ export async function updateTrip(tripId: string, input: TripInput): Promise<void
   if (error) throw new Error(error.message);
 }
 
-/** Saves the shared notes tab on its own, without touching the rest of the trip. */
-export async function updateTripNotes(tripId: string, notes: string): Promise<void> {
+/** Saves one shared text on its own, without touching the rest of the trip. */
+export async function updateTripText(
+  tripId: string,
+  text: { notes: string } | { lessons: string }
+): Promise<void> {
   const ctx = await getAuthContext();
   if (!ctx) throw new Error('Cần đăng nhập.');
   const { error } = await ctx.client
     .from('trips')
-    .update({ notes, updated_at: Date.now() })
+    .update({ ...text, updated_at: Date.now() })
     .eq('id', tripId);
   if (error) throw new Error(error.message);
 }

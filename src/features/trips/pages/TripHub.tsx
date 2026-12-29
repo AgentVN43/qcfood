@@ -21,7 +21,11 @@ import { slotsOf } from '@/lib/dayRhythms';
 import * as expensesService from '@/features/expenses/services/expensesService';
 import * as settlementsService from '@/features/expenses/services/settlementsService';
 import { ExpensesTab } from '@/features/expenses/components/ExpensesTab';
-import type { Transfer } from '@/features/expenses/utils/splitCalculator';
+import {
+  computeBalances,
+  remainingTransfers,
+  type Transfer,
+} from '@/features/expenses/utils/splitCalculator';
 import { ExpenseFormDrawer, type ExpenseStop } from '@/features/expenses/components/ExpenseFormDrawer';
 import { TripHero } from '../components/TripHero';
 import { TravelFab } from '../components/TravelFab';
@@ -29,10 +33,12 @@ import { QuickAddDrawer } from '../components/QuickAddDrawer';
 import { InviteLink } from '../components/InviteLink';
 import { MembersDrawer } from '../components/MembersDrawer';
 import { NotesTab } from '../components/NotesTab';
+import { SummaryCard, TripSummary } from '../components/TripSummary';
+import { groupTaste, summarizeTrip, type GroupRating } from '../utils/tripSummary';
 import { ItineraryTab } from '../components/ItineraryTab';
 import type { StopChange } from '../components/ItineraryItemDrawer';
 import { MemoriesTab } from '@/features/memories/components/MemoriesTab';
-import { PhotoImportDrawer } from '@/features/memories/components/PhotoImportDrawer';
+import { AlbumLink } from '@/features/memories/components/AlbumLink';
 import { ShareDrawer } from '@/features/memories/components/ShareDrawer';
 import * as memories from '@/features/memories/services/memoriesService';
 import * as share from '@/features/memories/services/shareService';
@@ -59,7 +65,8 @@ import type {
   VoteValue,
 } from '@/types';
 
-type TabValue = 'itinerary' | 'expenses' | 'memories' | 'notes';
+/** `summary` has no tab of its own: a finished trip leads to it with a card. */
+type TabValue = 'itinerary' | 'expenses' | 'memories' | 'notes' | 'summary';
 
 const TABS = [
   { value: 'itinerary', label: 'Lịch trình', icon: CalendarDays },
@@ -103,7 +110,6 @@ export function TripHubPage() {
   const [addDay, setAddDay] = useState<number | null>(null);
   /** The day the itinerary is showing, once someone has chosen one. */
   const [viewedDay, setViewedDay] = useState<number | null>(null);
-  const [photoImport, setPhotoImport] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   /** Set when the screen is showing a snapshot instead of live data. */
@@ -303,11 +309,85 @@ export function TripHubPage() {
     [trip, tripItems, visits, myCheckins, myUserId]
   );
   const pendingStops = useMemo(
-    () => stopsWithoutExpense(tripItems, visits, reachedIds, myCheckins, expenses),
-    [tripItems, visits, reachedIds, myCheckins, expenses]
+    () => stopsWithoutExpense(tripItems, visits, reachedIds, myCheckins, expenses, dayDates),
+    [tripItems, visits, reachedIds, myCheckins, expenses, dayDates]
   );
 
-  const toggleReached = async (item: TripPlaceItem) => {
+  const ended = !!trip && trip.endDate < todayIso();
+  const stats = useMemo(
+    () =>
+      summarizeTrip({
+        dayDates,
+        memberCount: members.length,
+        budget: trip?.budget ?? null,
+        items: tripItems,
+        expenses,
+        reached: new Set([
+          ...reachedIds,
+          ...visits.filter((v) => !v.skipped).map((v) => v.tripPlaceId),
+        ]),
+        skipped: new Set(visits.filter((v) => v.skipped).map((v) => v.tripPlaceId)),
+        unpricedCount: pendingStops.length,
+      }),
+    [dayDates, members, trip?.budget, tripItems, expenses, reachedIds, visits, pendingStops]
+  );
+  const owedCount = useMemo(
+    () =>
+      remainingTransfers(
+        computeBalances(
+          expenses,
+          members.map((m) => m.id)
+        ),
+        settlements
+      ).length,
+    [expenses, members, settlements]
+  );
+
+  /** The group's own reviews, only the summary needs them; null until they load. */
+  const [groupRatings, setGroupRatings] = useState<GroupRating[] | null>(null);
+  const [reviewsSaved, setReviewsSaved] = useState(0);
+  const ratedPlaces = tripItems
+    .flatMap((i) => (i.status === 'planned' && i.placeId ? [i.placeId] : []))
+    .join();
+  const reviewers = members.flatMap((m) => (m.userId ? [m.userId] : [])).join();
+  const wantsRatings = tab === 'summary' && !offline;
+  useEffect(() => {
+    if (!wantsRatings || !ratedPlaces || !reviewers) return;
+    let cancelled = false;
+    reviews
+      .getRatingsBy(ratedPlaces.split(','), reviewers.split(','))
+      .then((found) => !cancelled && setGroupRatings(found))
+      // The rest of the summary stands without it.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsRatings, ratedPlaces, reviewers, reviewsSaved]);
+
+  const placeName = (placeId: string) => {
+    const place = allPlaces.find((p) => p.id === placeId);
+    return place ? [place.placeName] : [];
+  };
+  const taste = groupTaste(groupRatings ?? []);
+  const reviewedByMe = new Set(
+    groupRatings?.filter((r) => r.reviewerId === myUserId).map((r) => r.placeId)
+  );
+  const myStops = new Set(tripItems.flatMap((i) => (reachedIds.has(i.id) ? [i.placeId] : [])));
+  const toReview =
+    groupRatings === null
+      ? []
+      : allPlaces.filter((p) => p.isPublic && myStops.has(p.id) && !reviewedByMe.has(p.id));
+
+  const skipStop = async (item: TripPlaceItem) => {
+    try {
+      await tripVisits.markSkipped(item.id);
+      setVisits(await tripVisits.getTripVisits(id));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Không lưu được.', 'error');
+    }
+  };
+
+  const toggleReached = async (item: TripPlaceItem, askReview = true) => {
     const arriving = !reachedIds.has(item.id);
     const place = item.placeId ? allPlaces.find((p) => p.id === item.placeId) : undefined;
     // Whatever review was on its way belongs to an earlier tap.
@@ -344,7 +424,7 @@ export function TripHubPage() {
     );
     // Just been there: the moment to ask. Closing the sheet keeps the visit, and
     // failing to open it is not worth an error, the button is on the card.
-    if (place?.isPublic) await openReview(place, true).catch(() => undefined);
+    if (askReview && place?.isPublic) await openReview(place, true).catch(() => undefined);
   };
 
   const skipExpense = async (itemId: string) => {
@@ -521,10 +601,9 @@ export function TripHubPage() {
     }
   };
 
-  const saveNotes = async (notes: string) => {
-    if (!trip) return;
-    await trips.updateTripNotes(trip.id, notes);
-    setTrip({ ...trip, notes });
+  const saveText = async (text: { notes: string } | { lessons: string }) => {
+    await trips.updateTripText(id, text);
+    setTrip((current) => (current ? { ...current, ...text } : current));
   };
 
   const openExpense = (expense: TripExpense | null, stop: ExpenseStop | null = null) => {
@@ -565,25 +644,16 @@ export function TripHubPage() {
     [tripItems, stopLabel]
   );
 
-  const importPhotos = async (
-    items: memories.NewMemory[],
-    onProgress: (done: number) => void
-  ) => {
-    // One at a time: a phone on hotel wifi uploading 20 photos at once mostly
-    // produces timeouts, and this way a failure keeps what already went up.
-    let done = 0;
-    for (const item of items) {
-      await memories.addMemory(item);
-      onProgress(++done);
-    }
-    setTripMemories(await memories.getTripMemories(id));
-    toast(`Đã nhập ${done} ảnh.`, 'success');
-  };
-
   const removeMemory = async (memory: memories.TripMemory) => {
     try {
-      await memories.removeMemory(memory.id);
-      setTripMemories(await memories.getTripMemories(id));
+      const cleared = await memories.removeMemory(memory.id);
+      setTripMemories((current) => current.filter((m) => m.id !== memory.id));
+      toast(
+        cleared
+          ? 'Đã xoá hẳn ảnh.'
+          : 'Đã xoá ảnh. Địa chỉ cũ của ảnh có thể còn mở được một thời gian.',
+        'success'
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Không xoá được ảnh.', 'error');
     }
@@ -654,25 +724,70 @@ export function TripHubPage() {
 
   return (
     <div className="space-y-4">
-      <TripHero
-        trip={trip}
-        members={members}
-        spent={spent}
-        {...(destination?.name ? { destinationName: destination.name } : {})}
-        {...(destination?.imageUrl ? { imageUrl: destination.imageUrl } : {})}
-        onShare={() => setShareOpen(true)}
-        onMembers={() => setMembersOpen(true)}
-      />
+      {tab === 'summary' ? (
+        <ScreenHeader title="Tổng kết" fallback={`/trips/${trip.id}`} />
+      ) : (
+        <>
+          <TripHero
+            trip={trip}
+            members={members}
+            spent={spent}
+            {...(destination?.name ? { destinationName: destination.name } : {})}
+            {...(destination?.imageUrl ? { imageUrl: destination.imageUrl } : {})}
+            onShare={() => setShareOpen(true)}
+            onMembers={() => setMembersOpen(true)}
+          />
 
-      {/* Flush with the hero, as one block. */}
-      <Tabs
-        items={TABS.map((t) =>
-          t.value === 'expenses' && pendingStops.length > 0
-            ? { ...t, alert: `${pendingStops.length} điểm chưa nhập tiền` }
-            : t
-        )}
-        className="!mt-0"
-      />
+          {/* Flush with the hero, as one block. */}
+          <Tabs
+            items={TABS.map((t) =>
+              t.value === 'expenses' && pendingStops.length > 0
+                ? { ...t, alert: `${pendingStops.length} điểm chưa nhập tiền` }
+                : t
+            )}
+            className="!mt-0"
+          />
+        </>
+      )}
+
+      {ended && tab === defaultTab && (
+        <SummaryCard
+          openCount={
+            (pendingStops.length > 0 ? 1 : 0) +
+            (stats.undecided.length > 0 ? 1 : 0) +
+            (owedCount > 0 ? 1 : 0)
+          }
+        />
+      )}
+
+      {tab === 'summary' && (
+        <TripSummary
+          stats={stats}
+          budget={trip.budget}
+          owedCount={owedCount}
+          toReview={toReview}
+          loved={taste.loved.flatMap(placeName)}
+          avoid={taste.avoid.flatMap(placeName)}
+          nameOf={(item) => stopLabel(item.id) ?? ''}
+          onArrived={(item) => void toggleReached(item, false)}
+          onSkipped={(item) => void skipStop(item)}
+          onReview={(place) => {
+            openReview(place).catch(() =>
+              toast('Không mở được đánh giá. Kiểm tra mạng rồi thử lại.', 'error')
+            );
+          }}
+          readOnly={offline}
+        >
+          <NotesTab
+            key={trip.id}
+            tripId={trip.id}
+            kind="lessons"
+            notes={trip.lessons ?? ''}
+            readOnly={offline}
+            onSave={(lessons) => saveText({ lessons })}
+          />
+        </TripSummary>
+      )}
 
       {tab === 'itinerary' && (
         <ItineraryTab
@@ -733,15 +848,18 @@ export function TripHubPage() {
       )}
 
       {tab === 'memories' && (
-        <MemoriesTab
-          memories={tripMemories}
-          dayDates={dayDates}
-          stopName={stopLabel}
-          myUserId={myUserId}
-          onImport={() => setPhotoImport(true)}
-          onRemove={(memory) => void removeMemory(memory)}
-          readOnly={offline}
-        />
+        <div className="space-y-6">
+          <AlbumLink key={trip.id} tripId={trip.id} readOnly={offline} />
+          {tripMemories.length > 0 && (
+            <MemoriesTab
+              memories={tripMemories}
+              dayDates={dayDates}
+              stopName={stopLabel}
+              onRemove={(memory) => void removeMemory(memory)}
+              readOnly={offline}
+            />
+          )}
+        </div>
       )}
 
       {tab === 'notes' && (
@@ -750,34 +868,27 @@ export function TripHubPage() {
           tripId={trip.id}
           notes={trip.notes ?? ''}
           readOnly={offline}
-          onSave={saveNotes}
+          onSave={(notes) => saveText({ notes })}
         />
       )}
 
-      {/* The button follows the open tab. Notes has nothing to add, and the button
-          sat on top of the text box. */}
-      {tab === 'memories' ? (
-        <TravelFab
-          key="memories"
-          label="Nhập ảnh"
-          onPress={() => setPhotoImport(true)}
-          disabled={offline}
-        />
-      ) : tab === 'expenses' ? (
+      {/* The button follows the open tab; the others have nothing to add. */}
+      {tab === 'expenses' && (
         <TravelFab
           key="expenses"
           label="Thêm khoản chi"
           onPress={() => openExpense(null)}
           disabled={offline}
         />
-      ) : tab !== 'notes' ? (
+      )}
+      {tab === 'itinerary' && (
         <TravelFab
           key="itinerary"
           label="Thêm địa điểm"
           onPress={() => openQuickAdd(viewedDay)}
           disabled={offline}
         />
-      ) : null}
+      )}
 
       {review && (
         <ReviewDrawer
@@ -785,7 +896,7 @@ export function TripHubPage() {
           open={reviewOpen}
           onOpenChange={setReviewOpen}
           {...(review.mine ? { existing: review.mine } : {})}
-          onSaved={() => undefined}
+          onSaved={() => setReviewsSaved((n) => n + 1)}
         />
       )}
 
@@ -818,23 +929,6 @@ export function TripHubPage() {
         dayCount={Math.max(1, dayDates.length)}
         direct={isSolo(members)}
         onAdd={addItem}
-      />
-
-      <PhotoImportDrawer
-        open={photoImport}
-        onOpenChange={setPhotoImport}
-        tripId={trip.id}
-        startDate={trip.startDate}
-        endDate={trip.endDate}
-        targets={tripItems
-          .filter((i) => i.status === 'planned')
-          .map((i) => ({
-            id: i.id,
-            name: stopLabel(i.id) ?? 'Điểm trong chuyến',
-            lat: i.lat,
-            lng: i.lng,
-          }))}
-        onImport={importPhotos}
       />
 
       <MembersDrawer

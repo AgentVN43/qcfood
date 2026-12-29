@@ -1,5 +1,5 @@
+import { workerEndpoint } from '@/services/mapsResolve';
 import { getAuthContext } from '@/services/supabase';
-import { uploadImage } from '@/services/imageUpload';
 import type { UploadedImage } from '@/types';
 
 export type Feeling = 'revisit' | 'ok' | 'avoid';
@@ -56,6 +56,8 @@ function toMemory(row: MemoryRow): TripMemory {
   };
 }
 
+/** Photos this person uploaded back when the trip took uploads; RLS returns no
+ *  one else's. */
 export async function getTripMemories(tripId: string): Promise<TripMemory[]> {
   const ctx = await getAuthContext();
   if (!ctx) return [];
@@ -69,78 +71,30 @@ export async function getTripMemories(tripId: string): Promise<TripMemory[]> {
   return ((data ?? []) as MemoryRow[]).map(toMemory);
 }
 
-export interface NewMemory {
-  tripId: string;
-  file: File;
-  takenAt?: number | null;
-  lat?: number | null;
-  lng?: number | null;
-  tripPlaceId?: string | null;
-  placeId?: string | null;
-  feeling?: Feeling | null;
-  note?: string;
-}
-
 /**
- * Uploads one photo to ImageKit, then records it. The upload comes first on
- * purpose: a row pointing at an image that never arrived would show as a broken
- * tile forever, while a failed upload simply leaves nothing behind.
+ * Removes a photo for good. Only the Worker may delete the file, and it takes
+ * the row with it. False when copies already on the CDN could not be cleared:
+ * they go by themselves, but an old address may open for a while longer.
  */
-export async function addMemory(input: NewMemory): Promise<TripMemory | null> {
+export async function removeMemory(memoryId: string): Promise<boolean> {
+  const endpoint = workerEndpoint('/delete-memory');
   const ctx = await getAuthContext();
-  if (!ctx) return null;
+  const token = (await ctx?.client.auth.getSession())?.data.session?.access_token;
+  if (!endpoint || !token) throw new Error('Cần đăng nhập để xoá ảnh.');
 
-  const uploaded = await uploadImage({
-    id: crypto.randomUUID(),
-    // ImageKit groups by "note"; a trip's memories get their own folder.
-    noteId: `trip-${input.tripId}`,
-    file: input.file,
-    fileName: input.file.name || 'memory.jpg',
-    mimeType: input.file.type || 'image/jpeg',
-    size: input.file.size,
-    createdAt: Date.now(),
-  });
-
-  const { data, error } = await ctx.client
-    .from('trip_memories')
-    .insert({
-      trip_id: input.tripId,
-      trip_place_id: input.tripPlaceId ?? null,
-      place_id: input.placeId ?? null,
-      image: uploaded,
-      taken_at: input.takenAt ?? null,
-      lat: input.lat ?? null,
-      lng: input.lng ?? null,
-      feeling: input.feeling ?? null,
-      note: input.note?.trim() ?? '',
-      created_by: ctx.userId,
-      created_at: Date.now(),
-    })
-    .select(COLUMNS)
-    .single();
-  if (error) throw new Error(error.message);
-  return toMemory(data as MemoryRow);
-}
-
-/** Author-only at the DB level; a trip-mate's update simply matches no row. */
-export async function updateMemory(
-  memoryId: string,
-  patch: { feeling?: Feeling | null; note?: string; tripPlaceId?: string | null }
-): Promise<void> {
-  const ctx = await getAuthContext();
-  if (!ctx) return;
-  const payload: Record<string, unknown> = {};
-  if (patch.feeling !== undefined) payload['feeling'] = patch.feeling;
-  if (patch.note !== undefined) payload['note'] = patch.note.trim();
-  if (patch.tripPlaceId !== undefined) payload['trip_place_id'] = patch.tripPlaceId;
-  if (Object.keys(payload).length === 0) return;
-  const { error } = await ctx.client.from('trip_memories').update(payload).eq('id', memoryId);
-  if (error) throw new Error(error.message);
-}
-
-export async function removeMemory(memoryId: string): Promise<void> {
-  const ctx = await getAuthContext();
-  if (!ctx) return;
-  const { error } = await ctx.client.from('trip_memories').delete().eq('id', memoryId);
-  if (error) throw new Error(error.message);
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ memoryId }),
+  }).catch(() => null);
+  if (!res) throw new Error('Không có mạng nên chưa xoá được ảnh. Thử lại nhé.');
+  const body = (await res.json().catch(() => null)) as {
+    purged?: boolean;
+    error?: { code: string; message: string };
+  } | null;
+  if (body?.error?.code === 'not_found') {
+    throw new Error('Máy chủ ảnh chưa được cập nhật nên chưa xoá được.');
+  }
+  if (!res.ok) throw new Error(body?.error?.message ?? 'Không xoá được ảnh. Thử lại nhé.');
+  return body?.purged === true;
 }

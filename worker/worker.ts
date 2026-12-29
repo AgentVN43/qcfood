@@ -4,7 +4,7 @@ export interface Env {
   GEMINI_API_KEY?: string;
   /** Overridable so the model can be changed without a code edit. */
   GEMINI_MODEL?: string;
-  /** Supabase project URL + anon key, used to check who is calling /extract. */
+  /** Supabase project URL + anon key, used to check who is calling. */
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   /** Optional KV namespace for the rate limit. Without it the limit is per-isolate. */
@@ -152,11 +152,15 @@ async function rateLimited(env: Env, userId: string): Promise<boolean> {
   return hit.count > RATE_LIMIT_MAX;
 }
 
+function bearerToken(request: Request): string {
+  const header = request.headers.get('Authorization') ?? '';
+  return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+}
+
 /** Returns the caller's Supabase user id, or null when the token is no good. */
 async function authenticate(request: Request, env: Env): Promise<string | null> {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
-  const header = request.headers.get('Authorization') ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const token = bearerToken(request);
   if (!token) return null;
   try {
     // Asking Supabase keeps this Worker free of JWT verification and key
@@ -317,6 +321,124 @@ async function handleExtract(
   }
 }
 
+// ---------------------------------------------------------------------------
+// /delete-memory — removes one old trip photo for good: the file, then its row.
+//
+// The caller names a row, never a file. The row is read with the caller's own
+// token, so RLS decides whose it is, and the file must also sit in that trip's
+// photo folder. Without both checks this would delete anything on the account.
+// ---------------------------------------------------------------------------
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The sizes the app has asked for; keep in step with src/services/imageUrls.ts. */
+const CACHED_SIZES = ['w-300,h-300,c-at_max', 'w-1024,c-at_max'];
+
+interface MemoryRow {
+  trip_id: string;
+  image: { fileId?: string; url?: string } | null;
+}
+
+async function handleDeleteMemory(
+  request: Request,
+  env: Env,
+  cors: Record<string, string>
+): Promise<Response> {
+  const { IMAGEKIT_PRIVATE_KEY: key, SUPABASE_URL: db, SUPABASE_ANON_KEY: anon } = env;
+  if (!key || !db || !anon) {
+    return json(503, errorBody('server_misconfigured', 'Máy chủ ảnh chưa cấu hình xong'), cors);
+  }
+  const userId = await authenticate(request, env);
+  if (!userId) {
+    return json(401, errorBody('unauthorized', 'Cần đăng nhập để xoá ảnh'), cors);
+  }
+
+  let memoryId: unknown;
+  try {
+    memoryId = ((await request.json()) as { memoryId?: unknown } | null)?.memoryId;
+  } catch {
+    memoryId = null;
+  }
+  if (typeof memoryId !== 'string' || !UUID.test(memoryId)) {
+    return json(400, errorBody('invalid_body', 'Thiếu ảnh cần xoá'), cors);
+  }
+
+  const failed = () => json(502, errorBody('delete_failed', 'Chưa xoá được ảnh, thử lại sau'), cors);
+  const row = `${db}/rest/v1/trip_memories?id=eq.${memoryId}&created_by=eq.${userId}`;
+  const asCaller = { Authorization: `Bearer ${bearerToken(request)}`, apikey: anon };
+  const imagekit = { Authorization: `Basic ${btoa(`${key}:`)}` };
+
+  try {
+    const found = await fetch(`${row}&select=trip_id,image`, { headers: asCaller });
+    if (!found.ok) return failed();
+    const memory = ((await found.json()) as MemoryRow[])[0];
+    if (!memory) return json(404, errorBody('memory_not_found', 'Không tìm thấy ảnh này'), cors);
+
+    const folder = `/food-notes/trip-${memory.trip_id}/`;
+    const fileId = memory.image?.fileId;
+    let purged = true;
+    if (fileId) {
+      const file = `https://api.imagekit.io/v1/files/${encodeURIComponent(fileId)}`;
+      const details = await fetch(`${file}/details`, { headers: imagekit });
+      // 404: an earlier try got this far, or it was removed by hand. Carry on.
+      if (details.status !== 404) {
+        if (!details.ok) return failed();
+        const { filePath } = (await details.json()) as { filePath?: string };
+        if (!filePath?.startsWith(folder)) {
+          return json(403, errorBody('not_a_memory', 'File này không phải ảnh của chuyến'), cors);
+        }
+        const removed = await fetch(file, { method: 'DELETE', headers: imagekit });
+        if (!removed.ok && removed.status !== 404) return failed();
+      }
+      purged = await purgeCopies(memory.image?.url, folder, imagekit);
+    }
+
+    // Last, so a failure above leaves the photo in the app to try again.
+    const gone = await fetch(row, { method: 'DELETE', headers: asCaller });
+    return gone.ok ? json(200, { purged }, cors) : failed();
+  } catch {
+    return failed();
+  }
+}
+
+/** Deleting a file leaves the copies already served on ImageKit's CDN. */
+async function purgeCopies(
+  url: string | undefined,
+  folder: string,
+  headers: Record<string, string>
+): Promise<boolean> {
+  try {
+    const base = new URL(url ?? '');
+    if (!base.pathname.includes(folder)) return false;
+    base.search = '';
+    const urls = [
+      base.href,
+      ...CACHED_SIZES.map((size) => {
+        const sized = new URL(base);
+        sized.searchParams.set('tr', size);
+        return sized.href;
+      }),
+    ];
+    const answers = await Promise.all(
+      urls.map((copy) =>
+        fetch('https://api.imagekit.io/v1/files/purge', {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: copy }),
+        })
+      )
+    );
+    return answers.every((a) => a.ok);
+  } catch {
+    return false;
+  }
+}
+
+const POST_ROUTES: Record<string, typeof handleExtract> = {
+  '/extract': handleExtract,
+  '/delete-memory': handleDeleteMemory,
+};
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const cors = corsHeaders(request.headers.get('Origin'));
@@ -328,15 +450,17 @@ export default {
     const url = new URL(request.url);
     const route = url.pathname;
 
-    if (route !== '/' && route !== '/auth' && route !== '/resolve' && route !== '/extract') {
+    const post = Object.hasOwn(POST_ROUTES, route) ? POST_ROUTES[route] : undefined;
+
+    if (!post && route !== '/' && route !== '/auth' && route !== '/resolve') {
       return json(404, errorBody('not_found', 'Not found'), cors);
     }
 
-    if (route === '/extract') {
+    if (post) {
       if (request.method !== 'POST') {
         return json(405, errorBody('method_not_allowed', 'Method not allowed'), cors);
       }
-      return handleExtract(request, env, cors);
+      return post(request, env, cors);
     }
 
     if (request.method !== 'GET') {

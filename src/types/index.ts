@@ -111,6 +111,8 @@ export interface Trip {
   budget: number | null;
   /** Shared free-text notes / checklist for the trip. */
   notes: string;
+  /** What the group would do differently, written on the trip's summary. */
+  lessons?: string;
   /** Short code behind /t/:shareCode. Present only once sharing is switched on. */
   shareCode?: string | null;
   isShared: boolean;

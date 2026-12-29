@@ -46,8 +46,7 @@ export default defineConfig({
         // Leaflet is lazy-loaded by the trip map only; precaching its 150 kB
         // would charge every install for a screen most sessions never open,
         // and map tiles need the network anyway. It is cached at runtime below.
-        // Same for exifr (~75 kB), loaded only when someone imports photos.
-        globIgnores: ['**/leaflet-src-*.js', '**/leaflet-*.css', '**/full.esm-*.js'],
+        globIgnores: ['**/leaflet-src-*.js', '**/leaflet-*.css'],
         navigateFallback: '/index.html',
         // Never serve the app shell for the Worker auth endpoint or
         // ImageKit API calls, and never precache-route them.

@@ -62,6 +62,7 @@ vi.mock('../services/tripVisitsService', () => ({
       createdAt,
     })),
   markArrived: async (id: string) => void arrived.set(id, 1),
+  markSkipped: vi.fn(async () => undefined),
   clearVisit: async (id: string) => void arrived.delete(id),
   onTripVisitsChanged: () => () => undefined,
 }));
@@ -100,6 +101,7 @@ vi.mock('@/services/checkinsService', () => ({
 vi.mock('@/services/reviewsService', () => ({
   getRatingSummaries: async () => ({}),
   getMyReview: vi.fn(),
+  getRatingsBy: vi.fn(async () => []),
   saveReview: vi.fn(async () => undefined),
 }));
 
@@ -215,5 +217,24 @@ describe('TripHub check-in', () => {
     await user.click(await visitButton());
     await waitFor(() => expect(arrived.size).toBe(0));
     expect(visited.has('p1')).toBe(true);
+  });
+});
+
+describe('TripHub summary', () => {
+  it('leads from a finished trip to what is still open, and answers it there', async () => {
+    const user = userEvent.setup();
+    open();
+    await visitButton();
+    await user.click(screen.getByRole('link', { name: /Chuyến đã xong.*Còn 1 việc/ }));
+    expect(screen.getByRole('heading', { name: 'Tổng kết' })).toBeInTheDocument();
+    expect(screen.getByText('1 điểm chưa rõ có đi không')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Đã đến Bánh căn Lệ' }));
+    expect(await screen.findByText('1/1 điểm')).toBeInTheDocument();
+    // Ticking off a list is no moment for a form; the review waits in the list.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '1 điểm chưa nhập tiền' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Đánh giá Bánh căn Lệ' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 });

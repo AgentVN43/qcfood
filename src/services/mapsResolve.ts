@@ -26,3 +26,10 @@ export function getResolveEndpoint(authEndpoint: string): string {
   url.hash = '';
   return url.toString();
 }
+
+/** Another endpoint of the same Worker, or null when none is configured. */
+export function workerEndpoint(route: string): string | null {
+  const auth = import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT as string | undefined;
+  // getResolveEndpoint already normalises "<worker>/auth" → "<worker>/resolve".
+  return auth ? getResolveEndpoint(auth).replace(/\/resolve$/, route) : null;
+}

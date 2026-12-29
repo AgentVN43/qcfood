@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Camera, ImagePlus, MapPin, Trash2 } from 'lucide-react';
-import { EmptyState } from '@/components/EmptyState';
+import { MapPin, Trash2 } from 'lucide-react';
 import { Lightbox } from '@/components/Lightbox';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,10 +17,8 @@ export interface MemoriesTabProps {
   dayDates: readonly string[];
   /** Resolves a stop id to its name, for the caption on each photo. */
   stopName: (tripPlaceId: string) => string | undefined;
-  myUserId: string | null;
-  onImport: () => void;
   onRemove: (memory: TripMemory) => void;
-  /** Offline: photos can be looked at, not added or removed. */
+  /** Offline: photos can be looked at, not removed. */
   readOnly?: boolean;
 }
 
@@ -62,7 +59,7 @@ function MemoryCaption({
       {onRemove &&
         (asking ? (
           <ConfirmInline
-            message="Xoá ảnh này khỏi album của cả nhóm?"
+            message="Xoá hẳn ảnh này, cả file đã tải lên? Không lấy lại được."
             confirmLabel="Xoá ảnh"
             onCancel={() => setAsking(false)}
             onConfirm={onRemove}
@@ -80,13 +77,14 @@ function MemoryCaption({
   );
 }
 
-/** The trip's photo journal, laid out as SCR-19: tiles by day, as it happened. */
+/**
+ * Photos this person uploaded before albums became links. Nothing is added here
+ * any more; they stay until their owner removes them.
+ */
 export function MemoriesTab({
   memories,
   dayDates,
   stopName,
-  myUserId,
-  onImport,
   onRemove,
   readOnly = false,
 }: MemoriesTabProps) {
@@ -110,22 +108,6 @@ export function MemoriesTab({
   const album = useMemo(() => byDay.flatMap(([, items]) => items), [byDay]);
   const images = useMemo(() => album.map(asImage), [album]);
 
-  if (memories.length === 0) {
-    return (
-      <EmptyState
-        icon={Camera}
-        title="Chưa có ảnh nào"
-        description="Chọn loạt ảnh vừa chụp. App đọc giờ và toạ độ trong ảnh để tự xếp vào từng điểm trong chuyến."
-        action={
-          <Button onClick={onImport} disabled={readOnly}>
-            <ImagePlus className="h-4 w-4" aria-hidden="true" />
-            Nhập ảnh ngay
-          </Button>
-        }
-      />
-    );
-  }
-
   const placeOf = (memory: TripMemory) =>
     memory.tripPlaceId ? (stopName(memory.tripPlaceId) ?? 'Điểm đã xoá') : undefined;
 
@@ -138,9 +120,10 @@ export function MemoriesTab({
   return (
     <div className="space-y-5 pb-10">
       <h2 className="text-base font-bold">
-        Album kỷ niệm{' '}
-        <span className="tabular font-normal text-muted-foreground">({memories.length} ảnh)</span>
+        Ảnh đã tải lên trước đây{' '}
+        <span className="tabular font-normal text-muted-foreground">({memories.length})</span>
       </h2>
+      <p className="!mt-1 text-sm text-muted-foreground">Chỉ mình bạn thấy trong Kivoy.</p>
 
       {byDay.map(([day, items]) => {
         // One or two hidden photos are not worth a button.
@@ -222,8 +205,7 @@ export function MemoriesTab({
                   key={memory.id}
                   memory={memory}
                   place={placeOf(memory)}
-                  // Only the person who posted it may delete it; RLS says so too.
-                  {...(myUserId === memory.createdBy && !readOnly
+                  {...(!readOnly
                     ? {
                         onRemove: () => {
                           onRemove(memory);

@@ -49,7 +49,7 @@ export function othersAt(
 
 export interface PendingStop {
   item: TripPlaceItem;
-  /** Local date of the first arrival. */
+  /** Local date of the first arrival, never after the trip. */
   date: string;
 }
 
@@ -63,8 +63,16 @@ export function stopsWithoutExpense(
   visits: readonly TripVisit[],
   mine: ReadonlySet<string>,
   checkins: Checkins,
-  expenses: readonly TripExpense[]
+  expenses: readonly TripExpense[],
+  dayDates: readonly string[]
 ): PendingStop[] {
+  const lastDay = dayDates[dayDates.length - 1];
+  /** Ticked off once back home: it happened on the day it was planned for. */
+  const dateOf = (item: TripPlaceItem, at: number) => {
+    const day = localIso(new Date(at));
+    if (lastDay === undefined || day <= lastDay) return day;
+    return dayDates[(item.dayNumber ?? 0) - 1] ?? lastDay;
+  };
   const paid = new Set(expenses.map((e) => e.tripPlaceId));
   const firstArrival = new Map<string, number>();
   for (const v of visits) {
@@ -83,7 +91,7 @@ export function stopsWithoutExpense(
       return at === undefined ? [] : [{ item, at }];
     })
     .sort((a, b) => b.at - a.at)
-    .map(({ item, at }) => ({ item, date: localIso(new Date(at)) }));
+    .map(({ item, at }) => ({ item, date: dateOf(item, at) }));
 }
 
 /**

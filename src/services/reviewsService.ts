@@ -106,6 +106,26 @@ export async function getRatingSummaries(
   return summaries;
 }
 
+/** What these people said about these places, a review without a score included. */
+export async function getRatingsBy(
+  placeIds: string[],
+  reviewerIds: string[]
+): Promise<{ placeId: string; reviewerId: string; rating: number | null }[]> {
+  const ctx = await activeCtx();
+  if (!ctx || placeIds.length === 0 || reviewerIds.length === 0) return [];
+  const { data, error } = await ctx.client
+    .from('reviews')
+    .select('place_id,reviewer_id,rating')
+    .in('place_id', placeIds)
+    .in('reviewer_id', reviewerIds);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((r) => ({
+    placeId: r.place_id as string,
+    reviewerId: r.reviewer_id as string,
+    rating: r.rating as number | null,
+  }));
+}
+
 export async function getMyReview(placeId: string): Promise<Review | undefined> {
   const ctx = await activeCtx();
   if (!ctx) return undefined;

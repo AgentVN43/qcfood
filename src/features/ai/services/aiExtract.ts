@@ -1,5 +1,5 @@
 import { getAuthContext } from '@/services/supabase';
-import { getResolveEndpoint } from '@/services/mapsResolve';
+import { workerEndpoint } from '@/services/mapsResolve';
 
 export type ExtractKind = 'place' | 'receipt';
 
@@ -8,13 +8,7 @@ export type ExtractedFields = Record<string, unknown>;
 
 export class AiUnavailableError extends Error {}
 
-/** Derives /extract from the ImageKit auth endpoint: same Worker, same host. */
-function extractEndpoint(): string | null {
-  const auth = import.meta.env.VITE_IMAGEKIT_AUTH_ENDPOINT as string | undefined;
-  if (!auth) return null;
-  // getResolveEndpoint already normalises "<worker>/auth" → "<worker>/resolve".
-  return getResolveEndpoint(auth).replace(/\/resolve$/, '/extract');
-}
+const extractEndpoint = () => workerEndpoint('/extract');
 
 export function isAiConfigured(): boolean {
   return extractEndpoint() !== null;
