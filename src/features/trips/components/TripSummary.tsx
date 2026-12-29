@@ -78,7 +78,11 @@ export function TripSummary({
   children,
 }: TripSummaryProps) {
   // Opened from the middle of the trip's page, which the router leaves scrolled.
-  useEffect(() => window.scrollTo(0, 0), []);
+  // Braces matter: newer browsers return a promise from scrollTo, which React
+  // would take for the cleanup and call on the way out.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   const { undecided, missed, unpricedCount, left, topCategory, topDay } = stats;
   const lessons = lessonsFrom(stats);

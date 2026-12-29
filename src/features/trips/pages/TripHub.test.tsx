@@ -237,4 +237,18 @@ describe('TripHub summary', () => {
     await user.click(screen.getByRole('button', { name: 'Đánh giá Bánh căn Lệ' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
+
+  it('can be left again in a browser where scrolling answers with a promise', async () => {
+    const scroll = vi
+      .spyOn(window, 'scrollTo')
+      .mockImplementation((() => Promise.resolve()) as unknown as typeof window.scrollTo);
+    arrived.set('i1', new Date('2026-06-12T12:00:00').getTime());
+    const user = userEvent.setup();
+    open();
+    await visitButton();
+    await user.click(screen.getByRole('link', { name: /Chuyến đã xong/ }));
+    await user.click(screen.getByRole('link', { name: '1 điểm chưa nhập tiền' }));
+    expect(await screen.findByRole('link', { name: /Lịch trình/ })).toBeInTheDocument();
+    scroll.mockRestore();
+  });
 });
